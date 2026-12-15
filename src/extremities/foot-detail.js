@@ -4,14 +4,14 @@ import {normals} from '../math/mesh.js'
 
 export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
-  ['bone','Bone definition',80],['achilles','Achilles tendon',84],
+  ['bone','Bone definition',80],['cushion','Soft tissue depth',0,0,100],['achilles','Achilles tendon',84],
   ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
   ['trunk','Trunk offset',0,-14,14,'mm'],['arch','Branch junction',0,-18,18,'mm'],
   ['pattern','Vein layout',0,0,100],['branches','Fine branches',100],
   ['veinRelief','Vein relief',100],['veinColor','Vein color',100],
   ['lightness','Foot lightness',0,-100,100],['saturation','Foot saturation',0,-100,100],
   ['warmth','Toe and heel warmth',78],['tipWarmth','Toe tips',0,-100,100],
-  ['knuckleWarmth','Toe knuckles',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
+  ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
   ['pigment','Pigment variation',77],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
   ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
@@ -57,6 +57,10 @@ function profile(x,y,z,d,tendons,i){
   let ridgeHeight=0,bone=4.6*malleoli+1.1*ridge-1.3*hollows+volume(108,48,65,14,18,21),joints=0
   let tips=0,knuckles=0
   const routes=[]
+  // A thicker dorsal layer spreads the impression of each tendon over
+  // more skin and softens the bony landmarks beneath it.
+  const cover=.01*d.cushion
+  const spread=1+.65*cover
   for(let k=0;k<rays.length;k++){
     const [a,c,start,width,height]=rays[k],t=clamp((z-38)/(c-38))
     const dx=x-((119+k*6)*(1-t)+a*t+3*Math.sin(t*3.14))
@@ -77,7 +81,7 @@ function profile(x,y,z,d,tendons,i){
       if(weight>.001)routes.push({tendon,weight})
     }
     bone+=1.36*peak+.48*bell(dx/10)*above*bell((z-c+22)/21)
-    ridgeHeight+=height*bell(dx/width)*above*fade(z,start,start+36)*fade(z,c+14,c-17)
+    ridgeHeight+=height*bell(dx/(width*spread))*above*fade(z,start,start+36)*fade(z,c+14,c-17)
   }
   const muscle=1.9*volume(174,52,68,15,16,29)+1.3*volume(110,22,91,13,18,47)
   const achilles=fade(z,-27,-41)*bell((y-104)/65)*(1.95*bell((x-128)/10)-.63*bell((Math.abs(x-128)-13)/7))
@@ -85,12 +89,12 @@ function profile(x,y,z,d,tendons,i){
   // Avoid pushing opposing toe webs through each other. Keep relief on
   // the raised instep, ankle and dorsal knuckles. Color stays continuous.
   const clearance=1-fade(z+.38*(x-146),83,111)*(1-fade(y,23,36))
-  const relief=.01*mask*clearance*(bone*d.bone+muscle*d.muscle+achilles*d.achilles)
+  const relief=.01*mask*clearance*(bone*d.bone*(1-.49*cover)+muscle*d.muscle+achilles*d.achilles*(1-.26*cover))
   const sole=fade(y,18,3)*fade(z,151-.36*(x-146),121-.36*(x-146))
   const tint=.01*(d.tipWarmth*tips+d.knuckleWarmth*knuckles+d.soleWarmth*sole)
   const warmth=tint+.01*d.warmth*(.49*joints+.71*heel+.69*malleoli+.53*fade(z,127-.36*(x-146),178-.36*(x-146))+
     .42*volume(160,5,120,56,13,32))
-  return {relief,tendon:clearance*ridgeHeight*d.tendon*.01,warmth,mask,dorsal,routes}
+  return {relief,tendon:clearance*ridgeHeight*d.tendon*.01*(1-.62*cover),warmth,mask,dorsal,routes}
 }
 
 // Track the change in length across the dorsal surface of each knuckle.
@@ -159,7 +163,7 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     active[i]=1
     neighbours.set(i,new Set())
     veins.set([d.trunk,d.arch,d.width*.01,vessel],4*i)
-    footStyle?.array.set([d.pattern*.01,d.branches*.01,d.veinRelief*.01,d.veinColor*.01],4*i)
+    footStyle?.array.set([d.pattern*.01,d.branches*.01,d.veinRelief*.01*(1-.007*d.cushion),d.veinColor*.01*(1-.003*d.cushion)],4*i)
   }
   footVein.needsUpdate=true
   if(footStyle)footStyle.needsUpdate=true
@@ -178,6 +182,9 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
   for(const p of points)for(const n of neighbours.get(p.i)){
     const length=distance(rest,p.j,3*n)
     if(length>.0002)p.links.push({j:3*n,length})
+    // Track the skin immediately around this bed, even after a toe
+    // length or rotation edit. No stripe across adjacent digits.
+    if(body.nailMask?.[n])p.rim=Math.max(p.rim??0,1-fade(length,.001,.007))
   }
   const tendons=leftRoutes.concat(rightRoutes)
   for(const tendon of tendons)fitTendon(tendon,rest)
@@ -235,11 +242,11 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
       // prominence, and briefly compressed sites refill after unloading.
       veins[i*4+3]=p.vessel*(.91+.16*tension-.15*compression)*(1-contact)*(1-.39*(p.load-contact))
       const flush=(p.load-contact)*.62-contact*1.42
-      field[i*4]=p.warmth+flush*d.pressure*.01
+      field[i*4]=p.warmth+flush*d.pressure*.01+(p.rim??0)*d.cuticleWarmth*.01
       field[i*4+1]=d.pigment*.01*mask
       field[i*4+2]=d.wrinkles*.01*mask*(.38+compression*1.15+contact*.45)
       field[i*4+3]=d.roughness*.01*mask
-      footRelief.array[i*4]=p.dorsal*d.tendon*.01*(.61+tension)*gain
+      footRelief.array[i*4]=p.dorsal*d.tendon*.01*(.61+tension)*gain*(1-.0062*d.cushion)
       footRelief.array[i*4+1]=(ref[j]>0?lBend:rBend)*d.wrinkles*.01*(.93+.38*compression)
       footRelief.array[i*4+2]=d.lightness*.01*mask
       footRelief.array[i*4+3]=d.saturation*.01*mask

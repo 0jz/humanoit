@@ -89,3 +89,22 @@ test('local lightness and saturation fade up the ankle and exclude nails and the
   layer.dispose()
   assert.ok(!field.some(Boolean))
 })
+
+test('dorsal padding softens tendon and vein relief without shifting the opposite foot',()=>{
+  const points=[[138,50,91],[151,51,96],[143,49,95],[-138,50,91]]
+  const settings={veins:93,veinRelief:100,tendon:120}
+  const bare=patch(points,settings,[0,1,2]),soft=patch(points,{...settings,cushion:70},[0,1,2])
+  const a=bare.sample(),b=soft.sample()
+  assert.ok(b.ridges[0]>0&&b.ridges[0]<a.ridges[0])
+  assert.ok(soft.attributes.footStyle.array[2]<bare.attributes.footStyle.array[2])
+  assert.deepEqual(b.positions.slice(-3),a.positions.slice(-3))
+})
+
+test('periungual flush follows adjacent skin and leaves the plate and distant skin unchanged',()=>{
+  const points=[[136,25,190],[138,25,190],[136,25,193],[136,26,202]]
+  const sample=cuticleWarmth=>patch(points,{cuticleWarmth},[0,1,2,1,2,3],[0]).sample().fields
+  const plain=sample(0),pink=sample(50)
+  assert.ok(pink[1][0]>plain[1][0]&&pink[2][0]>plain[2][0])
+  assert.deepEqual(pink[0],plain[0])
+  assert.deepEqual(pink[3],plain[3])
+})

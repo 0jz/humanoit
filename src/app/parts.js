@@ -242,7 +242,24 @@ export function partsPanel(ctx){
     const reset=tool('RotateCcw','Reset '+group,e=>{
       e.preventDefault();restore(fields,group==='Nails')
     },'reset-section')
-    const list=fields.map(c=>{
+    const channels=['toePlateRed','toePlateGreen','toePlateBlue']
+    const list=fields.filter(c=>!channels.includes(c.id)).map(c=>{
+      if(c.id==='toePlateTint'){
+        const current=()=>read(c.id)||channels.some(read)?
+          '#'+channels.map(k=>Math.round(read(k)).toString(16).padStart(2,'0')).join(''):
+          ctx.s.look.nailColor??defaults.nailColor
+        const paint=(s,hex)=>channels.forEach((key,i)=>put(s,key,parseInt(hex.slice(1+i*2,3+i*2),16)))
+        const color=nixiePicker(ctx,'Local plate color',current,(hex,phase)=>ctx.edit(s=>{
+          paint(s,hex)
+          if(!read(c.id))put(s,c.id,40)
+        },phase))
+        const amount=slider(ctx,c,()=>read(c.id),(v,phase)=>ctx.edit(s=>{
+          if(v&&!read(c.id)&&!channels.some(read))paint(s,current())
+          put(s,c.id,v)
+        },phase),{saved:s=>saved(s,c.id),restore:()=>restore(fields.filter(f=>f===c||channels.includes(f.id))),
+          disabled:()=>!saved(ctx.s,'toePlates').every(Boolean)})
+        return div('stack',color,amount,info('Local polish affects only the selected raised toenails. Set it to zero to use the shared polish.'))
+      }
       if(c.id==='toePlates'){
         const control=toggle(c.label,read(c.id),v=>ctx.edit(s=>put(s,c.id,v?100:0),'commit'))
         const box=control.querySelector('input')

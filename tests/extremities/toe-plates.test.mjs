@@ -58,12 +58,20 @@ test('every plate control changes real mesh data or finish on its selected side'
       gloss:t.material[0].clearcoat,rough:t.material[0].clearcoatRoughness}))
   }
   const base=evaluate({toePlates:100})
+  const polished=evaluate({toePlates:100,left:{toePlateTint:65}})
   for(const control of digitControls.filter(c=>c.plate)){
     const digits={toePlates:100,left:{[control.id]:control.id==='toePlates'?0:control.max}}
+    // RGB controls are optical inputs. With no local layer the global
+    // polish should still be visible, independent of the stored color.
+    const channel=/^toePlate(Red|Green|Blue)$/.test(control.id)
+    if(channel){
+      assert.deepEqual(base,evaluate(digits))
+      digits.left.toePlateTint=65
+    }
     const check=evaluate(digits)
     assert.equal(controlsFor(digits,'left','shape'),null)
     assert.deepEqual(base.slice(-5),check.slice(-5),control.id)
-    assert.notDeepEqual(base.slice(0,5),check.slice(0,-5),control.id)
+    assert.notDeepEqual((channel?polished:base).slice(0,5),check.slice(0,-5),control.id)
   }
   disposeToePlates(mesh)
 })

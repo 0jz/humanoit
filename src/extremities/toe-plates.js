@@ -111,7 +111,11 @@ function plateShape(map,rest,c){
     const dx=Math.cos(angle),dy=Math.sin(angle)
     const power=Math.min(.95,Math.max(.27,(dy<0?.65:.46)+rounding))
     const u=Math.sign(dx)*Math.abs(dx)**power,v=Math.sign(dy)*Math.abs(dy)**power
-    profile.push([u,v])
+    // Fit a gently asymmetric cuticle and soften the two distal
+    // corners independently. The sign follows the toe, not the camera.
+    const side=u*sign,root=smooth(.06,.85,-v)
+    const skew=.046*side*(big?1:-.64)
+    profile.push([u*(1-.044*root),v*(1+skew*root-.042*side*side*smooth(0,.86,v))])
   }
   // The side wall extends into the toe proximally, closing the slight
   // cavity under the plate. Only the distal rim carries a light free edge.
@@ -120,7 +124,9 @@ function plateShape(map,rest,c){
     for(const [sx,sy] of profile){
       const distal=sat((sy-.22)*2.2)
       const fade=1-sat((sy-.02)*2.6)
-      const radius=part==='fold'?1+(r-1)*fade:r
+      // Keep the living rim about the same physical width on a small
+      // plate. A quartic falloff blends it into the lateral wall.
+      const radius=part==='fold'?1+(r-1)*fade*Math.min(1.48,.008/width):r
       const u=radius*sx*.85,t=radius*sy
       const a=u*width,b=half*(t*.79-.005-.23*distal*u*u)+edge*sat(t)
       const X=a*Math.cos(tilt)-b*Math.sin(tilt)
@@ -132,21 +138,27 @@ function plateShape(map,rest,c){
       // Seat the anterior end against the pad as the fitted surface
       // turns down, retaining a distinct lip for intentionally long nails.
       const seat=smooth(.49,1,t)*Math.min(.00021,.48*thick)*(1-smooth(.1,1,extension))
-      const H=crown+depth+lift-.00009*radius**4-seat
+      // The recessed bed bends down at the root. A rounded living
+      // fold rises just outside it and is anchored below the surface.
+      const recess=smooth(.54,.99,radius)*(.00013+.00010*smooth(0,.9,-t))*fade
+      const H=crown+depth+lift-.00009*radius**4-seat-recess*Math.min(fold,1)
       if(part==='fold'){
-        add(X,Y,H+drop*.001*fold*fade-.00023,shade,-1,0,0,.75)
+        const crest=drop>0?Math.min(1,drop/.3):0
+        const raise=.001*drop*Math.min(1.45,fold)*fade
+        add(X,Y,H+raise-.00010,shade,-1,0,0,.38+.31*(1-crest))
       }else{
         // The pink bed ends across the distal part of the plate. A radial
         // mask here would draw a white outline around both side walls.
-        const free=smooth(.66,.94,t+.105*u*u+.047*u*sign+.035*extension)
+        const border=t+.16*u*u+.038*u*sign+.054*extension
+        const free=smooth(.73,.98,border)*(.65+.35*smooth(-.42,.70,extension))
         const root=smooth(.48,1,-t)
         const wall=smooth(.40,.86,Math.abs(u))
         const skin=Math.max(.87*wall,.95*root)*(1-free)
         // A faint, off-centre crescent follows the cuticle. The warm bed
         // shows most strongly just before the plate clears the toe.
-        const base=smooth(.27,.56,-t-.81*u*u+.08*u*sign)*(1-root)
+        const base=smooth(.28,.53,-t-.72*u*u+.10*u*sign)*(1-root)
         const flush=smooth(.21,.66,t)*(1-free)
-        const moon=(big?.42:.16)*base-.25*flush
+        const moon=(big?.55:.21)*base-.26*flush
         // A clipped edge sits nearly flush with its bed. Round the
         // normal into that surface as the exposed length approaches zero.
         const lip=.54*(1-smooth(.1,1.6,extension))
@@ -175,11 +187,13 @@ function plateShape(map,rest,c){
   for(let i=0;i<N;i++)tri.push(back,back-N+(i+1)%N,back-N+i)
   const split=tri.length
   if(fold>0){
-    ring(.975,-.42,.83,'fold',false)
-    ring(1.003,.10,.91,'fold')
-    ring(1.044,.28,1.01,'fold')
-    ring(1.089,.13,1,'fold')
-    ring(1.155,-.72,.97,'fold')
+    ring(.968,-.45,.80,'fold',false)
+    ring(.991,.025,.83,'fold')
+    ring(1.012,.17,.91,'fold')
+    ring(1.046,.29,1,'fold')
+    ring(1.09,.24,1,'fold')
+    ring(1.14,.06,.99,'fold')
+    ring(1.21,-.78,.97,'fold')
   }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
@@ -203,11 +217,14 @@ function plateShape(map,rest,c){
   const gloss=(c.toePlateGloss??0)*.01
   function paint(look,enamel,load){
     const creator=look.skinSource==='creator'&&look.creatorSkin?.Skin
-    const polish=creator?new T.Color().fromArray(creator.ToenailTintColor):new T.Color(look.nailColor??'#edc5b7')
-    const tint=sat((creator?creator.ToenailTintIntensity:(look.nailTint??18)*.01)+q('Polish')*.01)
+    const local=c.toePlateTint>0
+    const polish=local?new T.Color().setRGB(c.toePlateRed/255,c.toePlateGreen/255,c.toePlateBlue/255,T.SRGBColorSpace):creator?new T.Color().fromArray(creator.ToenailTintColor):new T.Color(look.nailColor??'#edc5b7')
+    const tint=sat((local?c.toePlateTint*.01:creator?creator.ToenailTintIntensity:(look.nailTint??18)*.01)+q('Polish')*.01)
     const detail=look.footDetail?.[map.side]
     const skin=new T.Color(look.skin??'#e7bbaa')
     const lip=footTone(skin.clone().multiply(new T.Color(1.02,.90,.86)),detail)
+    const blush=(detail?.cuticleWarmth??0)*.01
+    lip.multiply(new T.Color(1+.07*blush,1-.20*blush,1-.16*blush))
     const bare=1-tint
     const nail=footTone(skin.lerp(new T.Color('#efbbac'),.36),detail)
     const scatter=nail.clone().multiply(new T.Color(1.16,1.26,1.29))
@@ -303,7 +320,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
     const skin=look.skinSource==='creator'&&look.creatorSkin?.Skin
     const polish=skin?[skin.ToenailTintColor,skin.ToenailTintIntensity,skin.ToenailMetallic,skin.ToenailRoughness]:[look.nailColor,look.nailTint]
     const {left,right}=look.footDetail??{}
-    const key=JSON.stringify([polish,look.skin,left?.lightness,left?.saturation,right?.lightness,right?.saturation])
+    const key=JSON.stringify([polish,look.skin,left?.lightness,left?.saturation,left?.cuticleWarmth,right?.lightness,right?.saturation,right?.cuticleWarmth])
     for(const plate of plates){
       let load=plate.load??0
       if(pressure!==undefined){
