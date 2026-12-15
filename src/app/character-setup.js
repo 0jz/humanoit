@@ -1,4 +1,4 @@
-import {characterBase,characterPackages,characterInstallSize,missingCharacter,sourceManifest} from '../../services/character-catalog.mjs'
+import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
 import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
 import {managed,modelRoute} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
@@ -18,7 +18,7 @@ let active
 export function characterSetup(options={}){
   return active??=openSetup(options).finally(()=>{active=null})
 }
-async function openSetup({referenceOnly=false}){
+async function openSetup({referenceOnly=false,startup=false}){
   if(!await ensureCompanion('packages'))return
   const dialog=attr(h('dialog','window package-window character-setup'),{'aria-label':'Editor files'})
   const lifetime=new AbortController()
@@ -57,6 +57,7 @@ async function openSetup({referenceOnly=false}){
     queue=[...groups,...addons]
     coreReady=referenceOnly||!missingCharacter(present).length
     ready=coreReady&&!queue.length
+    if(startup&&coreReady&&!ready)cancel.lastElementChild.textContent='Open editor'
     const service=currentCompanion()?.services?.packages
     const tools=!service||service.tools===true
     const {total,needsDecoder}=editorFileSize(groups,addons,tools)
@@ -73,6 +74,7 @@ async function openSetup({referenceOnly=false}){
     recheck.hidden=true
     notice.replaceChildren()
     if(queue.length){
+      if(startup&&coreReady)notice.append(h('p','hint','The editor is ready. You can finish these optional downloads later in Settings → Integrations → Packages.'))
       if(needsDecoder)notice.append(h('p','hint',tools?
         'Companion installs the Oodle '+decoder.version+' decoder from Epic Games if needed. Missing Python tools download separately.':
         'Update Companion for automatic setup of Python and the Oodle decoder from Epic Games.'))
@@ -88,6 +90,7 @@ async function openSetup({referenceOnly=false}){
   async function check(){
     if(task)return
     coreReady=ready=false
+    cancel.lastElementChild.textContent='Close'
     recheck.disabled=install.disabled=true
     try{
       const result=await localFetch('packages',characterBase,{cache:'no-store',signal:lifetime.signal},{interactive:false})
@@ -121,11 +124,21 @@ async function openSetup({referenceOnly=false}){
         row.scrollIntoView({block:'nearest'})
         status.textContent=prefix
         let stage=''
-        await transferPackage(item,item.route,task.signal,(bytes=0,label)=>{
-          if(label)stage=label
-          progress.value=(index+(item.bytes?Math.min(.95,bytes/item.bytes):0))/queue.length
-          status.textContent=prefix+' · '+(bytes>0&&bytes<item.bytes?Math.floor(100*bytes/item.bytes)+'%':stage||'Verifying…')
-        })
+        try{
+          await transferPackage(item,item.route,task.signal,(bytes=0,label)=>{
+            if(label)stage=label
+            progress.value=(index+(item.bytes?Math.min(.95,bytes/item.bytes):0))/queue.length
+            status.textContent=prefix+' · '+(bytes>0&&bytes<item.bytes?Math.floor(100*bytes/item.bytes)+'%':stage||'Verifying…')
+          })
+        }catch(error){
+          // Only independent extras may fail without stopping the queue.
+          // Recheck the store at the end before offering to open the editor.
+          if(task.signal.aborted||item.outputs?.some(key=>requiredKeys.includes(key)))throw error
+          message||=item.title+' · '+error.message
+          row.classList.remove('active')
+          row.lastElementChild.textContent='Failed'
+          continue
+        }
         installed=true
         row.classList.remove('active')
         row.lastElementChild.textContent='Verified'

@@ -3,7 +3,7 @@ import tables from '../../../services/epic-tables.json' with {type:'json'}
 import sources from '../../../services/body-sources.json' with {type:'json'}
 import grooms from '../../../services/epic-grooms.json' with {type:'json'}
 import files from '../../../services/pack-files.json' with {type:'json'}
-import {expectedHash,addonPaths,entries,atlasKey,contactKey} from '../../../services/package-catalog.mjs'
+import {expectedHash,matchesHash,addonPaths,entries,atlasKey,contactKey} from '../../../services/package-catalog.mjs'
 import {parseTable} from '../table.js'
 import {packBodyDetail} from '../body-detail.js'
 import {digest} from './projects.js'
@@ -33,10 +33,9 @@ export async function folderFiles(root){
 async function checked(root,key){
   const input=await file(root,key)
   const record=files[key]
-  const hash=expectedHash(record,input.size)
-  if(!hash)throw Error('Unexpected package size.')
+  if(!expectedHash(record,input.size))throw Error('Unexpected package size.')
   const bytes=await input.arrayBuffer()
-  if(await digest(bytes)!==hash)throw Error('Unexpected package file.')
+  if(input.size!==bytes.byteLength||!matchesHash(record,bytes.byteLength,await digest(bytes)))throw Error('Unexpected package file.')
   return bytes
 }
 export async function packResponse(root,path){

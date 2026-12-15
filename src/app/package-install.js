@@ -1,5 +1,5 @@
 import files from '../../services/pack-files.json' with {type:'json'}
-import {expectedHash,managed,modelRoute} from '../../services/package-catalog.mjs'
+import {matchesHash,managed,modelRoute} from '../../services/package-catalog.mjs'
 import {localFetch,ensureCompanion} from '../platform/companion.js'
 import {packageStatus,nativePack} from '../platform/packages.js'
 import {digest} from '../platform/web/projects.js'
@@ -57,7 +57,7 @@ export async function modelBytes(id){
   if(!response.ok)throw Error('Package unavailable. Check Settings → Packages.')
   const bytes=await response.arrayBuffer()
   const item=managed[id],expected=item.key?files[item.key]:item
-  if(await digest(bytes)!==expectedHash(expected,bytes.byteLength))
+  if(!matchesHash(expected,bytes.byteLength,await digest(bytes)))
     throw Error('The package failed verification. Check Settings → Packages.')
   return new Uint8Array(bytes)
 }

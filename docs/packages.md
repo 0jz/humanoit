@@ -34,6 +34,8 @@ Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Human
 
 ## File inventory
 
+Studio hairstyles are optional. Companion rounds fitted strand points to half a micrometre before selecting guides and preserves the exact scalp roots. Both previously verified hairstyles still open. If an optional package fails, setup continues with the other approved downloads. Choose **Open editor** once the required files are verified. Retry missing items in **Settings → Integrations → Packages**.
+
 The [publisher manifest](../services/character-pins.json) identifies 161 inputs from the pinned UE 5.9 revision. Eight come directly from GitHub. The rest come from 91 Epic dependency archives. The [conversion catalog](../services/character-catalog.mjs) maps these to 112 required files and two studio hairstyles. The [historical inventory](../services/character/provenance.json) describes how the original character pack was made, including nine decorative previews. Run `node services/character/verify.mjs` to check it against the current inventory.
 
 | Feature | Source and local handling |

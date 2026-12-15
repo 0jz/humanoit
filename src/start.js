@@ -73,7 +73,7 @@ async function start(){
       setup.onclick=async()=>{
         try{
           const {characterSetup}=await import('./app/character-setup.js')
-          if((await characterSetup())?.coreReady)location.reload()
+          if((await characterSetup({startup:true}))?.coreReady)location.reload()
         }catch(error){panel.querySelectorAll('p')[1].textContent=error.message}
       }
       retry.before(setup)

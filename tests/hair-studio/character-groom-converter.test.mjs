@@ -9,6 +9,8 @@ import {checkGroom,convertGroom} from '../../services/character-grooms/convert.m
 import {stageDecoder} from '../../services/character-grooms/decoder.mjs'
 import pins from '../../services/character-pins.json' with {type:'json'}
 import catalog from '../../services/epic-grooms.json' with {type:'json'}
+import files from '../../services/pack-files.json' with {type:'json'}
+import {validate} from '../../services/package-store.mjs'
 
 test('every optional groom has exactly one known source and one binary output',()=>{
   const {inputs,outputs}=pins.groups.grooms
@@ -59,6 +61,16 @@ test('verified local UE 5.9 assets reproduce both catalogued Humanoit grooms', {
     const result=await convertGroom({cut,asset,body})
     assert.equal(result.length,6664000)
     const installed=join(epicRoot,'Runtime/epic/grooms',cut+'.bin')
-    if(existsSync(installed))assert.ok(result.equals(await readFile(installed)))
+    const record=files['Runtime/epic/grooms/'+cut+'.bin']
+    validate(result,record)
+    if(existsSync(installed)){
+      const prior=validate(await readFile(installed),record)
+      const coordinates=(20000+480)*24*3*4
+      assert.ok(result.subarray(coordinates).equals(prior.subarray(coordinates)))
+      for(let i=0;i<coordinates;i+=4){
+        const delta=Math.abs(result.readFloatLE(i)-prior.readFloatLE(i))
+        assert.ok(delta<=(i%288<12?0:5e-7))
+      }
+    }
   }
 })

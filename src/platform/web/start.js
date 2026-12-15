@@ -68,7 +68,7 @@ async function characterFiles(){
   if(!present)return
   if(missingCharacter(present).length){
     const {characterSetup}=await import('../../app/character-setup.js')
-    if(!(await characterSetup())?.coreReady)return
+    if(!(await characterSetup({startup:true}))?.coreReady)return
     present=await nativeFiles()
     if(!present||missingCharacter(present).length)throw Error('Check the local character installation and reconnect.')
   }

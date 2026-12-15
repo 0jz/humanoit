@@ -20,11 +20,16 @@ export const groups={
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
     use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
 }
-// Accept earlier compression and table header variants only when both
-// their exact byte count and digest are in the release manifest.
+// Size alone is useful for discovery but cannot distinguish two versions
+// of a fixed-width groom. Validate both fields together on every read.
 export function expectedHash(record,size){
   if(record.bytes===size)return record.sha256
   if(record.legacy?.bytes===size)return record.legacy.sha256
+}
+export function matchesHash(record,size,hash){
+  return Number.isSafeInteger(size)&&typeof hash==='string'&&(
+    (record.bytes===size&&record.sha256===hash)||
+    (record.legacy?.bytes===size&&record.legacy.sha256===hash))
 }
 export const entries=Object.entries(files)
 export const packageBase='/api/humanoit/packages'

@@ -5,11 +5,11 @@ import {join} from 'node:path'
 import {generatedKeys,managedFolder} from './character-catalog.mjs'
 import {epicRoot,modelRoot} from './epic-paths.mjs'
 import files from './pack-files.json' with {type:'json'}
-import {expectedHash,entries,managed,conversions} from './package-catalog.mjs'
+import {expectedHash,matchesHash,entries,managed,conversions} from './package-catalog.mjs'
 
 export {modelRoot}
 export function validate(bytes,record){
-  if(createHash('sha256').update(bytes).digest('hex')!==expectedHash(record,bytes.length))
+  if(!matchesHash(record,bytes.length,createHash('sha256').update(bytes).digest('hex')))
     throw Error('Package checksum mismatch.')
   return bytes
 }

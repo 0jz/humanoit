@@ -623,7 +623,11 @@
   "Runtime/epic/grooms/Hair_M_BobStraight.bin": {
     "group": "grooms",
     "bytes": 6664000,
-    "sha256": "5175c8f489abf049bdc2880204cd03bb2c3833371ba0715b340f09a074daddd0"
+    "sha256": "9819976ef85f9d08f56a49ae253b1b7181865f25b6a04b0c507ab4d3d80018c3",
+    "legacy": {
+      "bytes": 6664000,
+      "sha256": "5175c8f489abf049bdc2880204cd03bb2c3833371ba0715b340f09a074daddd0"
+    }
   },
   "Runtime/epic/grooms/Hair_M_BobStraight.jpg": {
     "group": "grooms",
@@ -633,7 +637,11 @@
   "Runtime/epic/grooms/Hair_S_Casual.bin": {
     "group": "grooms",
     "bytes": 6664000,
-    "sha256": "3352c2a29b3527d6a83b0024a9660fe939736756e6c833e7d7379d0f8122fa4b"
+    "sha256": "24a48f950bedbcface1f666057201abcf31b6282e468fb5c6a2d9e12745000e5",
+    "legacy": {
+      "bytes": 6664000,
+      "sha256": "3352c2a29b3527d6a83b0024a9660fe939736756e6c833e7d7379d0f8122fa4b"
+    }
   },
   "Runtime/epic/grooms/Hair_S_Casual.jpg": {
     "group": "grooms",

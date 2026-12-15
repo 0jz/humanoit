@@ -155,6 +155,18 @@ def subsample(rng, roots, short):
     return result
 
 
+def fitted_positions(result, destination):
+    # RBF fitting is done in centimetres. A tiny solver difference can
+    # cross a float32 midpoint and change even a verified hairstyle's hash.
+    # Round in float64 to half a micrometre before narrowing or selecting
+    # guides. Keep scalp roots at their exact barycentric destinations.
+    require(np.isfinite(result).all())
+    fitted = np.rint(result * 20_000) / 20_000
+    fitted[fitted == 0] = 0  # Canonicalize signed zero.
+    fitted[:len(destination), 0] = destination
+    return fitted.astype("<f4") * .01
+
+
 def conform(curves, destination):
     roots = curves[:STRANDS, 0]
     # Choose well-spaced landmarks so the most densely sampled side of
@@ -171,7 +183,7 @@ def conform(curves, destination):
     require(np.linalg.norm(offset, axis=1).max() < 1.5)
     fade = np.clip(1 - SAMPLES / .23, 0, 1) ** 2
     result[:STRANDS] += offset[:, None] * fade[None, :, None]
-    return result.astype("<f4") * .01
+    return fitted_positions(result, destination)
 
 
 def guide_set(rng, fibers, candidates, anchors):
