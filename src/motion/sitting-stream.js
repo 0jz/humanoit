@@ -145,7 +145,7 @@ export async function streamSitting(input){
     if(!header)header=layouts
     if(!cached&&!compatible(layouts))throw Error('Seated garment layout changed between sections')
     const view=rig?samples.map(s=>({...s})):samples
-    ready.set(id,{samples:view,checkpoint:data.checkpoint,decode:previewDecoder(body,view,layouts,stride,take,start*stride)})
+    ready.set(id,{samples:view,checkpoint:data.checkpoint,decode:previewDecoder(body,view,layouts,stride,take,start*stride,input.items)})
     if(rig){
       joinStreamHair(ready.get(take?id-1:wrap(id-1))?.samples,view,fps/stride)
       joinStreamHair(view,ready.get(take?id+1:wrap(id+1))?.samples,fps/stride)

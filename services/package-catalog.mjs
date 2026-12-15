@@ -19,6 +19,10 @@ export const groups={
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
   lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
     use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
+  textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
+    license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
+    source:'Local material swatches generated with Google Nano Banana from user-supplied references',
+    use:'Optional garment surface maps. Import only an authorized local copy and reopen the workspace.'},
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
     use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
 }
@@ -34,6 +38,7 @@ export function matchesHash(record,size,hash){
     (record.legacy?.bytes===size&&record.legacy.sha256===hash))
 }
 export const entries=Object.entries(files)
+export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
 export const packageBase='/api/humanoit/packages'
 export const fileRoute=key=>packageBase+'/file/'+key
 export const modelRoute=id=>packageBase+'/model/'+id

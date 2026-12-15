@@ -1,4 +1,6 @@
 import {attr,button,div,h,info,span,titleRow,tool} from '../app/ui.js'
+import {nightLooks} from '../content/night.js'
+import {makeLook} from './atelier.js'
 import {thumbnail} from '../app/photo.js'
 import {listOutfits,removeOutfit,saveOutfit} from '../app/storage.js'
 import {changeTop,outfitName,wearOutfit} from './outfits.js'
@@ -27,32 +29,43 @@ function card(label,thumb,apply,action='Wear outfit'){
   pick.append(image,span('',label))
   return pick
 }
+function applyOutfit(ctx,data){
+  const ui=ctx.clothing
+  if(!ui.confirmReplace())return
+  remember(ctx)
+  let restoreTests,next
+  ctx.edit(s=>{
+    wearOutfit(s,data)
+    // A recent look may reuse the same garment IDs. Drop the old test
+    // only after the replacement has passed validation.
+    next=s.wardrobe
+    restoreTests=ui.clearTests()
+    ui.showOutfit()
+  },'commit',{panel:true})
+  if(restoreTests&&next!==ctx.s.wardrobe){
+    restoreTests()
+    ctx.draw(false,false,true)
+    ctx.repaint()
+  }
+}
+export function featuredLooks(ctx){
+  const looks=nightLooks.map(look=>{
+    let next
+    const recipe=()=>next??=makeLook(look,ctx.runtime.root)
+    const pick=card(look.name,'./thumbs/garments/look-'+look.ref+'.webp',()=>applyOutfit(ctx,recipe()))
+    return ctx.clothing.prepareCard(pick,recipe)
+  })
+  return div('stack',titleRow('After Hours',span('hint',looks.length+' outfits')),
+    div('featured-looks',looks),info('Wearing an outfit replaces all clothing layers.'))
+}
 export function outfitLibrary(ctx){
   const ui=ctx.clothing,scope=ctx.s.hairHistoryId
   const current=ctx.s.wardrobe
-  const apply=data=>{
-    if(!ui.confirmReplace())return
-    remember(ctx)
-    let restoreTests,next
-    ctx.edit(s=>{
-      wearOutfit(s,data)
-      // A recent look may reuse the same garment IDs. Drop the old test
-      // only after the replacement has passed validation.
-      next=s.wardrobe
-      restoreTests=ui.clearTests()
-      ui.showOutfit()
-    },'commit',{panel:true})
-    if(restoreTests&&next!==ctx.s.wardrobe){
-      restoreTests()
-      ctx.draw(false,false,true)
-      ctx.repaint()
-    }
-  }
   const recent=div('outfit-grid'),saved=div('outfit-grid')
   const history=div('stack',titleRow('Recent outfits',span('hint','This project')),recent)
   history.hidden=true
   function tile(row,project){
-    const box=div('outfit-tile',card(row.name,row.thumb,()=>apply(row.data)))
+    const box=div('outfit-tile',card(row.name,row.thumb,()=>applyOutfit(ctx,row.data)))
     const remove=tool('Trash2','Remove '+row.name+' from '+(project?'recent outfits':'library'),async()=>{
       if(!window.confirm('Remove “'+row.name+'” from '+(project?'recent outfits':'the library')+'? Saved projects keep their copies.'))return
       try{

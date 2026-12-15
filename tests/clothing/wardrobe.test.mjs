@@ -10,8 +10,19 @@ import {mirrorPanel} from '../../src/clothing/pattern.js'
 test('legacy projects stay unchanged; each template survives JSON and packed project round trips',()=>{
   assert.equal(normalizeWardrobe(),undefined)
   assert.equal(packWardrobe(),undefined)
-  const wardrobe=createWardrobe()
+  // The library can grow beyond the number of pieces in one outfit.
+  // Keep the full round trip at capacity as well as the final partial set.
+  let wardrobe=createWardrobe()
+  const check=()=>{
+    assert.deepEqual(normalizeWardrobe(JSON.parse(JSON.stringify(wardrobe))),wardrobe)
+    assert.deepEqual(normalizeWardrobe(JSON.parse(JSON.stringify(packWardrobe(wardrobe)))),wardrobe)
+  }
   for(const type in templates){
+    if(wardrobe.items.length===32){
+      assert.throws(()=>addGarment(wardrobe,type),/32 garments/)
+      check()
+      wardrobe=createWardrobe()
+    }
     const item=addGarment(wardrobe,type)
     assert.equal(item,selectedGarment(wardrobe))
     assert.equal(item,wardrobe.items[0])
@@ -22,8 +33,7 @@ test('legacy projects stay unchanged; each template survives JSON and packed pro
       assert.ok(region.physical.weight>0)
     }
   }
-  assert.deepEqual(normalizeWardrobe(JSON.parse(JSON.stringify(wardrobe))),wardrobe)
-  assert.deepEqual(normalizeWardrobe(JSON.parse(JSON.stringify(packWardrobe(wardrobe)))),wardrobe)
+  check()
 })
 
 test('a copy has its own cut, fabric, contact and identity; moving never changes the selected item',()=>{

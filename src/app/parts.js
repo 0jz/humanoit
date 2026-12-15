@@ -121,7 +121,7 @@ export function stylePanel(ctx){
       return pressed(chip,id===s.look.light)
     })
     const params=[
-      ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,defaultKeyElevation,'°'],
+      ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,moods[s.look.light]?.elevation??defaultKeyElevation,'°'],
       ['exposure','Exposure',-2,2,0,'EV',.05],['keyPower','Key light',0,200,100,'%'],
       ['keyWarmth','Key warmth',-100,100,0,'%'],['fillPower','Fill light',0,200,100,'%'],['edgePower','Rim light',0,200,100,'%'],
       ['ambientPower','Ambient light',0,200,100,'%']

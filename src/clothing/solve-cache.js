@@ -1,4 +1,4 @@
-import {garmentKey,garmentURL} from './cloth-host.js'
+import {garmentKey,garmentURL,pulloverKey} from './cloth-host.js'
 
 // Per-origin derived data, independent of the project and the much larger
 // assembled loop. A solver sees only its wire packet, never a project ID,
@@ -71,7 +71,7 @@ async function save(key,result){
 
 // A second worker or tab can join the first publication. A cancelled fit
 // must never start another native process after waiting for the lock.
-export async function cachedSolve(url,packet,signal,rebuild,solve,decode=value=>value){
+export async function cachedSolve(url,packet,signal,rebuild,solve,decode=value=>value,pullover=false){
   if(typeof indexedDB==='undefined')return decode(await solve())
   let key
   try{
@@ -82,17 +82,19 @@ export async function cachedSolve(url,packet,signal,rebuild,solve,decode=value=>
   const run=async()=>{
     // Lock the input before pairing, but publish under the backend that
     // actually ran. A first pairing or a fallback can change that backend.
-    const lookup=url===garmentURL?garmentKey(key):key
+    const lookup=url===garmentURL?garmentKey(key):pulloverKey(key,pullover)
+    const actualKey=stats=>url===garmentURL?garmentKey(key,stats?.backend??null):
+      pulloverKey(key,pullover,stats?.optimizer??null)
     if(lookup&&!rebuild){
       try{
         const result=await load(lookup)
-        if(result&&(url!==garmentURL||garmentKey(key,result.stats?.backend)===lookup))return decode(result)
+        if(result&&actualKey(result.stats)===lookup)return decode(result)
       }catch(e){console.warn('Cloth cache read failed',e)}
     }
     signal?.throwIfAborted()
     const result=await solve()
     const decoded=decode(result)
-    const actual=url===garmentURL?garmentKey(key,result.stats.backend):key
+    const actual=actualKey(result.stats)
     if(actual)try{await save(actual,result)}catch(e){console.warn('Cloth cache write failed',e)}
     return decoded
   }

@@ -1,4 +1,5 @@
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
+import {receiveSoftbox} from './softbox.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {ankleGain,updateDorsal} from '../extremities/dorsal-contours.js'
 import {nailTransmission} from '../extremities/nail-contact.js'
@@ -255,6 +256,7 @@ export async function createSurface(body,{studio=false}={}){
   const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;'
   const shadows=jewelryShadows(material)
   material.onBeforeCompile=shader=>{
+    receiveSoftbox(shader)
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
     shader.fragmentShader=fabricGLSL+'\n'+shader.fragmentShader

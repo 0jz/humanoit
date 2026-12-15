@@ -78,6 +78,9 @@ const varyings=/* glsl */`
 varying vec3 vPleatGrain;
 #endif
 varying float vOcclusion;
+#ifdef CLOTH_LAYER_CONTACT
+varying float vLayerContact;
+#endif
 varying vec3 vAnkleRest;
 #ifdef CLOTH_TEAR
 varying vec3 vTearSupport;
@@ -112,6 +115,11 @@ uniform sampler2D g_twill;
 uniform sampler2D g_woolLoops;
 #endif
 uniform bool g_builtinWeave;
+#ifdef CLOTH_SWATCH
+uniform sampler2D g_swatch;
+uniform bool g_swatchSet;
+uniform vec4 g_sampleProperties;
+#endif
 float clothRandom(vec2 q){
   vec3 p=fract(q.xyx*vec3(.1031,.1030,.0973));
   p+=dot(p,p.yzx+33.33);
@@ -529,6 +537,7 @@ const surface=/* glsl */`
   if(g_kind==FAB_LACE)diffuseColor.a*=clothLace(clothUV);
   if(g_kind==FAB_VELVET)diffuseColor.rgb*=.69+1.15*grazing*grazing;
   if(g_kind==FAB_DENIM)diffuseColor.rgb+=vec3(.041,.044,.047)*max(0.,microLoop);
+  #if CLOTH_HOSIERY_SURFACE
   if(g_kind==FAB_SILK){
     vec2 detailUV=clothUV*g_detailTiling;
     if(g_detailNormalSet)slope+=(texture2D(g_detailNormal,detailUV).xy*2.-1.)*g_detailNormalPower;
@@ -635,6 +644,7 @@ const surface=/* glsl */`
     diffuseColor.a*=1.-pow(1.-clamp(density,0.,.99999),pathLength);
     #endif
   }
+  #endif
   if(g_kind==FAB_SATIN||g_kind==FAB_VELVET||g_kind==FAB_HOSIERY||g_kind==FAB_SILK){
     float noiseRim=1.;
     if(g_rimNoiseSet)noiseRim=texture2D(g_rimNoise,clothUV*g_rimNoiseTiling).r;
@@ -685,11 +695,42 @@ const surface=/* glsl */`
       if(diffuseColor.a<.003)discard;
     #endif
   }
+  #ifdef CLOTH_SWATCH
+    float cavity=1.;
+    if(g_swatchSet){
+      // Physical repeat in panel space. Break up larger leather creases
+      // without breaking the grain across stretched triangles or animated folds.
+      vec2 sampleUV=clothUV/g_sampleProperties.x;
+      if(g_kind==FAB_LEATHER){
+        sampleUV+=.17*sin(2.19*sampleUV.yx+sin(3.7*sampleUV.xy));
+      }
+      vec4 grainTile=texture2D(g_swatch,sampleUV);
+      #ifdef CLOTH_BUNDLES
+        // Low-frequency yarn bundles survive minification of the individual
+        // strands. The same UV and grain orientation keep them on the cut.
+        vec4 bundle=texture2D(g_swatch,sampleUV*vec2(.347,.403)+vec2(.61,.29));
+        grainTile.rg+=.18*(bundle.rg-.5);
+        grainTile.b+=.16*(bundle.b-.5);
+        if(!g_colorMapSet)diffuseColor.rgb*=1.+.18*(bundle.a-.91);
+      #endif
+      if(!g_normalMapSet&&!g_weaveNormalMapSet)
+        slope+=(grainTile.rg*2.-1.)*g_sampleProperties.y;
+      if(!g_roughnessMapSet)
+        roughnessFactor+=(grainTile.b-.5)*g_sampleProperties.z;
+      cavity=mix(1.,grainTile.a,g_sampleProperties.w);
+      // Preserve dye midtones. The deep parts of the weave catch less
+      // light. Direct highlights still follow the perturbed normal.
+      diffuseColor.rgb*=1.+.56*(cavity-1.+.09*g_sampleProperties.w);
+    }
+  #endif
   normal=clothUnit(yarnBasis*vec3(slope*g_normalStrength,1.));
   clothAxis=g_strandTangent?yarnBasis[0]:yarnBasis[1];
   roughnessFactor=clamp(roughnessFactor,.06,1.);
 `
 const overlays=/* glsl */`
+  #ifdef CLOTH_SWATCH
+    outgoingLight-=(1.-cavity)*(reflectedLight.indirectDiffuse+.45*reflectedLight.indirectSpecular);
+  #endif
   #ifdef CLOTH_TWILL
     outgoingLight*=twillShade;
   #endif
@@ -707,6 +748,18 @@ const overlays=/* glsl */`
     outgoingLight*=1.-.76*vOcclusion;
     diffuseColor.a+=.62*vOcclusion*(1.-diffuseColor.a)*min(1.,diffuseColor.a*3.);
   }
+  #ifdef CLOTH_LAYER_CONTACT
+    // A near layer blocks a far larger fraction of the hemispheric fill
+    // than of a directional key. Keep the shape of the direct highlight.
+    vec3 baseLight=reflectedLight.indirectDiffuse+reflectedLight.indirectSpecular;
+    vec3 fraction=baseLight/(baseLight+reflectedLight.directDiffuse+reflectedLight.directSpecular+.00001);
+    outgoingLight*=1.-vLayerContact*(.39+.60*fraction);
+    #ifdef CLOTH_STOCKING
+      // The leg seen through an open knit receives the same shade. Never
+      // turn fully open stitches into a solid silhouette.
+      diffuseColor.a+=.62*vLayerContact*(1.-diffuseColor.a)*smoothstep(.0,.55,diffuseColor.a);
+    #endif
+  #endif
   if(g_diagnostic!=0){
     float heat=g_diagnostic==1?.44+vFabricState.x*1.7:g_diagnostic==2?vFabricState.z:vFabricState.y;
     outgoingLight=clothHeat(saturate(heat))*(.63+.37*clothFace);
@@ -722,7 +775,11 @@ export function installFabric(shader,uniforms,fields,options){
     #ifdef CLOTH_KNIT
       attribute float knitMagnitude;
     #endif
-    attribute float occlusion;
+    #ifdef CLOTH_LAYER_CONTACT
+      attribute vec2 layerContact;
+    #else
+      attribute float occlusion;
+    #endif
     attribute vec3 ankleRest;
     #ifdef CLOTH_TEAR
       attribute vec3 tearSupport;
@@ -738,7 +795,13 @@ export function installFabric(shader,uniforms,fields,options){
     #ifdef CLOTH_TEAR
       vTearSupport=tearSupport;
     #endif
-    vOcclusion=occlusion; vAnkleRest=ankleRest; vWaleStrain=waleStrain; vFabricUV=uv;
+    #ifdef CLOTH_LAYER_CONTACT
+      vOcclusion=layerContact.x;
+      vLayerContact=layerContact.y;
+    #else
+      vOcclusion=occlusion;
+    #endif
+    vAnkleRest=ankleRest; vWaleStrain=waleStrain; vFabricUV=uv;
     vFabricState=vec4(strain,damage,contact,lift);
     vFabricRegion=vec4(foot,footBlend,edgeDistance,toeClearance);`)
   shader.fragmentShader=varyings+declarations(fields,options)+shader.fragmentShader

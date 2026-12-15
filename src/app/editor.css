@@ -169,6 +169,7 @@ button.tool[aria-pressed=true],button.secondary[aria-pressed=true],button.chip[a
 .pose-card[aria-pressed=true],.face-card[aria-pressed=true],.mood[aria-pressed=true]{color:var(--accent);border-color:var(--accent);background:var(--soft)}
 .mood-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 .mood{padding:0 0 6px}
+.mood-grid>.mood:last-child:nth-child(odd){grid-column:1/-1}
 .mood .lamp{height:49px}
 .color-row{width:100%;gap:4px}
 .swatches{gap:4px;flex-wrap:wrap;justify-content:flex-end}

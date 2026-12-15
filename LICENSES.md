@@ -20,7 +20,7 @@ Companion includes dependency notices in `mcp/Dependencies.txt`, including the M
 
 | Package or input | License or notice |
 | --- | --- |
-| Humanoit Starter v1 | Built-in Humanoit preset code for Petite, Neutral and the six clothing presets. Character data and optional third-party fabric maps remain separate. |
+| Humanoit Starter v2 | Built-in Humanoit preset code for Petite, Neutral, 32 clothing presets and six After Hours looks. Character data and optional fabric maps remain separate. |
 | Silver jewelry v1 | Included procedural accessory recipes and editor previews. The reference photograph and character data are excluded. User-created packages retain their own terms. |
 | Soft Porcelain v1 | Humanoit distributes three generated PNGs with permission confirmed by the contributor. The MIT code license does not cover them. See [content terms](public/licenses/index.html#library). The reference photo is excluded. |
 | Character models, rig data and textures | [Publisher terms](public/licenses/Unreal-Engine.txt) and [OpenRigLogic license](public/licenses/OpenRigLogic.txt) for the corresponding components. |
@@ -30,5 +30,6 @@ Companion includes dependency notices in `mcp/Dependencies.txt`, including the M
 | Locally converted facial anatomy | [BodyParts3D, CC BY 4.0](public/licenses/BodyParts3D.txt) · [20130619 archive](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20130619/) |
 | Locally converted lip detail | [Infinite 3D Head Scan, CC BY 3.0](public/licenses/LipScan.txt) |
 | Local Stocking detail package in `Addons/stockings` and associated behavior | Adapted from Sakura Rabbit’s updated Stocking Tears project. Sources include `Wazi_Normal_Tension.psd`, `Fabric_Linen_Normal.png`, the `Resources/dong` stocking masks, the pull and contour scripts and the tear and fabric shaders. Third-party material. Distribution pending review. |
+| Local After Hours textile detail v1 in `Addons/textiles` | Private material maps generated with Google Nano Banana from user-provided fabric samples. [Gemini API terms](https://ai.google.dev/gemini-api/terms) and the source owners’ rights apply. The references, generated images and derivatives have no redistribution clearance and are excluded from the source, web build and Companion installer. |
 | MetaHuman Speech models and face mapping | Check the agreement supplied with the local speech package, including [publisher terms](public/licenses/Unreal-Engine.txt) for covered technology. |
 | Cloth baking | The separately installed [NeDO Blender integration](https://github.com/Ni-zav/nedo-blender/blob/50feb2ca5fa6e9c20010ca0a78c32f7b3c757720/THIRD_PARTY_NOTICES.md) uses GPL-3.0-or-later and documents Apache-2.0 upstream components. [NeDO-Metal](https://github.com/eDeveloperOZ/NeDO-Metal/blob/6322482fb651c9f0c5016c982587b8d3acc442a2/LICENSE) uses Apache 2.0. |

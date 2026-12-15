@@ -39,7 +39,7 @@ async function clothVersions(root,watch){
   const version=async files=>(await versions(root,watch,['setup.sh',...files].map(f=>'scripts/cloth-bake/'+f))).hash
   return {
     '/api/clothing/nedo/garment':await version(garmentSources),
-    '/api/clothing/bake':await version(['solve.py','knit_motion.py','fold.py','body.py','body.cpp'])
+    '/api/clothing/bake':await version(['solve.py','knit_motion.py','pullover.py','apple_optimizer.py','fold.py','body.py','body.cpp'])
   }
 }
 
@@ -52,7 +52,7 @@ async function previewVersions(root,watch,web=false){
   const pack=new Map(tables.map(key=>['Tables/'+key,resolveTable('src/'+key)]))
   pack.set('Runtime/motion/Idle.fmo',resolveAsset('public/motion/Idle.fmo'))
   return versions(root,watch,[...files,
-    ...['setup.sh',...garmentSources,'solve.py','knit_motion.py','fold.py','body.py','body.cpp'].map(f=>'scripts/cloth-bake/'+f)],web?new Map():pack)
+    ...['setup.sh',...garmentSources,'solve.py','knit_motion.py','pullover.py','apple_optimizer.py','fold.py','body.py','body.cpp'].map(f=>'scripts/cloth-bake/'+f)],web?new Map():pack)
 }
 export const previewVersion=async(root,watch)=>(await previewVersions(root,watch)).hash
 
