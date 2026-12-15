@@ -1,0 +1,49 @@
+import {eyeKeys} from '../portrait/eye-settings.js'
+import {appearanceControls} from '../portrait/complexion.js'
+import {accents} from '../portrait/accents.js'
+import {skinControls} from '../skin/parameters.js'
+
+// Explicit ownership prevents a face from changing hair, fabric, a reference
+// camera or a body attachment when another editor feature gains a setting.
+const keys=[...new Set([
+  ...eyeKeys,...appearanceControls.filter(c=>c.group!=='Nails').map(c=>c.id),
+  ...skinControls.filter(c=>!['skinJoint','skinBodySpots','skinBodyDefinition','skinBodyTexture'].includes(c.id)).map(c=>c.id),
+  ...accents.map(c=>c.id),'skin','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
+  'creatorLashes','creatorDental','creatorMakeup','makeupBase'
+])]
+const lights=['light','lightAngle','keyElevation','keyPower','fillPower','edgePower','ambientPower','exposure']
+const pick=(source,fields)=>Object.fromEntries(fields.filter(k=>Object.hasOwn(source,k)).map(k=>[k,source[k]]))
+function replace(target,fields,source){
+  for(const k of fields){
+    if(Object.hasOwn(source,k))target[k]=structuredClone(source[k])
+    else delete target[k]
+  }
+}
+export function captureFace(s){
+  if(s.engine!=='epic'||!s.head)throw Error('Choose an editable Creator face.')
+  if(s.attachments?.face)throw Error('This face depends on an imported DNA or face asset. Keep it in its original project.')
+  const head=structuredClone(s.head)
+  delete head.expression
+  delete head.rawExpression
+  if(head.teeth)delete head.teeth.jawOpen
+  return {head,look:structuredClone(pick(s.look,keys)),lighting:pick(s.look,lights)}
+}
+export function useFace(s,card,withLight=false){
+  const {expression,rawExpression,teeth}=s.head
+  s.head={...structuredClone(card.head),expression,rawExpression}
+  if(teeth?.jawOpen!=null)(s.head.teeth??={}).jawOpen=teeth.jawOpen
+  replace(s.look,keys,card.look)
+  if(withLight)replace(s.look,lights,card.lighting)
+  delete s.attachments.face
+}
+export function sameFace(s,card,withLight=false){
+  if(s.attachments?.face)return false
+  const a=captureFace(s)
+  return equal(a.head,card.head)&&equal(a.look,card.look)&&(!withLight||equal(a.lighting,card.lighting))
+}
+function equal(a,b){
+  if(a===b)return true
+  if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
+  const list=Object.keys(a)
+  return list.length===Object.keys(b).length&&list.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]))
+}

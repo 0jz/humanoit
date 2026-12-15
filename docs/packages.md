@@ -1,0 +1,60 @@
+# Humanoit packages
+
+## Download editor files
+
+On [localhost](http://localhost:5848/editor) or the website, use the [Companion install options](companion.md#first-use) and approve the connection on your computer. In an existing workspace open **Settings → Integrations → Packages → Set up editor files**.
+
+The editor lists the missing components. Review the terms and press **Download** once. It prepares the body first, then the other models, tables, textures, motion, studio hairstyles, photo landmarks, anatomy and lip relief. These files total up to about 440 MB, in addition to the installer and any missing tools. Shared archives count once. Allow additional space for converted files and temporary working files. An existing installation can be much smaller.
+
+Cancel stops the current job. Download again to reuse verified files. Setup checks every required file before reporting completion. Reopen a running workspace to refresh its workers. The [portrait hair generator](companion.md#optional-models-and-solvers) has its own **Download** action because its inputs restrict use to internal noncommercial research. Editing existing strands does not require it.
+
+If an older Companion stopped at **Face model**, **Rig and fitting** or **Standing motion** on Windows, stop it with Ctrl+C. Reload the editor, copy the current PowerShell command, run it and reconnect. Choose **Download** to resume from the verified cache. The restart command from the previous terminal starts the previous release.
+
+Companion resolves tied eyelash coordinates by vertex ID, rounds accumulated bind rotations to nine decimal places and verifies the entire uncompressed face model before compressing it with the same library on all systems. The original, verified face archive still opens. Rig and DNA conversion use the same fixed order for floating-point projections. Publisher inputs retain their original SHA-256 checks.
+
+Standing motion uses a fixed order for composing rotations. Companion verifies the raw clip, compresses it with the bundled encoder and checks all four published output digests. If a local compressor produces different bytes for a new rig, DNA or texture archive, Companion tries the bundled encoder before checking the original digest again. Existing installations are unchanged. If setup still fails, include the exact error, file name and any SHA-256 or Python exit code in a report. Keep local paths and project files private.
+
+### What a new computer still needs
+
+Petite’s authored measurements and clothing designs remain in the source tree. Companion prepares the underlying mesh and rig.
+
+- The install command uses a compatible Node.js if available. Otherwise it downloads and verifies a private runtime under `~/Humanoit/Tools`. If character files are missing, Companion sets up its own Python 3.12 environment with NumPy, SciPy and WebP-enabled Pillow. The shading bake runs in JavaScript without a compiler.
+- Automatic character tool setup targets macOS 14 or newer on Apple silicon and Intel, Windows 10 or newer on x64, and Linux x64. The Linux Python wheels require glibc 2.27 or newer. The Node runtime has its own system requirements.
+- For materials, handles and hairstyles, Companion downloads the licensed Oodle 2.9.10 decoder from Epic Games after you review the editor terms and choose **Download**. The decoder and models stay in your private store.
+- To check the conversion tools offline, use Companion’s Node executable and run `node services/character-tools/setup.mjs --check` from the installed release directory. A deferred decoder is expected before **Download**. Developers can set `HUMANOIT_CHARACTER_PYTHON` and `HUMANOIT_GROOM_OODLE` to absolute paths to a compatible Python interpreter and licensed decoder library before starting Companion.
+- `HUMANOIT_EPIC_ROOT` is an explicit developer override to mount a prepared pack directly for testing. The normal Companion launch uses its own folders.
+
+### Verify, import or recover a pack
+
+After `npm ci`, run `npm run packages:check` to verify the active Companion installation or add `-- "/path/to/pack"` to check an individual source. File reads check SHA-256. Settings uses names and sizes for a quick inventory.
+
+Use `npm run packages:import -- "/path/to/pack"` for a complete source pack or `npm run packages:import-parts -- "/path/to/pack"` for an authorized subset. Both copy verified files into a **new** Epic source directory. An optional second argument selects another new destination. They reject linked files and existing destinations. Preserve the original files and notices.
+
+Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Humanoit/PrivateAssets/Companion/Packages`. The latter can be overridden with `HUMANOIT_PACKAGES_ROOT`. The verified input cache is `character-5.9/sources`. Each converter writes to private staging and verifies its results before replacing a group. Close the editor and Companion before moving installed data. The separate portrait hair folder is described in the [Companion guide](companion.md#optional-models-and-solvers).
+
+## File inventory
+
+The [publisher manifest](../services/character-pins.json) identifies 161 inputs from the pinned UE 5.9 revision. Eight come directly from GitHub. The rest come from 91 Epic dependency archives. The [conversion catalog](../services/character-catalog.mjs) maps these to 112 required files and two studio hairstyles. The [historical inventory](../services/character/provenance.json) describes how the original character pack was made, including nine decorative previews. Run `node services/character/verify.mjs` to check it against the current inventory.
+
+| Feature | Source and local handling |
+| --- | --- |
+| Character editor | 112 required files including body and head models, rig, DNA, materials, motion and 16 tables. Nine thumbnails are optional. |
+| Skin, Athletic, hairstyles | Epic. Two hairstyles are generated during setup. Nine high-resolution skin maps, one alternate shape and two groom previews are optional prepared files. |
+| Face and pose landmarks | [Google MediaPipe](../public/licenses/MediaPipe.txt). Direct downloads of 3.76 and 9.40 MB. Inference runs in the browser. |
+| Facial anatomy | [BodyParts3D](../public/licenses/BodyParts3D.txt). Fetch 15 pinned surfaces by HTTP range from the dated 20130619 archive, then weld, simplify and compress locally. Without the atlas, use the joint rig. |
+| Lip relief | [Lee Perry-Smith scan](../public/licenses/LipScan.txt) via Computer Graphics Archive. Verify the archive and displacement image, then keep a 512 × 256 height field. Without it, the scan layer is smooth. |
+| Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
+| Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
+| Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |
+| Cloth, speech, optional motion | Cloth setup fetches pinned NeDO dependencies. Speech requires licensed local models and the matching mapping. Keep additional motion libraries and research rigs private. See [native setup](companion.md). |
+| Online generation | Google and Tripo requests send selected inputs to their services. Provider account and usage terms apply. These are separate from local package downloads. |
+
+The [catalog](../services/package-catalog.mjs) describes groups and managed sources. The [file inventory](../services/pack-files.json) pins every prepared path, byte count, group and digest. [Hair inputs](../services/safe-hair-assets.mjs) have their own manifest. The local services expose exact routes only. The browser never supplies a download URL, archive member, shell command or destination. The web worker forwards read requests to the active tab and verifies returned bytes. Its Companion grant stays in the tab. A paired editor is trusted with the listed files and other authorized Companion services. Only use a dedicated origin you trust.
+
+## Release review
+
+Run `node scripts/qa/package-sources.mjs` to check the editor package and Python wheel URLs. The weekly GitHub Actions workflow makes the same HEAD requests. It checks reachability, available source lengths and anatomy range support. Only the installer verifies the actual file contents.
+
+- **Assets and history.** Run `npm run build:web`, `npm run build`, `npm run licenses:check` and `npm run packages:audit`. The audit checks candidate source, present builds and packaged downloads against known paths, types, hashes and long embedded data. It cannot identify every derivative or certify ownership. Never publish the existing Git history. `npm run packages:snapshot` creates a separate, history-free working-tree copy for review, including new nonignored files. Review that copy and rebuild it before creating any public repository.
+- **Code and art.** Review provenance individually for [the body solve](../src/epic/solve.js), [range logic](../src/epic/ranges.js), [lash color](../src/portrait/lash-color.js) and [DNA output](../src/dna/face.js). Review presets, pose fits, garment previews, branding, fixtures and generated outputs separately. The procedural micro-normal and bust renders remain editor resources. Preserve [dependency notices](../LICENSES.md), including NixieFX, AnyHair, fonts and browser runtimes.
+- **General use.** For a wider audience, replace the restricted hair inputs or secure permission covering that use. A broadly usable editor without an Epic dependency would also need an independently licensed base, rig, solver, materials and export path, with the corresponding source and derivatives reviewed. Accepting download terms alone cannot establish those rights.

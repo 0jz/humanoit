@@ -1,0 +1,192 @@
+// Surface controls use the reference mesh as a material coordinate system.
+// Distances in these profiles are millimetres on that mesh, independent of pose.
+import {normals} from '../math/mesh.js'
+
+export const footFields=[
+  ['tendon','Extensor tendons',86],['muscle','Muscle fullness',67],
+  ['bone','Bone definition',80],['achilles','Achilles tendon',84],
+  ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
+  ['trunk','Trunk offset',0,-14,14,'mm'],['arch','Branch junction',0,-18,18,'mm'],
+  ['warmth','Toe and heel warmth',78],['pigment','Pigment variation',77],
+  ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
+  ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
+].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:1}))
+const preset=Object.fromEntries(footFields.map(f=>[f.id,f.value]))
+export const sourceFootDetail={left:{...preset,trunk:-3,arch:3},right:{...preset,trunk:3,arch:-4,veins:58}}
+
+export function checkedFootDetail(input){
+  const result={}
+  for(const side of ['left','right']){
+    const d=input?.[side]
+    if(!d||typeof d!=='object'||Array.isArray(d))continue
+    result[side]=Object.fromEntries(footFields.map(({id,min,max})=>[id,
+      Number.isFinite(d[id])?Math.min(max,Math.max(min,d[id])):sourceFootDetail[side][id]]))
+  }
+  return result
+}
+const clamp=x=>Math.min(1,Math.max(0,x))
+const fade=(x,a,b)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)}
+const bell=x=>Math.exp(-x*x)
+function distance(p,i,j){
+  const x=p[i]-p[j],y=p[i+1]-p[j+1],z=p[i+2]-p[j+2]
+  return Math.sqrt(x*x+y*y+z*z)
+}
+const rays=[[137,152],[157,145],[176,135],[191,124],[203,111]]
+function profile(x,y,z,d){
+  const volume=(a,b,c,u,v,w)=>bell((x-a)/u)*bell((y-b)/v)*bell((z-c)/w)
+  const dorsal=fade(y,Math.max(9,68-.45*z),Math.max(19,84-.45*z))*fade(z,31,55)
+  // A projecting tip and a softer rim delineate each ankle from the heel.
+  // The lateral malleolus sits lower and extends down the outer wall.
+  const lateral=volume(158,58,4,20,15,16)
+  const medial=volume(100,76,9,19,15,17)
+  const malleoli=medial+lateral
+  const hollows=volume(157,41,10,20,11,16)+volume(154,54,-16,16,17,12)
+  const ridge=volume(153,79,-1,18,24,10)
+  const heel=volume(131,20,-36,36,22,23)
+  let tendon=0,bone=4.6*malleoli+1.1*ridge-1.3*hollows+volume(108,48,65,14,18,21),joints=0
+  for(let k=0;k<rays.length;k++){
+    const [a,c]=rays[k],t=clamp((z-38)/(c-38))
+    const dx=x-((119+k*6)*(1-t)+a*t+3*Math.sin(t*3.14))
+    const above=fade(y,Math.max(10,65-.43*z),Math.max(20,85-.43*z))
+    const peak=volume(a,27,c,10,15,14)
+    joints+=peak+volume(a+3,17,c+25,9,9,8)
+    bone+=1.36*peak+.68*bell(dx/8)*above*bell((z-c+26)/29)
+    tendon+=(k===0?1.65:1.18)*(bell(dx/4.5)-.22*bell(dx/9))*above*fade(z,32,65)*fade(z,c+24,c-10)
+  }
+  const muscle=1.9*volume(174,52,68,15,16,29)+1.3*volume(110,22,91,13,18,47)
+  const achilles=fade(z,-27,-41)*bell((y-104)/65)*(1.95*bell((x-128)/10)-.63*bell((Math.abs(x-128)-13)/7))
+  const mask=fade(y,200,153)
+  // Avoid pushing opposing toe webs through each other. Keep relief on
+  // the raised instep, ankle and dorsal knuckles. Color stays continuous.
+  const clearance=1-fade(z+.38*(x-146),83,111)*(1-fade(y,23,36))
+  const relief=.01*mask*clearance*(bone*d.bone+muscle*d.muscle+achilles*d.achilles)
+  const warmth=.01*d.warmth*(.49*joints+.71*heel+.69*malleoli+.53*fade(z,127-.36*(x-146),178-.36*(x-146))+
+    .42*volume(160,5,120,56,13,32))
+  return {relief,tendon:clearance*tendon*d.tendon*.01,warmth,mask,dorsal}
+}
+
+// Track forefoot bend over a longer baseline than one mesh edge. This
+// catches compression concentrated on one side of a toe-base articulation.
+function forefoot(ref,side){
+  const samples=[[130,25,-20],[165,16,133],[175,13,183]].map(([x,y,z])=>{
+    const ids=[]
+    for(let i=0;i<ref.length;i+=3){
+      if(ref[i]*side<0||ref[i+1]>.075)continue
+      const r=(1000*ref[i]*side-x)**2+(1000*ref[i+1]-y)**2+(1000*ref[i+2]-z)**2
+      ids.push({i,r})
+    }
+    return ids.sort((a,b)=>a.r-b.r).slice(0,50)
+  })
+  const centers=new Float32Array(9)
+  return positions=>{
+    centers.fill(0)
+    for(let k=0;k<3;k++)for(const {i} of samples[k]){
+      for(let j=0;j<3;j++)centers[k*3+j]+=positions[i+j]/samples[k].length
+    }
+    const u=distance(centers,0,3),v=distance(centers,3,6),w=distance(centers,0,6)
+    const cosine=(w*w-u*u-v*v)/Math.max(.000001,2*u*v)
+    return fade(cosine,.936,.747)
+  }
+}
+
+export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFootDetail}){
+  const sides=checkedFootDetail(settings),ref=body.anchor
+  const {footField,footVein,footRelief}=mesh.geometry.attributes
+  const field=footField.array,veins=footVein.array
+  const points=[],active=new Uint8Array(ref.length/3),neighbours=new Map()
+  for(let i=0;i<active.length;i++){
+    const j=3*i,x=ref[j]*1000,y=ref[j+1]*1000,z=ref[j+2]*1000,d=sides[x>0?'left':'right']
+    if(!d||y>200||body.nailMask?.[i])continue
+    const p=profile(Math.abs(x),y,z,d)
+    // The marginal paths sit below the tendon band. Keep the underside,
+    // heel and webs out of this material chart, even at full slider travel.
+    const chart=z-.47*(y-40)
+    const margin=fade(y,Math.max(9,57-.48*chart),Math.max(23,74-.48*chart))
+    const vessel=.01*d.veins*margin*fade(z,2,29)*fade(chart,172,148)*fade(y,150,104)
+    points.push({...p,d,i,j,vessel,load:0,links:[]})
+    active[i]=1
+    neighbours.set(i,new Set())
+    veins.set([d.trunk,d.arch,d.width*.01,vessel],4*i)
+  }
+  footVein.needsUpdate=true
+  // Compute normals and strain only on triangles touching the region. Capture
+  // uses the original welded vertex IDs even when the draw index is cropped.
+  const triangles=[]
+  const tri=body.triangles
+  for(let k=0;k<tri.length;k+=3){
+    const a=tri[k],b=tri[k+1],c=tri[k+2]
+    if(!active[a]&&!active[b]&&!active[c])continue
+    triangles.push(a,b,c)
+    neighbours.get(a)?.add(b).add(c)
+    neighbours.get(b)?.add(c).add(a)
+    neighbours.get(c)?.add(a).add(b)
+  }
+  for(const p of points)for(const n of neighbours.get(p.i)){
+    const length=distance(rest,p.j,3*n)
+    if(length>.0002)p.links.push({j:3*n,length})
+  }
+  const left=forefoot(ref,1),right=forefoot(ref,-1)
+  const normal=new Float32Array(ref.length)
+  // A displaced point also changes the normals of its immediate neighbours.
+  // Include all incident faces in their original order, even across the edge.
+  let affected,faces
+  function shade(positions,source,out){
+    if(!affected){
+      const ring=new Set(triangles),list=[]
+      for(let k=0;k<tri.length;k+=3){
+        const a=tri[k],b=tri[k+1],c=tri[k+2]
+        if(ring.has(a)||ring.has(b)||ring.has(c))list.push(a,b,c)
+      }
+      affected=Uint32Array.from(ring,i=>i*3)
+      faces=Uint32Array.from(list)
+    }
+    normals(positions,faces,normal)
+    out.set(source)
+    for(const k of affected){
+      out[k]=normal[k];out[k+1]=normal[k+1];out[k+2]=normal[k+2]
+    }
+  }
+  let lastTime
+  function update({positions,pressure,time=0,covered=false}){
+    // Input must be the fresh posed mesh, before this layer's displacement.
+    normals(positions,triangles,normal)
+    const lBend=left(positions),rBend=right(positions)
+    const dt=time-lastTime
+    lastTime=time
+    for(const p of points){
+      const {i,j,d,links,mask}=p
+      let strain=0
+      for(const e of links)strain+=distance(positions,j,e.j)/e.length-1
+      strain/=links.length||1
+      const tension=fade(strain,-.05,.11),compression=fade(strain,.01,-.15)
+      const floor=positions[j+1]
+      const contact=clamp(pressure?.[i]??fade(floor,.004,.0004))
+      // Recover exponentially after unloading. Seeking resets history.
+      p.load=dt>=0&&dt<.25?Math.max(contact,p.load*Math.exp(-dt/d.recovery)):contact
+      // Stable routes are fixed to the reference skin. Local stretch changes
+      // prominence, and briefly compressed sites refill after unloading.
+      veins[i*4+3]=p.vessel*(.91+.16*tension-.15*compression)*(1-contact)*(1-.39*(p.load-contact))
+      const flush=(p.load-contact)*.62-contact*1.42
+      field[i*4]=p.warmth+flush*d.pressure*.01
+      field[i*4+1]=d.pigment*.01*mask
+      field[i*4+2]=d.wrinkles*.01*mask*(.38+compression*1.15+contact*.45)
+      field[i*4+3]=d.roughness*.01*mask
+      footRelief.array[i*2]=p.dorsal*d.tendon*.01*(.61+tension)
+      footRelief.array[i*2+1]=(ref[j]>0?lBend:rBend)*d.wrinkles*.01*(.93+.38*compression)
+      const mm=p.relief+p.tendon*(.62+1.15*tension)
+      const shift=Math.min(covered?.28:3,Math.max(-1.6,mm))*.001*fade(floor,.001,.008)*(1-contact)
+      positions[j]+=shift*normal[j]
+      positions[j+1]+=shift*normal[j+1]
+      positions[j+2]+=shift*normal[j+2]
+    }
+    footVein.needsUpdate=footRelief.needsUpdate=footField.needsUpdate=true
+  }
+  function dispose(){
+    for(const {i} of points){
+      footRelief.array.fill(0,2*i,2*i+2)
+      field.fill(0,4*i,4*i+4);veins.fill(0,4*i,4*i+4)
+    }
+    footRelief.needsUpdate=footField.needsUpdate=footVein.needsUpdate=true
+  }
+  return {update,shade,dispose}
+}

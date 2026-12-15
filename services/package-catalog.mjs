@@ -1,0 +1,80 @@
+// Immutable release inputs. Neither the browser nor a project may supply
+// a download URL, version, destination, hash, or archive member.
+import {characterRoutes,requiredKeys} from './character-catalog.mjs'
+import {anatomyArchive} from './anatomy-source.mjs'
+import files from './pack-files.json' with {type:'json'}
+
+const unreal='https://www.unrealengine.com/eula/unrealengine'
+const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5.9'}
+export const groups={
+  character:{...epic,title:'Character editor',use:'Body, head, rig, materials, DNA, Idle and generated tables.'},
+  skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
+  athletic:{...epic,title:'Athletic shape',use:'Optional body source in BodySources.'},
+  grooms:{...epic,title:'Studio hairstyles',use:'Bob Straight and Short Casual with previews in Runtime/epic/grooms.'},
+  momentum:{title:'Momentum Human Rig',publisher:'Meta',license:'Apache 2.0',terms:'./body/NOTICE.txt',
+    use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
+  anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
+    use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
+  lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
+    use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
+  stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
+    use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
+}
+// Accept earlier compression and table header variants only when both
+// their exact byte count and digest are in the release manifest.
+export function expectedHash(record,size){
+  if(record.bytes===size)return record.sha256
+  if(record.legacy?.bytes===size)return record.legacy.sha256
+}
+export const entries=Object.entries(files)
+export const packageBase='/api/humanoit/packages'
+export const fileRoute=key=>packageBase+'/file/'+key
+export const modelRoute=id=>packageBase+'/model/'+id
+export const models={
+  face:{title:'Face landmarks',use:'Find facial features in a reference photo.',bytes:3758596,
+    url:'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+    sha256:'64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff'},
+  pose:{title:'Body landmarks',use:'Match a pose and silhouette to a reference photo.',bytes:9398198,
+    url:'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task',
+    sha256:'5134a3aad27a58b93da0088d431f366da362b44e3ccfbe3462b3827a839011b1'}
+}
+for(const [id,file] of Object.entries(models))Object.freeze(Object.assign(file,{
+  publisher:'Google MediaPipe',license:'Apache 2.0',terms:'./licenses/MediaPipe.txt',
+  revision:'mediapipe-v1-'+file.sha256,path:id+'.task'
+}))
+Object.freeze(models)
+export const conversions={
+  anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
+    url:anatomyArchive.url,
+    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
+  lips:{...groups.lips,bytes:43603192,key:'Addons/portrait/lip-scan/height.r8',path:'height.r8',
+    url:'https://casual-effects.com/g3d/data10/research/model/lpshead/lpshead.zip',
+    sha256:'cc683bb006de4c1770ffbf0ec6da64c02df0173398001013b3782814b6d619ca',
+    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'}
+}
+for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
+  revision:id+'-v1-'+files[item.key].sha256
+}))
+export const managed=Object.freeze({...models,...conversions})
+
+export const packageRoutes=new Map([
+  [packageBase,['GET']],
+  ...characterRoutes,
+  ...entries.map(([key])=>[fileRoute(key),['GET']]),
+  ...Object.keys(managed).map(id=>[modelRoute(id),['GET','POST']])
+])
+
+export function inventory(present){
+  const found=new Set(present)
+  return Object.fromEntries(Object.keys(groups).map(id=>{
+    const list=id==='character'?requiredKeys:entries.filter(([,record])=>record.group===id).map(([key])=>key)
+    const missing=list.filter(key=>!found.has(key))
+    return [id,{count:list.length,bytes:list.reduce((n,key)=>n+files[key].bytes,0),missing}]
+  }))
+}
+
+// Only these add-ons can be requested by their legacy asset URLs.
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&!/\.(txt|json)$/.test(key))
+  .map(([key])=>[key.slice('Addons/'.length),key]))
+export const atlasKey='Addons/anatomy/atlas.json'
+export const contactKey='Addons/stockings/contact.txt'
