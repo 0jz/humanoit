@@ -74,6 +74,7 @@ export function contentLibrary(signal,folder){
     h('summary','',starter.title+' · v'+starter.revision,span('package-ready','Included')),
     info('Body · '+starter.bodies.map(b=>b.name).join(', ')),
     info('Face · '+starter.faces.map(f=>f.label).join(', ')),
+    info('Feet · '+starter.feet.map(f=>f.name).join(', ')),
     info('Clothing · '+starter.garments.map(g=>g.name).join(', ')))
   const rows=libraryItems.map(item=>downloadRow(item,signal,folder))
   const guide=updateGuide(signal)

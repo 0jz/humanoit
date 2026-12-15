@@ -41,6 +41,8 @@ test('previous Companion keeps its existing routes without probing unsupported l
 test('starter IDs and the independently versioned Humanoit library stay consistent',()=>{
   assert.equal(names.asian,'Petite')
   assert.equal(presets.neutral.label,'Neutral')
+  assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
+  assert.ok(starter.feet.every(f=>f.name&&f.identity.version===1))
   const ids=new Set(starter.garments.map(g=>g.id))
   assert.equal(ids.size,6)
   assert.deepEqual(starter.bodies[0].outfit,['sandShorts','sandTop'])

@@ -1,6 +1,8 @@
 import {toes} from '../extremities/controls.js'
 import {restProfile} from '../extremities/rest-profile.js'
-import {applyFootLook,surfaceLooks} from './foot-detail-panel.js'
+import {sourceFootDetail} from '../extremities/foot-detail.js'
+import {surfaceLooks} from './foot-detail-panel.js'
+import {footLibrary} from './foot-library.js'
 import {attr,button,div,info,pressed,section,slider,titleRow,toggle,tool} from './ui.js'
 import {restoreKeys} from './reset.js'
 
@@ -65,10 +67,11 @@ export function footStudies(ctx){
         d[toe+'Heading']=heading[k]
       })
       d.relax={enabled:restProfile(s.digits,side).enabled,curl:curl.slice(),tip:bend}
-      applyFootLook(s,side,surfaceLooks[i].values)
+      s.look.footDetail??={}
+      s.look.footDetail[side]={...sourceFootDetail[side],...surfaceLooks[i].values}
     }
   }),'','chip',tip))
-  return div('stack',titleRow('Foot identity'),div('chip-grid',buttons),info('Applies shape, nails, skin and resting curl. Lift a foot to see the curl.'))
+  return div('stack',footLibrary(ctx),titleRow('Quick shapes'),div('chip-grid',buttons))
 }
 export function restPanel(ctx){
   const active=sides(ctx)
