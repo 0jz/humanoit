@@ -1,4 +1,4 @@
-import {veinSpan} from './foot-veins.js'
+import {veinPath} from './foot-veins.js'
 
 // The dorsal chart runs from the wrist (0) to the MCP row (75).
 // Across the hand, the index and little knuckles are at −30 and +30.
@@ -21,15 +21,11 @@ export const handVeinRoutes=[
 // Share the continuous, pixel-filtered tube profile in footVeinGLSL.
 // A fourth-power soft maximum keeps one crest at shared junctions.
 function routeGLSL({points,weight}){
-  const vector=a=>'vec'+a.length+'('+a.map(v=>v.toFixed(5)).join(',')+')'
-  const spans=points.slice(1).map((_,i)=>
-    '    footSpan(path,uv,pixel,width,'+veinSpan(points,i).map(vector).join(',')+');')
   return `  {
-    vec2 path=vec2(0.);
-${spans.join('\n')}
+${veinPath(points,'width','0.')}
     path*=${weight};
     path*=path;
-    field+=path*path;
+    field+=path.xy*path.xy;
   }`
 }
 

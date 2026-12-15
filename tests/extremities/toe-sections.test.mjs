@@ -68,3 +68,46 @@ test('section channels default off and a local override takes precedence',()=>{
     assert.equal(shape[toe+'PulpBias'],0)
   }
 })
+
+test('joint crest shifts and slopes in the local frame, leaving pad and nail stable',()=>{
+  for(const sign of [1,-1]){
+    const bind=fixture(sign)
+    const section=bind(0,0,0,0,{height:1.5,shift:-2,tilt:3})
+    const offset=(x,y,z,weight=1)=>{
+      const delta=new Vector3()
+      section(new Vector3(sign*(.07*z+x),y,z),delta,weight)
+      close(delta.z,0)
+      return [sign*delta.x,delta.y]
+    }
+    // Halfway between slice stations so the interpolated center is exact.
+    const [x,y]=offset(0,.008,.0232)
+    close(x,-.002);close(y,.0015)
+    const a=offset(.0044,.008,.0232)[1],b=offset(-.0044,.008,.0232)[1]
+    assert.ok(a<.0002&&b>.0028)
+    close((a+b)*.5,y)
+    close(offset(-.0044,.008,.0232,.5)[1],b*.5)
+    for(const [h,z] of [[-.008,.024],[.008,.012],[.008,.0338],[.008,.04]]){
+      for(const v of offset(.002,h,z))close(v,0)
+    }
+    const v=controlsFor({indextoeJointShift:-1,left:{indextoeJointShift:2}},sign>0?'left':'right','shape')
+    assert.equal(v.indextoeJointShift,sign>0?2:-1)
+    assert.equal(v.indextoeJointHeight,0)
+    assert.equal(v.middletoeJointTilt,0)
+  }
+})
+
+test('extreme combined crest edits keep sections oriented through the side wall',()=>{
+  for(const shift of [-2.5,2.5])for(const tilt of [-3.5,3.5])for(const height of [-1.5,2.5]){
+    const f=fixture()(0,0,0,0,{height,shift,tilt})
+    function point(x,y){
+      const p=new Vector3(x+.07*.024,y,.024),delta=new Vector3()
+      f(p,delta,1)
+      return p.add(delta)
+    }
+    for(let i=-9;i<=9;i++)for(let j=-2;j<=10;j++){
+      const x=i*.0009,y=j*.0008,p=point(x,y)
+      const h=point(x+.00001,y).sub(p),v=point(x,y+.00001).sub(p)
+      assert.ok(h.cross(v).z>0)
+    }
+  }
+})

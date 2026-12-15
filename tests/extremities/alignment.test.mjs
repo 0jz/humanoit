@@ -128,3 +128,20 @@ test('distal heading turns only the tip frame around a fixed hinge and mirrors t
   assert.deepEqual(one.positions.slice(180),rest.positions.slice(180))
   assert.equal(shape({indextoeTipHeading:0}),rest)
 })
+
+test('opening the adjacent tips preserves both margins of the second toe',()=>{
+  const {shape}=fixture()
+  const base={bigtoeRestRoll:-6,indextoeHeading:2,middletoeHeading:-4}
+  const before=shape(base)
+  const after=shape({...base,bigtoeTipHeading:-18,middletoeTipHeading:15})
+  for(const offset of [0,60]){
+    const at=(m,i)=>point(m.positions,offset+i)
+    for(let i=12;i<24;i++)close(at(after,i).distanceTo(at(before,i)),0)
+    for(const i of [10,34]){
+      assert.ok(at(after,i).distanceTo(at(before,i))>.005)
+      // A pure hinge rotation preserves the tip width of its own pad.
+      const width=m=>at(m,i).distanceTo(at(m,i+1))
+      close(width(after),width(before),.0002)
+    }
+  }
+})

@@ -3,6 +3,8 @@ import {createPoser} from '../posing/index.js'
 import {createExtremities} from '../extremities/index.js'
 import {createSurface,studioLook} from '../studio/fabric.js'
 import {makeLight} from '../studio/rig-light.js'
+import {createToeRefinement} from '../extremities/toe-refinement.js'
+import {contactSurface} from '../studio/contact-surface.js'
 
 const width=224,height=168
 const cache=new Map()
@@ -33,6 +35,7 @@ async function makeStudio(body){
   geometry.setIndex(new T.BufferAttribute(body.triangles,1))
   for(const [key,attr] of Object.entries(surface.attributes))geometry.setAttribute(key,attr)
   const mesh=new T.Mesh(geometry,surface.material)
+  let tips,contact,normals
   mesh.castShadow=mesh.receiveShadow=true
   const scene=new T.Scene(),light=makeLight(scene)
   scene.add(mesh)
@@ -69,14 +72,33 @@ async function makeStudio(body){
     const detail=settings&&recipe.detail({body,mesh,rest:rest.positions,settings,digits})
     try{
       detail?.update({positions:m.positions,digits,time:0,pressure:m.footPressure})
-      if(geometry.attributes.position?.array!==m.positions)geometry.setAttribute('position',new T.BufferAttribute(m.positions,3))
+      if(!geometry.attributes.position)geometry.setAttribute('position',new T.BufferAttribute(m.positions,3))
+      geometry.attributes.position.array=m.positions
       geometry.attributes.position.needsUpdate=true
+      if(normals)geometry.attributes.normal.array=normals
       geometry.computeVertexNormals()
+      normals=geometry.attributes.normal.array
       surface.update(look)
-      recipe.sync({body,mesh,m:{...m,digits,restPositions:rest.positions,restRotations:rest.rotations},look,geometry})
+      const plates=recipe.sync({body,mesh,m:{...m,digits,restPositions:rest.positions,restRotations:rest.rotations},look,geometry})
+      // Only feet use the refined toe patch. Restore the source arrays
+      // before drawing the next card, which may be a hand.
+      let patch
+      if(recipe.part==='foot'){
+        tips??=createToeRefinement(body)
+        contact??=contactSurface()
+        patch=tips.update({...m,normals},look,plates)
+        if(patch?.seated){
+          geometry.attributes.position.array=patch.seated.positions
+          geometry.attributes.normal.array=patch.seated.normals
+        }
+      }
+      geometry.computeBoundingBox()
+      geometry.computeBoundingSphere()
+      if(patch)mesh.geometry=contact.update(geometry,patch)
       return capture(renderer,recipe.frame(body,m.positions,side,mesh,light))
     }finally{
       detail?.dispose()
+      mesh.geometry=geometry
       recipe.dispose(mesh)
     }
   }
@@ -84,6 +106,8 @@ async function makeStudio(body){
     geometry.dispose()
     surface.material.dispose()
     light.dispose()
+    tips?.dispose()
+    contact?.dispose()
     target.dispose()
   }
   return {body,draw,dispose}

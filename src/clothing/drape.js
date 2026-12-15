@@ -1,4 +1,5 @@
 import {bodySurface} from '../head/body-surface.js'
+import {isPullover} from './definitions.js'
 import {requestBake} from './bake-request.js'
 
 // A bake is a displacement field over the authored cut. Keep it separate from
@@ -11,8 +12,8 @@ function hash(values,factor=1,h=seed){
 }
 export const fullFitKey=rest=>hash(rest,10000)
 export function fitKey(rest,body,item){
-  // Imported patterns may cover the face. Keep their full collision mesh.
-  const anchor=body.engine==='epic'&&item.type!=='custom'?body.anchor:null
+  // Headwear and imported patterns can depend on the portrait itself.
+  const anchor=body.engine==='epic'&&!['custom','glasses','beanie'].includes(item.type)?body.anchor:null
   return hash(bodySurface(rest,anchor,item.type!=='skirt'),10000)
 }
 export function cutKey(rest,cut,type,fit=fullFitKey(rest)){
@@ -23,7 +24,7 @@ export function cutKey(rest,cut,type,fit=fullFitKey(rest)){
   // Seated and standing pleats have the same indices, but their displacements
   // are defined in different rest frames. Never carry a drape across them.
   const topology=hash(cut.indices,1,cut.lap?seed+2:type==='pleated'?seed+1:seed)
-  return fit+(type==='sweater'?hash(cut.positions,10000,parseInt(topology,16)):topology)
+  return fit+(isPullover(type)?hash(cut.positions,10000,parseInt(topology,16)):topology)
 }
 export function drapeKey(cutId,item,pattern=item.pattern,bands){
   const settings=Object.values(item.regions).map(r=>[r.fit,r.physical])

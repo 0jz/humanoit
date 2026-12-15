@@ -46,7 +46,7 @@ test('starter IDs and the independently versioned Humanoit library stay consiste
   assert.ok(starter.hands.every(h=>h.name&&h.identity.version===1))
   assert.ok(starter.feet.every(f=>f.name&&f.identity.version===1))
   const ids=new Set(starter.garments.map(g=>g.id))
-  assert.equal(ids.size,6)
+  assert.equal(ids.size,starter.garments.length)
   assert.deepEqual(starter.bodies[0].outfit,['sandShorts','sandTop'])
   for(const id of starter.bodies[0].outfit)assert.ok(ids.has(id))
   const reserved=new Set(['procedural'])

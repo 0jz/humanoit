@@ -100,10 +100,10 @@ function createAtlas(){
 }
 export function complexionUniforms(){
   // Adding another sampler would exceed WebGL's 16-unit minimum. Keep
-  // the periodic skin detail and individual face map in separate layers.
-  const data=new Uint8Array(WIDTH*WIDTH*8)
+  // pore detail, the individual face map and body variation in separate layers.
+  const data=new Uint8Array(WIDTH*WIDTH*12)
   data.set(atlas??=createAtlas())
-  const tex=new T.DataArrayTexture(data,WIDTH,WIDTH,2)
+  const tex=new T.DataArrayTexture(data,WIDTH,WIDTH,3)
   tex.name='Dermal relief and pigment'
   tex.wrapS=tex.wrapT=T.RepeatWrapping
   tex.generateMipmaps=true

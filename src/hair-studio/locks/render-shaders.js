@@ -1,4 +1,5 @@
 import {cell} from '../contact.js'
+import {headwearGLSL} from '../headwear.js'
 import {N} from '../curves.js'
 import {blockSize,blocksPerFiber} from './view-bins.js'
 import {hairGLSL} from './optics.js'
@@ -12,6 +13,7 @@ uniform sampler2D framesMap,skinRadius;
 uniform highp sampler3D bodyField;
 uniform bool checkBody,checkScalp;
 uniform vec3 skinOrigin,fieldOrigin,fieldSize;
+${headwearGLSL}
 
 vec3 unitOr(vec3 v,vec3 fallbackAxis){
   float d=dot(v,v);
@@ -51,7 +53,7 @@ vec3 clearSurface(vec3 p,float station){
   if(!checkScalp||len>.2||len<1.e-6||r.y<-.135)return p;
   vec2 uv=vec2(.5+atan(r.x,r.z+.0000001)/6.2831853,.5+atan(r.y,length(r.xz))/3.14159265);
   float radius=.2*textureLod(skinRadius,uv,0.).r+mix(.00055,.0028,smoothstep(0.,4.,station));
-  return p+r*max(0.,radius/len-1.);
+  return fitToScalp(p,r,len,radius);
 }
 vec3 deformed(vec4 point, int lock, out mat3 basis){
   #ifdef GAME_POSE

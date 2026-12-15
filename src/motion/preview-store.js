@@ -24,7 +24,8 @@ async function digest(bytes){
 // Hash the fitted buffers too. Two imported assets can have the same settings.
 export async function previewBodyKey({body,model,state,items=[],cuff,template,bakeVersion,bodyVersion},routine,legacy=false){
   const {head,...physics}=state
-  const separate=!legacy&&body.engine==='epic'&&body.anchor&&!items.some(item=>item.type==='custom'||item.type==='sunveil')
+  const separate=!legacy&&body.engine==='epic'&&body.anchor&&
+    !items.some(item=>['custom','sunveil','glasses','beanie'].includes(item.type))
   const surface=p=>separate?bodySurface(p,body.anchor):p
   const signature=[revision,template,routine,body.engine,separate?physics:state,motionOutfit(items,template),cuff,
     model.stature,model.samples,bodyVersion??bakeVersion]

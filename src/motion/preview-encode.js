@@ -15,6 +15,7 @@ function describe({id,mesh}){
   const dyed=attributes.color?mesh.material.filter(m=>m.vertexColors&&m.color.getHex()===0xffffff).map(m=>m.name):undefined
   const tearIds=mesh.knitShell?.tearRuns?.filter(r=>r.pattern).map(r=>r.id)
   return {id,renderOrder,castShadow,attributes,dyed,index:g.index.array,groups:g.groups,waleIndices,
+    ...(mesh.userData?.preSettled?{preSettled:true}:{}),
     ...(tearIds?.length?{tearIds}:{}),
     regions:mesh.material.map(m=>m.name),count:g.attributes.position.count}
 }

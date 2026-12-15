@@ -92,7 +92,29 @@ export function createFolds(data){
   })
   const source=new Float32Array(anchor.length),mask=new Float32Array(anchor.length/3)
   const active=new Uint32Array(mask.length)
+  let compressed,strength
   let footRig,clearance
+  // Gauss-Seidel relaxation with alternating sweep order. Extra plantar passes
+  // approach the same target gradually as the whole-foot gesture rises.
+  function relax(pos,i,amount){
+    const k=i*3,w=mask[i],end=offsets[i+1]
+    let x=0,y=0,z=0
+    for(let q=offsets[i];q<end;q++){
+      const v=neighbors[q]*3
+      x+=pos[v];y+=pos[v+1];z+=pos[v+2]
+    }
+    const m=w/(end-offsets[i])
+    x=source[k]*(1-w)+x*m
+    y=source[k+1]*(1-w)+y*m
+    z=source[k+2]*(1-w)+z*m
+    if(amount===undefined){
+      pos[k]=x;pos[k+1]=y;pos[k+2]=z
+      return
+    }
+    x-=pos[k];y-=pos[k+1];z-=pos[k+2]
+    pos[k]+=x*amount;pos[k+1]+=y*amount;pos[k+2]+=z*amount
+    return x*x+y*y+z*z
+  }
   const turn=new Quaternion()
   return function finish(out,values,options={}){
     const {ground=true}=options
@@ -101,11 +123,13 @@ export function createFolds(data){
       return footRig(out,values,options)
     }
     if(!values)return out
-    let n=0
+    let n=0,leftCurl=0,rightCurl=0
     const contacts=[]
     for(const {side,patches,resolve} of sides){
       const c=controlsFor(values,side,'pose')
       if(!c)continue
+      if(side==='left')leftCurl=smooth(8,50,c.toeCurl)
+      else rightCurl=smooth(8,50,c.toeCurl)
       if(c.littletoeMtp>0||c.littletoeIp<0||c.toeCurl<0)contacts.push([resolve,c])
       const lateral=Math.max(...toes.map(id=>Math.abs(c[id+'Spread'])/7))
       for(const {id,level,hand,patch} of patches){
@@ -146,16 +170,32 @@ export function createFolds(data){
       source[k]=pos[k];source[k+1]=pos[k+1];source[k+2]=pos[k+2]
     }
     for(let pass=0;pass<10;pass++){
+      for(let j=0;j<n;j++)relax(pos,active[pass&1?n-1-j:j])
+    }
+    // When global curl stacks on a keyed bend the outer plantar
+    // folds can close before the rest of the digit. Refine only the
+    // compressed skin at these creases. Stop below 5 microns movement.
+    if(leftCurl||rightCurl){
+      compressed??=new Uint32Array(mask.length)
+      strength??=new Float32Array(mask.length)
+      let count=0
       for(let j=0;j<n;j++){
-        const i=active[pass&1?n-1-j:j],k=i*3,w=mask[i]
-        const end=offsets[i+1]
-        let x=0,y=0,z=0
-        for(let q=offsets[i];q<end;q++){
-          const v=neighbors[q]*3
-          x+=pos[v];y+=pos[v+1];z+=pos[v+2]
+        const i=active[j],k=i*3
+        const amount=anchor[k]>0?leftCurl:rightCurl
+        if(!amount||mask[i]<.6)continue
+        const x=Math.abs(anchor[k]),arc=anchor[k+2]+.38*(x-.146)
+        const plantar=smooth(.14,.165,x)*smooth(.124,.147,arc)*smooth(.19,.17,arc)*smooth(.027,.014,anchor[k+1])
+        if(!plantar)continue
+        strength[i]=amount*plantar*smooth(.60,.96,mask[i])
+        compressed[count++]=i
+      }
+      for(let pass=0;pass<24;pass++){
+        let residual=0
+        for(let j=0;j<count;j++){
+          const i=compressed[pass&1?count-1-j:j]
+          residual=Math.max(residual,relax(pos,i,strength[i]))
         }
-        const m=w/(end-offsets[i])
-        pos[k]=source[k]*(1-w)+x*m;pos[k+1]=source[k+1]*(1-w)+y*m;pos[k+2]=source[k+2]*(1-w)+z*m
+        if(residual<.000005**2)break
       }
     }
     // Project the relaxation displacement, not the whole position,

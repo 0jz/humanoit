@@ -48,7 +48,7 @@ export function parseFace(obj,head){
     if(typeof v!==typeof lookDefaults[k]||(typeof v==='number'&&!Number.isFinite(v)))throw Error('Invalid appearance')
     if(typeof v==='string'&&k!=='light'&&k!=='hair'&&!/^#[a-f0-9]{6}$/i.test(v))throw Error('Invalid color')
   }
-  if(!['daylight','nocturne','sand','graphite'].includes(doc.look.light))doc.look.light='daylight'
+  if(!['daylight','nocturne','sand','graphite','softbox'].includes(doc.look.light))doc.look.light='daylight'
   if(!['bun','none','crop'].includes(doc.look.hair))doc.look.hair='none'
   head.neutral(doc.head)
   return doc

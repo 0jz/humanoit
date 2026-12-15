@@ -10,9 +10,9 @@ const fail=(status,message)=>Object.assign(Error(message),{status})
 const garment=new URL('../scripts/cloth-bake/garment.py',import.meta.url)
 const portable=new URL('../scripts/cloth-bake/garment_portable.py',import.meta.url)
 
-export function runBake(input,signal,device,write){
+export function runBake(input,signal,device,write,optimizer){
   return new Promise((accept,reject)=>{
-    const {program,args,options}=bakeCommand(device,!!write)
+    const {program,args,options}=bakeCommand(device,!!write,optimizer)
     const child=spawn(program,args,options)
     let output='',log='',failure,bytes=0
     function stop(error){
@@ -126,11 +126,16 @@ function install(server){
             recent.set(key,JSON.stringify(message)+'\n')
           }
         }
-      }else if(stream){
-        res.write('{"progress":0}\n')
-        await runBake(data,job.signal,null,chunk=>{if(!res.destroyed)res.write(chunk)})
-        res.end('\n')
-      }else reply(200,await runBake(data,job.signal))
+      }else{
+        const {cloth}=await nativeCapabilities('cloth')
+        if(job.signal.aborted||res.destroyed)return
+        if(!cloth.available)throw fail(503,cloth.reason)
+        if(stream){
+          res.write('{"progress":0}\n')
+          await runBake(data,job.signal,null,chunk=>{if(!res.destroyed)res.write(chunk)},cloth.backend)
+          res.end('\n')
+        }else reply(200,await runBake(data,job.signal,null,null,cloth.backend))
+      }
     }catch(e){
       if(res.writableEnded||res.destroyed)return
       if(res.headersSent)res.end(JSON.stringify({error:e.message})+'\n')

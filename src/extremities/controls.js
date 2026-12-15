@@ -4,7 +4,8 @@ import {addNailControls} from './nail-controls.js'
 export const fingers=['thumb','index','middle','ring','pinky']
 export const toes=['bigtoe','indextoe','middletoe','ringtoe','littletoe']
 export const digitControls=[]
-const labels=['Thumb','Index','Middle','Ring','Little','Big toe','Second toe','Third toe','Fourth toe','Little toe']
+export const toeLabels=['Big toe','Second toe','Third toe','Fourth toe','Little toe']
+const labels=['Thumb','Index','Middle','Ring','Little',...toeLabels]
 const hands='Hands',feet='Feet'
 function control(area,group,kind,id,label,min,max,unit='%',step=1){
   digitControls.push({id,label,area,group,min,max,step,unit,kind})
@@ -73,6 +74,7 @@ angle(feet,'Sole','metatarsalFan','Metatarsal fan',-2,7)
 action(feet,'Sole','padCompression','Pad loading')
 action(feet,'Sole','plantarFolds','Flexion creases')
 shape(feet,'Ankle','ankleWidth','Width',-15,18)
+shape(feet,'Ankle','ankleOffset','Ankle side offset',-5,5,'mm',.1)
 shape(feet,'Ankle','ankleDepth','Depth',-15,18)
 shape(feet,'Ankle','ankleBone','Ankle bones',-2,2.5,'mm',.1)
 shape(feet,'Sole','forefootWidth','Ball width',-14,16)
@@ -85,6 +87,7 @@ shape(feet,'Sole','heelWidth','Heel width',-18,20)
 shape(feet,'Sole','heelDepth','Heel projection',-5,7,'mm',.1)
 shape(feet,'Sole','archHeight','Arch height',-5,11,'mm',.1)
 shape(feet,'Sole','archWidth','Midfoot width',-14,16)
+shape(feet,'Sole','archBend','Midfoot side offset',-5,5,'mm',.1)
 shape(feet,'Sole','toeWebDepth','Toe web depth',-4,7,'mm',.1)
 shape(feet,'Sole','toePacking','Close-set toes',0,100)
 shape(feet,'Sole','toeJointFullness','Toe joint fullness',-1,2.5,'mm',.1)
@@ -124,6 +127,9 @@ for(const [i,id] of [...fingers,...toes].entries()){
   }else{
     shape(feet,group,id+'ShaftWidth','Shaft width',-18,24)
     shape(feet,group,id+'JointWidth','Joint width',-18,24)
+    shape(feet,group,id+'JointHeight','Joint crest height',-1.5,2.5,'mm',.1)
+    shape(feet,group,id+'JointShift','Crest toward little toe',-2.5,2.5,'mm',.1)
+    shape(feet,group,id+'JointTilt','Inner shoulder lift',-3.5,3.5,'mm',.1)
     shape(feet,group,id+'PulpWidth','Tip fullness',-20,32)
     shape(feet,group,id+'PulpBias','Tip bias toward little toe',-20,20)
   }

@@ -26,7 +26,7 @@ If the requested release is missing, the same command downloads and installs it 
 | Feature | Execution and requirements |
 | --- | --- |
 | Editing, project I/O, rendering and cached previews | Browser. The web editor still needs the user's licensed Epic pack and folder permissions. |
-| Tailored cloth | NeDO on the user's CPU after cloth setup. |
+| Tailored cloth | On Apple silicon, Slouch knit and Washed hoodie can run the learned NeDO update on Metal with CPU contacts. The other tailored cuts run on CPU. A CPU self-test covers installations without working Metal support. |
 | Pattern garments on Apple silicon | Test Metal first. A failed Metal probe triggers a test of the portable CPU solver. |
 | Pattern garments on Intel Mac | Unavailable with the pinned [Warp distribution](https://pypi.org/project/warp-lang/1.18.0/#files). Other companion services work independently. |
 | Pattern garments on Windows x64 | Try Warp CUDA if a CUDA device is present. Otherwise use Warp CPU if its test succeeds. CUDA accelerates physics while the learned update runs on CPU. AMD and Intel GPUs currently use the CPU path. |
@@ -51,7 +51,9 @@ Review the [SAFE-Hair notices](../public/licenses/SAFE-Hair.txt). The reference 
 
 From source use `npm run setup:cloth` on macOS or `scripts/cloth-bake/setup-windows.ps1` from an x64 Visual Studio Developer PowerShell on Windows. The default solver directory is `~/.local/share/ultrahuman/cloth-bake` on macOS and `%LOCALAPPDATA%\Humanoit\cloth-bake` on Windows. Set `FORMA_NEDO_HOME` consistently for setup and launch to override it. Mac launcher logs are in `~/Library/Logs/Humanoit/Companion.log`.
 
-The probe runs a small solve including collision, fold and stitch constraints. It does not assume a backend works based on the OS or GPU name. Browser caches distinguish backend results. A saved, authored drape stays portable. Different solvers can yield different folds, and a successful probe does not guarantee that every mesh will settle or be free of clipping.
+The probe runs a small solve including collision, fold and stitch constraints. The two cloth services test their devices independently. On Apple silicon the tailored probe also counts learned updates on Metal through MLX. A failed Metal probe triggers a separate CPU test. Missing runtimes leave the authored cut available in the Library. Install the solver to settle loose garments over their lower layers.
+
+In the Clothing inspector, check the fit and device on the garment itself. **Metal + CPU** means the neural update runs on the GPU while integration and contact checks use the CPU. Browser caches distinguish backend results. A saved, authored drape stays portable. Different solvers can yield different folds, and a successful probe does not guarantee that every mesh will settle or be free of clipping.
 
 **Voice** requires `Humanoit/PrivateAssets/Speech` under the user's home directory. Provide `face.bin`, the licensed `epic/Source/MetaHumanSpeech2Face/Private/DataDefs.h` and the audio encoder and animation decoder assets under `epic/data`. Install [the requirements](../scripts/speech/requirements.txt) in `Speech/.venv`. A short silence sample verifies the actual mapping and output. The bundle excludes private models and licensed packs.
 

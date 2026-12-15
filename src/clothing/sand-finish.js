@@ -19,7 +19,7 @@ export function grid(b,name,n,m,sample,reverse=false){
       if(i)u+=p.distanceTo(row[i-1].p)
       const v=j?prev[i].v+p.distanceTo(prev[i].p):0
       const id=b.vertex(name,p,u,v)
-      row.push({id,p,v})
+      row.push({id,p,v,node:null,normal:null})
       if(i&&j){
         const a=prev[i-1].id,c=prev[i].id,d=row[i-1].id
         if(reverse)b.quad(a,d,id,c)
@@ -127,32 +127,44 @@ export function snap(b,{p,normal},radius,offset=.0008){
 // UVs. Relax the seam and neighboring courses together against the wearer.
 export function settle(b,panels,tree,gap){
   const points=[],seams=new Map()
-  for(const rows of panels)for(const [j,row] of rows.entries())for(const [i,v] of row.entries()){
-    const edge=!i||!j||i===row.length-1||j===rows.length-1
-    const key=edge&&v.p.toArray().map(x=>Math.round(x*1e6)).join(',')
-    let node=edge&&seams.get(key)
-    if(!node){
-      node={p:v.p,edges:[],next:new Vector3(),normal:new Vector3()}
-      if(edge)seams.set(key,node)
-      points.push(node)
-    }
-    if(rows.fitWeight)node.weight=rows.fitWeight(i/(row.length-1),j/(rows.length-1))
-    v.node=node
-    v.normal=node.normal
-    v.p=node.p
-    for(const other of [row[i-1],rows[j-1]?.[i]])if(other){
-      node.edges.push(other.p)
-      other.node.edges.push(node.p)
+  for(const rows of panels)for(let j=0;j<rows.length;j++){
+    const row=rows[j],prev=rows[j-1]
+    for(let i=0;i<row.length;i++){
+      const v=row[i],p=v.p
+      const edge=!i||!j||i===row.length-1||j===rows.length-1
+      const key=edge&&Math.round(p.x*1e6)+','+Math.round(p.y*1e6)+','+Math.round(p.z*1e6)
+      let node=edge&&seams.get(key)
+      if(!node){
+        node={p,edges:[],normal:new Vector3(),weight:0,fold:0,count:0}
+        if(edge)seams.set(key,node)
+        points.push(node)
+      }
+      if(rows.fitWeight)node.weight=rows.fitWeight(i/(row.length-1),j/(rows.length-1))
+      v.node=node
+      v.normal=node.normal
+      v.p=node.p
+      if(i)connect(node,row[i-1].node)
+      if(prev?.[i])connect(node,prev[i].node)
     }
   }
-  for(const node of points)if(node.edges.length>=4)node.edges=[...new Set(node.edges)]
+  function connect(a,b){
+    a.edges.push(b.p)
+    b.edges.push(a.p)
+  }
+  // At a join the same course may have been sewn from either side.
+  // Keep the first occurrence without allocating a Set per grid point.
+  for(const {edges} of points)if(edges.length>=4){
+    for(let i=edges.length-1;i>0;i--)if(edges.indexOf(edges[i])<i)edges.splice(i,1)
+  }
+  // Reuse the normal vector for the next position during relaxation.
+  // normals() clears it before accumulating contributions at a seam.
   for(let k=0;k<12;k++){
-    for(const {p,next,edges} of points){
+    for(const {p,normal:next,edges} of points){
       next.set(0,0,0)
-      for(const q of edges)next.add(q)
+      for(let i=0;i<edges.length;i++)next.add(edges[i])
       next.multiplyScalar(1/edges.length).lerp(p,edges.length<4 ? .974 : .46)
     }
-    for(const {p,next,weight} of points){
+    for(const {p,normal:next,weight} of points){
       p.copy(next)
       if((k===0||k===5||k===11)&&tree.closest(p.x,p.y,p.z,.056,null)){
         const d=gap-tree.dx*tree.nx-tree.dy*tree.ny-tree.dz*tree.nz
@@ -164,36 +176,45 @@ export function settle(b,panels,tree,gap){
   // Resolve fine compression after the large-scale fit. Average across
   // sewn edges so the front and back never tear apart when folds cross.
   normals()
-  for(const rows of panels)if(rows.fold)for(const [j,row] of rows.entries())for(const [i,v] of row.entries()){
-    const d=rows.fold(i/(row.length-1),j/(rows.length-1),v.p)
-    v.node.fold=(v.node.fold||0)+d
-    v.node.count=(v.node.count||0)+1
+  for(const rows of panels)if(rows.fold)for(let j=0;j<rows.length;j++){
+    const row=rows[j],height=j/(rows.length-1)
+    for(let i=0;i<row.length;i++){
+      const {node,p}=row[i]
+      node.fold+=rows.fold(i/(row.length-1),height,p)
+      node.count++
+    }
   }
-  for(const v of points){
-    if(v.count)v.p.addScaledVector(v.normal,.001*v.fold/v.count)
-    v.normal.set(0,0,0)
-  }
+  for(const v of points)if(v.count)v.p.addScaledVector(v.normal,.001*v.fold/v.count)
   normals()
   // Estimate how much sky each fold loses to the fabric on either side.
   // The short and long baselines distinguish stitch dents from broad rolls.
   b.occlusion=[]
   const dir=new Vector3()
-  for(const rows of panels)for(const [j,row] of rows.entries())for(const [i,v] of row.entries()){
-    v.p.toArray(b.positions,3*v.id)
-    let horizon=0
-    for(const r of [2,5]){
-      const slope=(a,c)=>a&&c?Math.max(0,dir.subVectors(a.p,v.p).normalize().dot(v.normal)
-        +dir.subVectors(c.p,v.p).normalize().dot(v.normal)):0
-      horizon=Math.max(horizon,slope(row[i-r],row[i+r]),slope(rows[j-r]?.[i],rows[j+r]?.[i]))
+  function slope(v,a,c){
+    return a&&c?Math.max(0,dir.subVectors(a.p,v.p).normalize().dot(v.normal)
+      +dir.subVectors(c.p,v.p).normalize().dot(v.normal)):0
+  }
+  for(const rows of panels)for(let j=0;j<rows.length;j++){
+    const row=rows[j]
+    for(let i=0;i<row.length;i++){
+      const v=row[i]
+      v.p.toArray(b.positions,3*v.id)
+      const horizon=Math.max(slope(v,row[i-2],row[i+2]),slope(v,rows[j-2]?.[i],rows[j+2]?.[i]),
+        slope(v,row[i-5],row[i+5]),slope(v,rows[j-5]?.[i],rows[j+5]?.[i]))
+      b.occlusion[v.id]=Math.min(.72,.88*Math.max(0,horizon-.078))
     }
-    b.occlusion[v.id]=Math.min(.72,.88*Math.max(0,horizon-.078))
   }
   function normals(){
+    for(const v of points)v.normal.set(0,0,0)
     const a=new Vector3(),c=new Vector3()
-    for(const rows of panels)for(const [j,row] of rows.entries())for(const [i,v] of row.entries()){
-      a.subVectors((row[i+1]??v).p,(row[i-1]??v).p)
-      c.subVectors((rows[j+1]?.[i]??v).p,(rows[j-1]?.[i]??v).p)
-      v.normal.add(a.cross(c).normalize().multiplyScalar(rows.flip?-1:1))
+    for(const rows of panels)for(let j=0;j<rows.length;j++){
+      const row=rows[j]
+      for(let i=0;i<row.length;i++){
+        const v=row[i]
+        a.subVectors((row[i+1]??v).p,(row[i-1]??v).p)
+        c.subVectors((rows[j+1]?.[i]??v).p,(rows[j-1]?.[i]??v).p)
+        v.normal.add(a.cross(c).normalize().multiplyScalar(rows.flip?-1:1))
+      }
     }
     for(const v of points)v.normal.normalize()
   }

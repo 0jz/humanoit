@@ -1,7 +1,9 @@
 import * as T from 'three'
 import {bedResponse,enamelMaps} from './toe-enamel.js'
 import {enamelLight} from './enamel-light.js'
-import {bedTriangles,bedHeight,fitBedRim} from './nail-bed.js'
+import {bedTriangles,bedHeight,fitBedRim,clearBed,fitLivingFold} from './nail-bed.js'
+import {nailContact,shadeNail} from './nail-contact.js'
+import {seatPlate} from './nail-seat.js'
 import {beds} from './nails.js'
 import {controlsFor,toes} from './controls.js'
 import {smooth} from '../math/mesh.js'
@@ -76,14 +78,19 @@ function frame([o,x,y],matrix){
 }
 // Match the linear-light complexion adjustment in foot-skin.js. The plate
 // sits outside the skin shader, and applied polish carries its own color.
-function footTone(color,detail){
+function footTone(color,detail,id,amount){
+  // A living fold follows the full skin adjustment. The translucent
+  // nail bed shows a smaller share through the overlying keratin.
+  const warm=(detail?.[id+'Warmth']??0)*.01*amount
+  const local=(detail?.[id+'Lightness']??0)*amount
   const saturation=(detail?.saturation??0)*.0063
-  const light=2**((detail?.lightness??0)*.01)
+  const light=2**(((detail?.lightness??0)+local)*.01)
   const grey=.2126*color.r+.7152*color.g+.0722*color.b
   const channel=x=>Math.max(0,x+(x-grey)*saturation)*light
-  return color.setRGB(channel(color.r),channel(color.g),channel(color.b))
+  const red=warm>0?.071:-.02,green=warm>0?-.204:-.145,blue=warm>0?-.164:-.097
+  return color.setRGB(channel(color.r)*(1+red*warm),channel(color.g)*(1+green*warm),channel(color.b)*(1+blue*warm))
 }
-function plateShape(map,rest,c){
+function plateShape(map,rest,c,visibility){
   const {id,sign}=map,big=id==='bigtoe'
   const q=k=>c[id+'Nail'+k]??0
   const fit=measure(map,rest,Array.from({length:6},()=>new V()))
@@ -91,12 +98,19 @@ function plateShape(map,rest,c){
   const x=across.clone().normalize(),y=axial.clone().addScaledVector(x,-axial.dot(x)).normalize()
   const z=new V().crossVectors(x,y),width=across.length(),half=axial.dot(y)
   const xx=fit[3].dot(z),xy=fit[4].dot(z),yy=fit[5].dot(z)
-  const extension=q('Edge'),edge=(extension+(big?.95:.60))*.001
+  const extension=q('Edge'),overhang=Math.max(0,extension)*.001
+  const edge=(Math.min(0,extension)+(big?.95:.60))*.001
   const thick=(q('Thickness')+(big?.56:.40))*.001
   const tilt=sign*q('Tilt')*Math.PI/180
   const arch=q('Arch')*.01,curve=q('Curve')*.01
   const rounding=q('Corners')*.003
+  const taper=.23*smooth(.36,.54,.46+rounding)
   const fold=1+(c.toePlateFold??0)*.01
+  const seated=map.padFaces?.length?sat(q('Seat')*.01):0
+  const definition=.01*(c.toePlateContact??0)
+  const transmission=.01*(c.toePlateTranslucency??0)
+  const ivory=.01*(c.toePlateIvory??0)
+  const satin=.01*(c.toePlateSatin??0)
   const vertex=[],tri=[],colors=[],weights=[],blend=[],uv=[]
   const phase=toes.indexOf(id)+Number(sign<0)*5
   function add(a,b,h,shade=1,edgeMix=0,skin=0,moon=0,softness=0){
@@ -107,13 +121,16 @@ function plateShape(map,rest,c){
     blend.push(softness)
     colors.push(0,0,0)
   }
-  const N=40
+  const N=56
   const profile=[]
   for(let i=0;i<N;i++){
     const angle=i*Math.PI*2/N
     const dx=Math.cos(angle),dy=Math.sin(angle)
     const power=Math.min(.95,Math.max(.27,(dy<0?.65:.46)+rounding))
-    const u=Math.sign(dx)*Math.abs(dx)**power,v=Math.sign(dy)*Math.abs(dy)**power
+    // Polar sampling keeps the cuticle taper from crossing a single
+    // long triangle where the sides transition to the free edge.
+    const r=(Math.abs(dx)**(2/power)+Math.abs(dy)**(2/power))**(-power/2)
+    const u=dx*r,v=dy*r
     // Fit a gently asymmetric cuticle and soften the two distal
     // corners independently. The sign follows the toe, not the camera.
     const side=u*sign,root=smooth(.06,.85,-v)
@@ -123,41 +140,138 @@ function plateShape(map,rest,c){
   // The side wall extends into the toe proximally, closing the slight
   // cavity under the plate. Only the distal rim carries a light free edge.
   const plateRows=[],foldRows=[]
-  let liftAtRim
+  const samples=[]
+  const sideShift=-sign*q('Lateral')*.001,tipShift=q('Axial')*.001
+  const shifted=sideShift||tipShift
+  const height=bedHeight(shifted?map.padFaces:map.faces,rest,fit[0],x,y,z,samples)
+  // At a strong side bend the fitted crown can sit asymmetrically
+  // on the pad. Recover the available width on each side of the bed
+  // before fitting height, keeping the full plate on supported skin.
+  const target=width*.85,margin=.0004
+  function sideSpan(direction){
+    if(!height)return target
+    let span=target
+    for(const y of [-.35*half,0,.35*half]){
+      if(Number.isFinite(height(direction*(span+margin),y)))continue
+      let lo=0,hi=span+margin
+      for(let j=0;j<9;j++){
+        const mid=.5*(lo+hi)
+        if(Number.isFinite(height(direction*mid,y)))lo=mid
+        else hi=mid
+      }
+      span=Math.max(.2*target,lo-margin)
+    }
+    return span
+  }
+  const left=sideSpan(-1),right=sideSpan(1)
+  const mid=(right-left)*.5,widthScale=(left+right)/(2*target)
+  let center=mid,along=0
+  // Move the plate in its own tangent plane, not in world or view space.
+  // Constrain its footprint before fitting the rim. The trimmed edge may
+  // project beyond the pad, while the root and both flanks need support.
+  // Limit the added distance to the pad relative to the neutral
+  // shoulder. Check the free edge slightly inboard of its overhang.
+  const limits=[]
+  function fits(fraction){
+    center=mid+fraction*sideShift
+    along=fraction*tipShift
+    for(let i=0;i<N;i++){
+      const p=surface(i,profile[i][1]>.48?.85:.96,'shoulder',1,0)
+      const gap=p.h-height(p.x,p.y)
+      if(!fraction){
+        limits[i]=Math.max(.00129,Number.isFinite(gap)?gap+.00031:0)
+        continue
+      }
+      if(!Number.isFinite(gap)||gap>limits[i]||gap<-.00058)return false
+    }
+    return true
+  }
+  if(shifted&&height){
+    fits(0)
+    if(!fits(1)){
+      let lo=0,hi=1
+      for(let j=0;j<8;j++){
+        const step=.5*(lo+hi)
+        if(fits(step))lo=step
+        else hi=step
+      }
+      center=mid+lo*sideShift
+      along=lo*tipShift
+    }
+  }
+  const span=smooth(.004,.007,.5*(left+right))
+  const exposed=smooth(-.38,1.1,extension)
+  const base=xx*(center/width)**2+xy*(center/width)*(along/half)+yy*(along/half)**2
+  let clearance=0
+  function surface(i,r,part,scale,extra){
+    const [sx,sy]=profile[i]
+    const distal=sat((sy-.22)*2.2),fade=1-sat((sy-.02)*2.6)
+    const radius=part==='fold'?1+(r-1)*fade*Math.min(.64,.0027/width):r
+    const u=radius*sx*.85,t=radius*sy
+    const a=scale*u*width
+    const b=scale*(half*(t*.79-.005-taper*distal*u*u)+edge*sat(t))+extra*sat(t)
+    const X=center+widthScale*(a*Math.cos(tilt)-b*Math.sin(tilt))
+    const Y=along+a*Math.sin(tilt)+b*Math.cos(tilt)
+    const U=X/width,W=Y/half
+    const crown=xx*U*U+xy*U*W+yy*W*W
+    const lift=width*.15*arch*(1-u*u)+half*.085*curve*(1-t*t)
+    const depth=thick*(.82+.18*radius)+.00008
+    const seat=smooth(.49,1,t)*Math.min(.00021,.48*thick)*(1-smooth(.1,1,extension))
+    const recess=smooth(.54,.99,radius)*(.00013+.00010*smooth(0,.9,-t))*fade
+    const h=crown+depth+lift-.00009*radius**4-seat-recess*Math.min(fold,1)
+    return {x:X,y:Y,h,free:distal,u,t,fade}
+  }
+  const rim=fitBedRim(profile,(i,scale)=>surface(i,.96,'shoulder',scale,0),height)
   function ring(r,drop,shade,part,join=true){
     const start=vertex.length/3
     if(part==='fold')foldRows.push(start)
     else if(r>=.56&&drop<1)plateRows.push(start)
-    for(const [sx,sy] of profile){
-      const distal=sat((sy-.22)*2.2)
-      const fade=1-sat((sy-.02)*2.6)
-      // Keep the living rim about the same physical width on a small
-      // plate. A quartic falloff blends it into the lateral wall.
-      const radius=part==='fold'?1+(r-1)*fade*Math.min(1.48,.008/width):r
-      const u=radius*sx*.85,t=radius*sy
-      const a=u*width,b=half*(t*.79-.005-.23*distal*u*u)+edge*sat(t)
-      const X=a*Math.cos(tilt)-b*Math.sin(tilt)
-      const Y=a*Math.sin(tilt)+b*Math.cos(tilt)
-      const U=X/width,W=Y/half
-      const crown=xx*U*U+xy*U*W+yy*W*W
-      const lift=width*.15*arch*(1-u*u)+half*.085*curve*(1-t*t)
-      const depth=thick*(.82+.18*radius)+.00008
-      // Seat the anterior end against the pad as the fitted surface
-      // turns down, retaining a distinct lip for intentionally long nails.
-      const seat=smooth(.49,1,t)*Math.min(.00021,.48*thick)*(1-smooth(.1,1,extension))
-      // The recessed bed bends down at the root. A rounded living
-      // fold rises just outside it and is anchored below the surface.
-      const recess=smooth(.54,.99,radius)*(.00013+.00010*smooth(0,.9,-t))*fade
-      const H=crown+depth+lift-.00009*radius**4-seat-recess*Math.min(fold,1)
+    for(let i=0;i<N;i++){
+      const {x:X,y:Y,h,free:distal,u,t,fade}=surface(i,r,part,rim?.[i].scale??1,overhang)
+      const offset=rim?.[i].lift??0
+      const H=h+clearance+offset*(offset<0?Math.min(1,(r/.986)**4):smooth(.29,.95,r))
       if(part==='fold'){
         const crest=drop>0?Math.min(1,drop/.3):0
-        const raise=.001*drop*Math.min(1.45,fold)*fade
-        add(X,Y,H+raise-.00010,shade,-1,0,0,.38+.31*(1-crest))
+        const raise=.00057*drop*Math.min(1.45,fold)*fade
+        // Low folds nest below the enamel shoulder. Keep the supple
+        // outer skin from forming a second glossy outline, especially
+        // where the side wall tapers away from the growing edge.
+        const seat=.00036*(1-smooth(.55,1.52,fold))*(1+.5*(1-fade))
+        let Z=H+raise-.00010-seat
+        // Blend the living rim into the measured skin. Turn its last
+        // row and both ends inward so no open skirt sticks out in
+        // profile when an adjacent toe compresses the side wall.
+        if(height){
+          const bed=height(X,Y)
+          // Follow the measured pad down the side wall. Otherwise the
+          // rolled edge can end as a flat vertical strip in profile.
+          const ridge=.000035+.00014*smooth(.4,1.7,fold)
+          const relief=ridge*smooth(0,.89,fade)-.00178*smooth(1.045,1.19,r)-.00036*(1-fade)
+          if(Number.isFinite(bed))Z=Math.min(Z,bed+relief)
+        }
+        const end=Math.max(smooth(1.13,1.21,r),smooth(.84,.03,fade))
+        const tuck=1-end*(shifted?.39:.18)-.045*smooth(-.36,.32,profile[i][1])
+        let u=X*tuck+(center-mid)*(1-tuck),v=Y*tuck+along*(1-tuck)
+        Z-=.00084*end
+        // Only the buried return needs this correction. Translate
+        // it toward the local pad if it misses a steep side wall.
+        if(shifted&&height&&end>.98){
+          let h=height(u,v)
+          for(let k=0;k<8&&!Number.isFinite(h);k++){
+            u+=.074*(center-u);v+=.074*(along-v)
+            h=height(u,v)
+          }
+          if(Number.isFinite(h))Z=Math.min(Z,h-.00068)
+        }
+        add(u,v,Z,shade,-1,0,0,.50+.31*(1-crest))
       }else{
         // The pink bed ends across the distal part of the plate. A radial
         // mask here would draw a white outline around both side walls.
         const border=t+.16*u*u+.038*u*sign+.054*extension
-        const free=smooth(.73,.98,border)*(.65+.35*smooth(-.42,.70,extension))
+        // The bed shows through the clipped lip. An unsupported tip
+        // retains a more opaque band with a distinct inner boundary.
+        const band=smooth(.73+.09*transmission-.13*seated*span,.98-.025*transmission-.058*seated*span,border)
+        const free=band*(.65+.35*smooth(-.42,.70,extension))*(1-transmission*(.81-.41*exposed-.12*seated*span))
         const root=smooth(.48,1,-t)
         const wall=smooth(.40,.86,Math.abs(u))
         const skin=Math.max(.87*wall,.95*root)*(1-free)
@@ -170,22 +284,10 @@ function plateShape(map,rest,c){
         // normal into that surface as the exposed length approaches zero.
         const lip=.54*(1-smooth(.1,1.6,extension))
         const soft=smooth(.88,1,r)*(.74*(1-free)+lip*free)
-        add(X,Y,H-drop*thick*(1+1.45*(1-distal)),shade,free,skin,moon,soft)
+        // Soften the grazing reflection where the bevel meets skin.
+        const wrap=definition*smooth(.91,1,r)*(.26+.35*distal)
+        add(X,Y,H-drop*thick*(1+1.45*(1-distal)),shade,free,skin,moon,soft+(1-soft)*wrap)
       }
-    }
-    if(part==='shoulder'){
-      liftAtRim=fitBedRim(vertex,N,start,bedHeight(map.faces,rest,fit[0],x,y,z))
-      if(liftAtRim){
-        for(let k=1;k<start;k++){
-          const a=vertex[3*k]/width,b=vertex[3*k+1]/half
-          const radial=Math.pow((a/.85)**4+(b/.79)**4,.25)
-          vertex[3*k+2]+=liftAtRim[(k-1)%N]*smooth(.36,.96,radial)
-        }
-      }
-    }
-    if(liftAtRim)for(let k=0;k<N;k++){
-      const fade=part==='fold'?smooth(1.19,1.03,r):smooth(.58,.95,r)
-      vertex[3*(start+k)+2]+=liftAtRim[k]*fade
     }
     if(!join)return
     for(let i=0;i<N;i++){
@@ -194,18 +296,21 @@ function plateShape(map,rest,c){
       if(part!=='fold'||profile[j][1]<.41)tri.push(b,b-N,a-N)
     }
   }
-  add(0,0,thick*.82+.00008+width*.15*arch+half*.085*curve)
+  add(center,along,base+thick*.82+.00008+width*.15*arch+half*.085*curve)
   ring(.2,0,1,'top',false)
   for(let i=0;i<N;i++)tri.push(0,1+i,1+(i+1)%N)
   for(const radius of [.39,.56,.72,.84,.91])ring(radius,0,1,'top')
+  const shoulder=vertex.length/3
   ring(.96,0,1,'shoulder')
+  clearance=clearBed(vertex,tri,height,samples)
+  if(clearance)for(let i=2;i<vertex.length;i+=3)vertex[i]+=clearance
   ring(.99,.085,.99,'top')
   ring(1,.36,.96,'top')
   ring(.997,.90,.94,'top')
   ring(.975,1.10,.89,'top')
   ring(.56,1.10,.83,'top')
   const back=vertex.length/3
-  add(0,0,-thick)
+  add(center,along,base-thick)
   for(let i=0;i<N;i++)tri.push(back,back-N+(i+1)%N,back-N+i)
   const split=tri.length
   if(fold>0){
@@ -251,6 +356,11 @@ function plateShape(map,rest,c){
     return shadow
   }
   const geo=new T.BufferGeometry()
+  if(seated){
+    // Preserve the optical depth of the groove when lowering the plate.
+    if(foldRows.length)occlusion=foldOcclusion()
+    seatPlate(geo,seated,vertex,tri,shoulder+N,N)
+  }
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
@@ -269,6 +379,9 @@ function plateShape(map,rest,c){
   if(split<tri.length)geo.addGroup(split,tri.length-split,1)
   // Cache shape-dependent shading. A negative edge mix marks the cuticle
   // so a local skin edit can repaint both materials on the same geometry.
+  const shadow=nailContact({map,rest,origin:fit[0],x,y,z,vertex,profile,shoulder,visibility,definition,span})
+  const contact=new T.BufferAttribute(new Float32Array(vertex.length),3)
+  geo.setAttribute('nailContact',contact)
   const gloss=(c.toePlateGloss??0)*.01
   function paint(look,enamel,load){
     const creator=look.skinSource==='creator'&&look.creatorSkin?.Skin
@@ -277,20 +390,60 @@ function plateShape(map,rest,c){
     const tint=sat((local?c.toePlateTint*.01:creator?creator.ToenailTintIntensity:(look.nailTint??18)*.01)+q('Polish')*.01)
     const detail=look.footDetail?.[map.side]
     const skin=new T.Color(look.skin??'#e7bbaa')
-    const lip=footTone(skin.clone().multiply(new T.Color(1.02,.90,.86)),detail)
+    const lip=footTone(skin.clone().multiply(new T.Color(1.02,.90,.86)),detail,id,1)
     const blush=(detail?.cuticleWarmth??0)*.01
     lip.multiply(new T.Color(1+.07*blush,1-.20*blush,1-.16*blush))
     const shadeFold=foldRows.length&&sat((detail?.nailOcclusion??0)*.01)
     if(shadeFold)occlusion??=foldOcclusion()
+    const amount=shadeFold*smooth(0,.55,fold)
+    shadow(amount)
+    // The fold shades the sides and root. The outer bevel also loses
+    // some reflected light where it turns away beneath the free tip.
+    contact.array.fill(0)
+    function attenuate(i,depth){
+      contact.setXYZ(i,depth*(1-.36*definition),depth*(1+.02*definition),depth*(1+.12*definition))
+    }
+    if(amount)for(let j=0;j<N;j++){
+      const [u,t]=profile[j]
+      const flank=(.5+.5*smooth(.4,.85,Math.abs(u)))*(1-smooth(.53,.96,t))
+      const groove=(.45+1.5*span)*flank
+      const bevel=(.2+.65*exposed)*smooth(.35,.85,t)
+      const side=(1-smooth(.04,.56,t))*.62+(1-smooth(.56,.97,t))*.28
+      for(const row of plateRows){
+        const w=smooth(plateRows[0],shoulder,row)
+        const wall=1-.53*smooth(shoulder,plateRows.at(-1),row)
+        const inner=smooth(shoulder-2*N,shoulder+N,row)*groove
+        const outer=smooth(shoulder-N,shoulder+2*N,row)*bevel
+        const base=side*w*wall+.64*occlusion[row+j]
+        attenuate(row+j,amount*((1-.44*definition)*base+definition*(inner+outer)))
+      }
+      for(const row of foldRows){
+        const inward=1-smooth(foldRows[1],foldRows[4],row)
+        const base=side*.45*inward+(.15+.46*inward)*occlusion[row+j]
+        attenuate(row+j,amount*((1-.44*definition)*base+.53*definition*groove*inward))
+      }
+    }
+    // Block the grazing glint from the underside of a seated free edge.
+    if(seated)for(let j=0;j<N;j++){
+      const edge=seated*smooth(.1,.68,profile[j][1])
+      if(!edge)continue
+      for(let row=shoulder+3*N;row<=shoulder+4*N;row+=N){
+        const i=row+j
+        const depth=contact.getY(i)+edge*(row===shoulder+3*N?.58:1.6)
+        contact.setXYZ(i,depth,depth,depth)
+      }
+    }
+    contact.needsUpdate=true
     const bare=1-tint
-    const nail=footTone(skin.lerp(new T.Color('#efbbac'),.36),detail)
+    const nail=footTone(skin.lerp(new T.Color('#efbbac'),.36),detail,id,.38)
     const scatter=nail.clone().multiply(new T.Color(1.16,1.26,1.29))
     const bed=bedResponse(nail.clone().multiply(new T.Color(.92,.69,.75)),scatter,thick*1000,load)
     const moon=nail.clone().multiply(new T.Color(1.38,1.58,1.65))
     const matte=sat(-2*gloss)
     const free=nail.clone().lerp(new T.Color('#fff3df'),.76*(1-.31*matte))
-    // A tint is an optical layer over the nail. Leave the living fold
-    // uncovered and keep full polish independent of the underlying tissue.
+    // Give the exposed keratin a soft ivory tint before applying polish.
+    // Leave the living fold uncovered and opaque polish independent of it.
+    if(ivory)free.multiply(new T.Color(1-.24*ivory,1-.154*ivory,1-.4*ivory))
     free.lerp(polish,tint)
     const attr=geo.attributes.color
     const color=new T.Color()
@@ -298,27 +451,34 @@ function plateShape(map,rest,c){
       if(weights[i+1]<0)color.copy(lip)
       else color.copy(bed).lerp(moon,weights[i+3]).lerp(polish,tint)
         .lerp(lip,weights[i+2]*(1-tint*tint)).lerp(free,weights[i+1])
-      // Approximate warm light returning from the skin in the recess.
-      // Pigment and polish stay independent of the contact attenuation.
-      const depth=shadeFold&&occlusion[i/4]*shadeFold
+      // Light loss is neutral. Allow only a small amount of warmer
+      // return on the skin side of the recess, never on the enamel.
+      const depth=shadeFold&&occlusion[i/4]*shadeFold*(weights[i+1]<0?.68:1)
       if(depth){
-        color.r*=Math.exp(-.88*depth)
-        color.g*=Math.exp(-1.89*depth)
-        color.b*=Math.exp(-1.71*depth)
+        color.multiplyScalar(Math.exp(-1.53*depth))
+        if(weights[i+1]<0)color.r*=1+.07*depth
       }
       color.multiplyScalar(weights[i])
       attr.setXYZ(i/4,color.r,color.g,color.b)
     }
     attr.needsUpdate=true
     enamel.normalScale.setScalar(.13+.56*bare)
-    enamel.roughness=sat((creator?creator.ToenailRoughness:.39-.14*tint)-.26*gloss+.15*matte)
-    const coat=sat(.34+.54*tint+gloss)*(1-.85*matte)
+    const rough=sat((creator?creator.ToenailRoughness:.39-.14*tint)-.26*gloss+.15*matte)
+    // Spread the highlight across both lobes. Tinted lacquer retains
+    // a broader clearcoat reflection than the bare plate.
+    const polishWeight=smooth(.02,.32,tint)
+    const original=sat(.34+.54*tint+gloss)*(1-.85*matte)
+    const broad=sat(.2+1.72*tint+gloss)*polishWeight
+    const coat=original+satin*(broad-original)
+    enamel.specularIntensity=1-.38*satin*(1-polishWeight)
+    enamel.roughness=sat(rough+satin*(.10+.08*polishWeight))
     if((coat>0)!==(enamel.clearcoat>0))enamel.needsUpdate=true
     enamel.clearcoat=coat
-    enamel.clearcoatRoughness=sat(.19-.046*tint-.14*gloss+.22*matte)
+    enamel.clearcoatRoughness=sat(.19-.046*tint-.14*gloss+.22*matte+.34*satin)
     enamel.metalness=creator?creator.ToenailMetallic:0
   }
-  return {geo,paint}
+  const conform=fitLivingFold(height,foldRows,N,geo.attributes.position)
+  return {geo,paint,shadow,conform}
 }
 
 export function disposeToePlates(mesh){
@@ -334,21 +494,24 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
   const plates=[],prior=[]
   const light=enamelLight()
   const layer=new T.MeshStandardMaterial({name:'Nail folds',roughness:.58,vertexColors:true})
+  shadeNail(layer)
   const sideControls=Object.fromEntries(sides.map(s=>[s,controlsFor(digits,s,'plates')??{}]))
   const clay=look.clothing===false&&look.shade&&look.shade!=='studio'
   const maps=clay?{}:enamelMaps()
   for(const map of registration(body)){
     const c=sideControls[map.side]
     if(!(enabled??!!c.toePlates))continue
-    const {geo,paint}=plateShape(map,rest,c)
+    const {geo,paint,shadow,conform}=plateShape(map,rest,c,geometry.attributes.shade)
     const enamel=new T.MeshPhysicalMaterial({name:'Nail enamel',vertexColors:true,...maps})
+    shadeNail(enamel)
     const plate=new T.Mesh(geo,clay?[mesh.material,mesh.material]:[enamel,layer])
+    if(geo.userData.seated)group.userData.seated=true
     plate.name=map.side+' '+map.id+' nail'
     plate.userData.toeJoint=map.id+'_02_'+(map.side==='left'?'l':'r')
     plate.matrixAutoUpdate=false
     plate.castShadow=plate.receiveShadow=true
     group.add(plate)
-    plates.push({plate,map,enamel,paint,axes:[new V(),new V(),new V()]})
+    plates.push({plate,map,enamel,paint,shadow,conform,axes:[new V(),new V(),new V()]})
     if(features)for(const i of map.mask){
       prior.push([i,features.getW(i)])
       features.setW(i,0)
@@ -358,8 +521,9 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
   mesh.add(group)
   function update(positions){
     const minYBySide={left:Infinity,right:Infinity}
-    for(const {plate,map,axes} of plates){
+    for(const {plate,map,axes,conform} of plates){
       const m=frame(measure(map,positions,axes),plate.matrix).elements
+      conform?.(positions,m)
       plate.matrixWorldNeedsUpdate=true
       const p=plate.geometry.attributes.position.array
       let min=minYBySide[map.side]
@@ -371,7 +535,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
   function dispose(){
     if(attachments.get(mesh)!==api)return
     group.removeFromParent()
-    for(const {plate,enamel} of plates){plate.geometry.dispose();enamel.dispose()}
+    for(const {plate,enamel,shadow} of plates){shadow(0);plate.geometry.dispose();enamel.dispose()}
     maps.normalMap?.dispose()
     maps.roughnessMap?.dispose()
     layer.dispose()
@@ -387,7 +551,10 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
     const skin=look.skinSource==='creator'&&look.creatorSkin?.Skin
     const polish=skin?[skin.ToenailTintColor,skin.ToenailTintIntensity,skin.ToenailMetallic,skin.ToenailRoughness]:[look.nailColor,look.nailTint]
     const {left,right}=look.footDetail??{}
-    const key=JSON.stringify([polish,look.skin,left?.lightness,left?.saturation,left?.cuticleWarmth,left?.nailOcclusion,right?.lightness,right?.saturation,right?.cuticleWarmth,right?.nailOcclusion])
+    const key=JSON.stringify([polish,look.skin,...[left,right].map(d=>d&&[
+      d.lightness,d.saturation,d.cuticleWarmth,d.nailOcclusion,
+      ...toes.map(id=>[d[id+'Lightness'],d[id+'Warmth']])
+    ])])
     for(const plate of plates){
       let load=plate.load??0
       if(pressure!==undefined){
@@ -423,13 +590,14 @@ export function syncToePlates({body,mesh,m,look,geometry}){
   let api=attachments.get(mesh)
   // A pose-only update may allocate a fresh rest buffer. Avoid rebuilding all
   // ten meshes when the actual local samples have stayed the same.
-  if(!api||api.key!==key||(api.rest!==m.restPositions&&registration(body).some(({indices,faces})=>{
+  if(!api||api.key!==key||(api.rest!==m.restPositions&&registration(body).some(({indices,padFaces})=>{
     const differs=k=>api.rest[k]!==m.restPositions[k]||api.rest[k+1]!==m.restPositions[k+1]||api.rest[k+2]!==m.restPositions[k+2]
-    return indices.some(differs)||faces?.some(i=>differs(3*i))
+    return indices.some(differs)||padFaces?.some(i=>differs(3*i))
   }))){
     api=createToePlates({body,mesh,rest:m.restPositions,digits,look,geometry})
     api.key=key
   }
   api.recolor(look,m.footPressure??m.dynamics?.pressure??null)
   api.update(m.positions)
+  return api.group
 }

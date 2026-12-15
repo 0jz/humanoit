@@ -1,6 +1,8 @@
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
+import {receiveSoftbox} from './softbox.js'
 import {fetchRuntime} from '../epic/package-reader.js'
-import {ankleGain} from '../extremities/dorsal-contours.js'
+import {ankleGain,updateDorsal} from '../extremities/dorsal-contours.js'
+import {nailTransmission} from '../extremities/nail-contact.js'
 import {footSkinGLSL,updateFootFinish} from '../extremities/foot-skin.js'
 import {handSkinGLSL} from '../extremities/hand-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
@@ -50,12 +52,13 @@ export function garmentField(body) {
 // or alpha sorting is needed. Fabric transmission is evaluated against skin.
 export const fabricGLSL=dermisGLSL+skinGLSL+overrideGLSL+bodyDetailGLSL+makeupGLSL+slotSurfaceGLSL+`
 uniform vec3 skinColor,studioFabric;
+uniform vec2 nailTransmission;
 uniform bool meshTop,meshShorts;
 uniform float knitOpacity,knitHeight,detailLevel,clayMode;
 varying vec2 vCut;
 varying vec3 vForm;
 varying vec3 vPigment;
-varying vec2 vShade;
+varying vec4 vShade;
 ${footSkinGLSL}
 ${handSkinGLSL}
 float aaPositive(float x) {
@@ -83,7 +86,7 @@ ${baseLayerGLSL}
 uniform float lipBounce,lipShelfShade;
 struct SurfaceInfo {
  MakeupSample paint;
- vec3 albedo; vec3 baseColor; CustomChannels mapped; float cavity; float occlusion; vec2 fold; float stocking; float cloth; float seam; float micro; float skinRough; float pores; float oil; float sweat; vec3 pigment; MicroSample relief;
+ vec3 albedo; vec3 baseColor; CustomChannels mapped; float cavity; float occlusion; float footRecess; vec2 fold; float stocking; float cloth; float seam; float micro; float skinRough; float pores; float oil; float sweat; vec3 pigment; MicroSample relief;
 };
 SurfaceInfo surfaceAt(float facing,float nasal) {
  vec3 p=vForm; float y=p.y; float x=abs(p.x);
@@ -100,7 +103,8 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  customDetail(tissue.pigment,cavity,mapped);
  MakeupSample paint=applyMakeup(tissue.pigment,tissue.rough,cavity);
  materialInstance(tissue,paint);
- footSkin(tissue,p);
+ float footRecess;
+ footSkin(tissue,p,paint.specular,footRecess);
  handSkin(tissue,p);
  vec3 skin=tissue.pigment;
  float fibres=0.,speck=0.;
@@ -156,6 +160,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  material.baseColor=rawColor;
  material.mapped=mapped;
  material.occlusion=shade;
+ material.footRecess=footRecess;
  material.cavity=cavity;
  material.skinRough=tissue.rough;
  material.pores=tissue.height;
@@ -179,7 +184,9 @@ export async function createSurface(body,{studio=false}={}){
     studioFabric:{value:new T.Color()},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
     ankleGain:{value:new T.Vector2()},
-    skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},
+    dorsalLeft:{value:new T.Vector4(0,0,0,0)},dorsalRight:{value:new T.Vector4(0,0,0,0)},
+    crestLeft:{value:new T.Vector4(0,0,0,0)},crestRight:{value:new T.Vector4(0,0,0,0)},
+    skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},toeMatte:{value:new T.Vector2()},
     tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
@@ -196,12 +203,18 @@ export async function createSurface(body,{studio=false}={}){
   material.addEventListener('dispose',makeup.dispose)
   const n=body.anchor.length/3
   const pigment=new T.BufferAttribute(new Float32Array(n*3).fill(1),3)
-  const ao=new Float32Array(n*2).fill(1)
+  // Keep baked visibility and cavity in xy. The web and nail shadows
+  // have different lifetimes, so each owns a separate component.
+  const ao=new Float32Array(n*4)
+  for(let i=0;i<n;i++)ao[4*i]=ao[4*i+1]=1
   const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
     body.engine==='epic'?fetchRuntime('studio/epic.ao'):fetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
-    if(bytes.length===ao.length)for(let i=0;i<bytes.length;i++)ao[i]=bytes[i]/255
+    if(bytes.length===n*2)for(let i=0;i<n;i++){
+      ao[4*i]=bytes[2*i]/255
+      ao[4*i+1]=bytes[2*i+1]/255
+    }
   }
   const [micro,scan,detail]=await Promise.all([acquireMicro(),loadLipRelief(),
     studio&&body.engine==='epic'?acquireBodyDetail():null])
@@ -225,13 +238,15 @@ export async function createSurface(body,{studio=false}={}){
     footStyle:new T.BufferAttribute(new Float32Array(n*4),4),
     optics,lipBand:lipField(body),features:new T.BufferAttribute(featureMasks(body),4),
     form:new T.BufferAttribute(body.anchor,3),cut:new T.BufferAttribute(garmentField(body),2),
-    pigment,shade:new T.BufferAttribute(ao,2)
+    pigment,shade:new T.BufferAttribute(ao,4)
   }
+  uniforms.nailTransmission={value:nailTransmission(attributes.shade)}
   const attrs=`
     attribute vec3 form,pigment,lipBand;
     varying vec2 vTileUV;
     varying vec3 vLipBand;
-    attribute vec2 shade,optics;
+    attribute vec2 optics;
+    attribute vec4 shade;
     attribute vec4 footRelief;
     varying vec4 vFootRelief;
     centroid varying vec2 vOptics;
@@ -241,11 +256,12 @@ export async function createSurface(body,{studio=false}={}){
     varying vec4 vFeatures;
     varying vec2 vCut;
     varying vec3 vForm,vPigment;
-    varying vec2 vShade;`
+    varying vec4 vShade;`
   const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;'
   const shadows=jewelryShadows(material)
   const keyDisk=keyDiskReceiver(material)
   material.onBeforeCompile=shader=>{
+    receiveSoftbox(shader)
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
     shader.fragmentShader=fabricGLSL+'\n'+shader.fragmentShader
@@ -326,6 +342,39 @@ export async function createSurface(body,{studio=false}={}){
       reflectedLight.indirectDiffuse*=mix(vec3(ambient),surface.occlusion*bounce,nasal);
       reflectedLight.directDiffuse*=mix(1.,mix(.014,.77,access*access),nasal);
       reflectedLight.indirectSpecular*=mix(ambient,access,nasal);
+      // The short lateral hollow partly shields grazing studio lights.
+      // Keep a soft diffuse return from the surrounding tissue.
+      float blocked=surface.footRecess*skinExposure;
+      reflectedLight.indirectDiffuse*=1.-blocked;
+      reflectedLight.indirectSpecular*=1.-blocked;
+      reflectedLight.directDiffuse*=1.-blocked*vec3(.66,.82,.84);
+      reflectedLight.directSpecular*=1.-.82*blocked;
+      // Nearby toe walls block the sky and reflections. Keep some direct
+      // light in the narrowest gaps to approximate soft tissue transport.
+      if(skinExposure>0. && vShade.z+vShade.w>0.){
+        // A smoothed normal on the underside of the web can face away
+        // from the eye even on a visible triangle. Fade its direct lobe at
+        // grazing angles and preserve light scattered into the recess.
+        float underside=1.-smoothstep(.008,.016,vForm.y);
+        float grazing=1.-smoothstep(-.09,.09,dot(skinMacroNormal,facingView));
+        float visibleWeb=1.-skinExposure*grazing*underside*smoothstep(0.,.025,vShade.z);
+        reflectedLight.directDiffuse*=visibleWeb;
+        reflectedLight.directSpecular*=visibleWeb;
+        // Two facing walls reduce the open fraction of the hemisphere
+        // on both sides. Keep slightly more long-wavelength return.
+        float openSky=1.-clamp(vShade.z,0.,1.);
+        float enclosed=(1.-openSky*openSky)*skinExposure;
+        float fold=clamp(vShade.w,0.,1.)*skinExposure;
+        // The thin skin in a nail groove returns more red light. The
+        // transfer remains absorptive in all three channels.
+        float transfer=vForm.x>0.?nailTransmission.x:nailTransmission.y;
+        vec3 absorption=vec3(1.30,1.36,1.37)-transfer*vec3(.72,-.072,-.23);
+        vec3 bounceLight=exp(-vec3(.47,.73,.78)*enclosed-absorption*fold);
+        reflectedLight.indirectDiffuse*=bounceLight*(1.-.86*enclosed);
+        reflectedLight.directDiffuse*=bounceLight*(1.-.57*enclosed);
+        reflectedLight.indirectSpecular*=(1.-.96*enclosed)*exp(-1.68*fold);
+        reflectedLight.directSpecular*=(1.-.88*enclosed)*exp(-2.04*fold);
+      }
       // Translucent tissue scatters light into the outer contact crease.
       // Confine the lift to the exposed rim, retaining the occluded cavity.
       if(lipResponse.x>0. && vLipBand.z>0.){
@@ -405,7 +454,9 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.seamTension.value=(look.seamTension??70)/70
     const feet=look.footDetail
     uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))
-    updateFootFinish(uniforms.footFinish.value,feet)
+    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value)
+    updateDorsal(uniforms.dorsalLeft.value,uniforms.crestLeft.value,feet?.left)
+    updateDorsal(uniforms.dorsalRight.value,uniforms.crestRight.value,feet?.right)
     uniforms.skinColor.value.set(look.skin)
     refreshBaseTint()
     uniforms.knitOpacity.value=base?0:look.stockings*.01

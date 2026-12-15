@@ -25,11 +25,11 @@ class PreviewOrbit extends OrbitControls {
 
 // The contact shadow takes five passes. Both feet remain planted in the
 // standing routines, including the live phase before the bake arrives.
-export function updateFloorShadow(floor,geometry,frame,last,now){
+export function updateFloorShadow(floor,geometry,frame,last,now,group){
   if(!floor.floor.visible)return 0
   const playback=frame.blendPreview||isDynamicFrame(frame)
   if(playback&&last&&now-last<100)return last
-  floor.refresh(geometry)
+  floor.refresh(geometry,group,frame.preview)
   return playback?now:0
 }
 
@@ -63,7 +63,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       orbit.mouseButtons.LEFT=e.altKey||e.shiftKey||e.ctrlKey||e.metaKey?T.MOUSE.ROTATE:T.MOUSE.PAN
     },true)
   }
-  const floor=createFloor(renderer,scene),light=makeLight(scene)
+  const light=makeLight(scene),floor=createFloor(renderer,scene,{key:light.key})
   const figure=await createFigure(body),wire=createWire(body,figure.mesh)
   figure.surface.material.addEventListener('bodytexture',()=>render())
   const seat=studioSeat(body)
@@ -300,7 +300,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     }
     floor.floor.visible=look.floor!==false
     if(reference)reference.floor.floor.visible=floor.floor.visible
-    lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now())
+    lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now(),figure.group)
     renderer.shadowMap.needsUpdate=true
     ready=true
     if(fit)frame()

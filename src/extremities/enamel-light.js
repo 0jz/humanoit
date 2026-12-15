@@ -48,6 +48,7 @@ export function enamelLight({fingers=false}={}){
     ?'if(polishCards[0].w>0.){'+response('max(.0525,material.roughness-geometryRoughness)','max(.0525,material.clearcoatRoughness-geometryRoughness)','(1.-foldWeight)*')+'}'
     :response('material.roughness','material.clearcoatRoughness')
   const cards={value:Array.from({length:fingers?15:12},()=>new Vector4())}
+  const basePrograms=new WeakMap()
   const axis=new Vector3(),right=new Vector3(),up=new Vector3(),pitch=new Vector3()
   let enabled=false,previous
   function compile(shader){
@@ -66,8 +67,16 @@ export function enamelLight({fingers=false}={}){
       enabled=needed
       for(const {enamel,film} of plates){
         if(film)enamel.onBeforeCompile=shader=>{film.compile(shader);compile(shader)}
-        else if(enabled)enamel.onBeforeCompile=compile
-        else delete enamel.onBeforeCompile
+        else if(enabled){
+          // The toe plate already shades its own folds. Keep that contact
+          // term while reflections are active and on return to zero.
+          const base=Object.hasOwn(enamel,'onBeforeCompile')&&enamel.onBeforeCompile
+          if(base)basePrograms.set(enamel,base)
+          enamel.onBeforeCompile=base?shader=>{base(shader);compile(shader)}:compile
+        }else if(basePrograms.has(enamel)){
+          enamel.onBeforeCompile=basePrograms.get(enamel)
+          basePrograms.delete(enamel)
+        }else delete enamel.onBeforeCompile
         enamel.needsUpdate=true
       }
     }

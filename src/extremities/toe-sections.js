@@ -1,11 +1,12 @@
 import {Vector3} from 'three'
 import {clamp,smooth} from '../math/mesh.js'
 
-// Material coordinates on the fitted, unposed mesh. Each edit scales
-// a local cross-section about its own center. No displacement of the
-// skeleton, no global change to the clearance allocated to other toes.
-export function toeSections(positions,piece,adjacency,base,joint,tangent,across,sign,shaft,knuckle,pulp,bias){
-  if(!(shaft||knuckle||pulp||bias)||!piece.length)return null
+// Material coordinates on the fitted, unposed mesh. Adjust cross-sections
+// around their own centers while leaving the joint pivots in place.
+export function toeSections(positions,piece,adjacency,base,joint,tangent,across,sign,shaft,knuckle,pulp,bias,
+  {height=0,shift=0,tilt=0}={}){
+  const raised=height||shift||tilt
+  if(!(shaft||knuckle||pulp||bias||raised)||!piece.length)return null
   const v=new Vector3()
   let reach=0
   for(const k of piece)reach=Math.max(reach,v.fromArray(positions,k).sub(joint).dot(tangent))
@@ -57,8 +58,25 @@ export function toeSections(positions,piece,adjacency,base,joint,tangent,across,
     const lo=slices[i],hi=slices[i+1]
     const x=v.dot(side)-(lo.x+q*(hi.x-lo.x))
     const y=v.dot(up)-(lo.y+q*(hi.y-lo.y))
-    const u=x/Math.max(.002,lo.rx+q*(hi.rx-lo.rx))
-    const h=y/Math.max(.002,lo.ry+q*(hi.ry-lo.ry))
+    const rx=Math.max(.002,lo.rx+q*(hi.rx-lo.rx))
+    const ry=Math.max(.002,lo.ry+q*(hi.ry-lo.ry))
+    const u=x/rx,h=y/ry
+    // Shift the dorsal crest separately from the toe's axis. Tilt is the
+    // extra rise in mm at the medial shoulder, falling away laterally.
+    // Taper out on the distal phalanx before the main nail-bearing area.
+    if(raised&&h>-.12){
+      const d=(t-hinge)/tip
+      const band=smooth(-.25,.10,d)*smooth(.64,.25,d)
+      const cap=band*smooth(-.12,.75,h)*weight*.001
+      // Narrow toes have less tissue available. Bound the combined
+      // downward shear so even opposing edits cannot invert the cap.
+      const widthMM=1000*rx,depthMM=1000*ry
+      const drop=Math.abs(tilt)*(1+Math.abs(shift)/widthMM)-height
+      const gain=Math.min(1,.33*widthMM/Math.max(.01,Math.abs(shift)),
+        .43*depthMM/Math.max(.01,drop),.60*depthMM/Math.max(.01,height+Math.abs(tilt)))
+      delta.addScaledVector(side,cap*gain*shift)
+      delta.addScaledVector(up,cap*gain*(height-tilt*clamp(u,-1,1)))
+    }
     // A broader pulp extends around the sides and underneath the nail.
     // Bias changes the two half-widths in opposite directions, with zero
     // shear on the axis. Preserve the dorsal bed through the transition.

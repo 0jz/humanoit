@@ -2,6 +2,8 @@ import {solveDrape,packDrape} from '../clothing/drape.js'
 import {createTailored} from '../clothing/tailored.js'
 import {encode,decodeMotion} from '../clothing/nedo.js'
 import {requestBake} from '../clothing/bake-request.js'
+import {usesPulloverGrid} from '../clothing/definitions.js'
+import {supportsPullover,contactPanels} from '../clothing/pullover-contact.js'
 
 // Dynamic can be requested before an automatic fit completes. In that case
 // settle once, before creating the parallel sections. The input belongs to
@@ -33,17 +35,37 @@ function trajectory(frames){
   return encode(data)
 }
 
-export async function previewSweater({body,rebuild},item,samples,layouts,progress){
+const panelGroups=mesh=>mesh.groups.map(({start,count,materialIndex})=>({start,count,name:mesh.regions[materialIndex]}))
+
+export function movingSupports(items,item,samples,layouts){
+  const supports=[]
+  for(const layer of items.slice(items.indexOf(item)+1).reverse()){
+    if(!supportsPullover(layer.type))continue
+    const slots=layouts.map(l=>l.meshes.findIndex(m=>m.id===layer.id))
+    if(slots.includes(-1))throw Error('Missing lower layer during motion.')
+    const mesh=layouts[0].meshes[slots[0]]
+    const panels=contactPanels(layer.type,mesh.index,panelGroups(mesh))
+    const frames=samples.map(s=>panels.sample(s.positions[6+slots[s.id]]))
+    supports.push({indices:panels.indices,motion:trajectory(frames)})
+  }
+  return supports
+}
+
+export async function previewSweater({body,rebuild,items},item,samples,layouts,progress){
   const slots=layouts.map(l=>l.meshes.findIndex(m=>m.id===item.id))
   if(slots.includes(-1))throw Error('Missing sweater mesh during motion.')
   const mesh=layouts[0].meshes[slots[0]]
   const poses=samples.map(s=>s.positions[6+slots[s.id]])
   const input={
-    type:'sweater',motion:trajectory(poses),indices:Array.from(mesh.index),
-    groups:mesh.groups.map(({start,count,materialIndex})=>({start,count,name:mesh.regions[materialIndex]})),
+    type:item.type,motion:trajectory(poses),indices:Array.from(mesh.index),
+    groups:panelGroups(mesh),
     physical:Object.fromEntries(Object.entries(item.regions).map(([name,r])=>[name,r.physical])),
     body:trajectory(samples.map(s=>s.positions[0].subarray(0,body.anchor.length))),
     bodyIndices:Array.from(body.triangles)
+  }
+  if(usesPulloverGrid(item.type)){
+    input.supports=movingSupports(items,item,samples,layouts)
+    if(mesh.preSettled)input.preSettled=true
   }
   const stride=mesh.count*3
   const {xyz,stats}=await requestBake('/api/clothing/bake',input,undefined,progress,rebuild,msg=>{

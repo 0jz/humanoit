@@ -1,4 +1,5 @@
 import {BufferAttribute,BufferGeometry,Group,Matrix4,Mesh,Quaternion,Vector3} from 'three'
+import {isBandStack,mandrelRadius as R} from '../content/accessories.js'
 import {fingers} from '../extremities/controls.js'
 import {digitSurface} from '../extremities/measure.js'
 import {jewelryDesign} from './jewelry-design.js'
@@ -54,6 +55,42 @@ function contour(support,x,z,pad){
   return radii.map((r,i)=>(6*r+4*(radii[(i+1)%N]+radii[(i+N-1)%N])+radii[(i+2)%N]+radii[(i+N-2)%N])/16)
 }
 
+// In the plane of a ring profile, the finger and neighboring rims bound the
+// visible sky. Integrate the cosine lobe between those horizons at bind time.
+// Dimensions below use the same unrolled coordinates as the contact atlas.
+function shadeBands(geometry,points,pattern,fit,radius,axis,front,right,turn){
+  const strength=(fit.bandShadow??0)/100
+  if(!strength||!isBandStack(pattern))return null
+  const unit=radius*fit.scale/100/R
+  const height=fit.thickness*.001/unit,gap=fit.clearance*.001/unit
+  const {normal}=geometry.attributes
+  let shade=geometry.attributes.bandOcclusion
+  if(!shade){
+    shade=new BufferAttribute(new Uint8Array(points.length),1,true)
+    geometry.setAttribute('bandOcclusion',shade)
+  }
+  const n=new Vector3(),sin=x=>Math.sin(Math.max(-Math.PI/2,Math.min(Math.PI/2,x)))
+  for(let i=0;i<points.length;i++){
+    const [u,v,h]=points[i],y=v*R
+    n.fromBufferAttribute(normal,i)
+    const radial=n.dot(right)*Math.sin(u+turn)+n.dot(front)*Math.cos(u+turn)
+    const tilt=Math.atan2(n.dot(axis),radial)
+    const horizon=Math.PI/2+Math.acos(radius/(radius+unit*(gap+Math.max(0,h)*height)))
+    let high=horizon,low=-horizon
+    for(const band of pattern.bands){
+      const distance=Math.abs(band.y-y)-band.width/2
+      if(distance<=1e-5)continue
+      const angle=Math.atan2(distance,(1-h)*height)
+      if(y<band.y)high=Math.min(high,angle)
+      else low=Math.max(low,-angle)
+    }
+    const visible=Math.max(0,.5*(sin(high-tilt)-sin(low-tilt)))
+    shade.setX(i,strength*(1-visible))
+  }
+  shade.needsUpdate=true
+  return {strength,height,gap}
+}
+
 function fitJewelry(body,frame,item,side,design,geometry){
   const sign=side==='left'?1:-1,suffix='_'+side[0],{digit}=item
   const hand=fingers.includes(digit),fit=item.regions.whole.fit
@@ -70,6 +107,12 @@ function fitJewelry(body,frame,item,side,design,geometry){
   const front=new Vector3(0,digit?sign:-sign,0).applyQuaternion(q)
   const right=new Vector3().crossVectors(axis,front).normalize()
   front.crossVectors(right,axis)
+  if(digit&&!hand&&fit.inclination){
+    // Tilt about the dorsal direction before sampling the bore and edges.
+    // Equal settings mirror on opposite feet, including the contact projection.
+    axis.applyAxisAngle(front,sign*fit.inclination*Math.PI/180)
+    right.crossVectors(axis,front).normalize()
+  }
   const cut=y=>section(edges,frame.positions,origin,axis,right,front,y)
   const center=cut(0)
   const x=(center[N/4]-center[3*N/4])/2,z=(center[0]-center[N/2])/2
@@ -99,6 +142,7 @@ function fitJewelry(body,frame,item,side,design,geometry){
   }
   pos.needsUpdate=true
   geometry.computeVertexNormals()
+  const bandShadow=shadeBands(geometry,design.points,item.accessory.design,fit,radius,axis,front,right,turn)
   geometry.computeBoundingSphere()
   // Bind once in the neutral joint frame. A bent fingertip can cross the
   // proximal section a second time and must never expand a rigid ring.
@@ -107,7 +151,7 @@ function fitJewelry(body,frame,item,side,design,geometry){
   const mandrel=new Matrix4().makeBasis(right,axis,front).setPosition(origin)
     .multiply(new Matrix4().makeRotationY(turn)).scale(new Vector3(radius,radius*scale,radius))
   const projection=mandrel.premultiply(inverse).invert()
-  return {joint,projection,contactShade:.78*Math.exp(-pad/(radius*.14))}
+  return {joint,projection,bandShadow,contactShade:.78*Math.exp(-pad/(radius*.14))}
 }
 
 export function jewelryGeometry(design){
@@ -163,6 +207,11 @@ export function createJewelry(body,identity){
       mesh.name=item.side==='both'?side:item.name
       if(mesh.cut!==key||mesh.rest!==rest.positions){
         Object.assign(mesh,fitJewelry(body,rest,item,side,design,mesh.geometry))
+        if(mesh.bandShadow){
+          // Atlas identity changes only on a refit, never on a joint rotation.
+          const {bandShadow,contactShade}=mesh
+          bandShadow.key=signature+JSON.stringify(bandShadow)+contactShade
+        }
         mesh.userData.jewelryJoint=body.jointNames[mesh.joint]
         mesh.rest=rest.positions
         mesh.cut=key
@@ -170,7 +219,7 @@ export function createJewelry(body,identity){
       mesh.position.fromArray(frame.joints,mesh.joint*3)
       mesh.quaternion.fromArray(frame.rotations,mesh.joint*4).normalize()
       mesh.updateMatrix()
-      updateMetal(mesh.material[0],finish)
+      updateMetal(mesh.material[0],finish,!!mesh.bandShadow)
     }
   }
   function pick({object,face}){

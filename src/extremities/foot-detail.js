@@ -1,26 +1,42 @@
 // Surface controls use the reference mesh as a material coordinate system.
 // Distances in these profiles are millimetres on that mesh, independent of pose.
+import {toes,toeLabels} from './controls.js'
 import {dorsalContours} from './dorsal-contours.js'
+import {createToeOcclusion} from './toe-occlusion.js'
 import {normals} from '../math/mesh.js'
+
+const toeTone=toes.flatMap((id,i)=>[
+  [id+'Lightness',toeLabels[i]+' lightness',0,-50,50],
+  [id+'Warmth',toeLabels[i]+' warmth',0,-75,75],
+  [id+'PadLightness',toeLabels[i]+' pad lightness',0,-100,100]
+])
+export const toeToneIds=toeTone.map(([id])=>id)
 
 export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
   ['bone','Bone definition',80],['cushion','Soft tissue depth',0,0,100],['achilles','Achilles tendon',84],
   ['toeExtensors','Tendon reach',0,0,100],['tendonLight','Tendon lightness',0,0,100],['outerSweep','Outer ridge',0],
+  ['lateralChannel','Outer ankle channel',0,0,100],
+  ['tipSmoothness','Toe tip smoothing',0,0,100],
+  ['fineRelief','Fine tendon relief',0],['crestLight','Light through raised skin',0,0,100],
   ['ankleHollow','Ankle hollow',0,0,100],['ankleRidge','Ankle ridge',0,0,100],
   ['medialWarmth','Inner instep warmth',0,-100,100],['outerFlush','Outer forefoot warmth',0,-100,100],
   ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
   ['trunk','Trunk offset',0,-14,14,'mm'],['arch','Branch junction',0,-18,18,'mm'],
+  ['trunkSlant','Vein slant',0,-9,9,'mm'],['branchRelief','Shallow branches',0,0,100],
   ['pattern','Vein layout',0,0,100],['branches','Fine branches',100],
   ['veinRelief','Vein relief',100],['veinColor','Vein color',100],
   ['lightness','Foot lightness',0,-100,100],['saturation','Foot saturation',0,-100,100],
   ['warmth','Toe and heel warmth',78],['tipWarmth','Toe tips',0,-100,100],
   ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
-  ['nailOcclusion','Nail fold occlusion',0,0,100],
-  ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],['rose','Rosy instep',0,-100,100],
+  ['nailOcclusion','Nail fold occlusion',0,0,100],['toeOcclusion','Shadows between toes',0,0,100],
+  ['toeShadowRange','Toe shadow reach',10.5,4,10.5,'mm'],
+  ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],
+  ['toeMatte','Matte toes',0,0,100],['rose','Rosy instep',0,-100,100],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
+  ...toeTone,
   ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
-].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:1}))
+].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:id==='toeShadowRange'?.5:1}))
 const preset=Object.fromEntries(footFields.map(f=>[f.id,f.value]))
 export const sourceFootDetail={left:{...preset,trunk:-3,arch:3},right:{...preset,trunk:3,arch:-4,veins:58}}
 
@@ -78,7 +94,7 @@ function profile(x,y,z,d,tendons,i){
     const reach=55-4.5*k
     if(d.tipWarmth)tips=Math.max(tips,volume(a+4,10,c+reach,k?11:16,16,k?9:13))
     if(d.knuckleWarmth)knuckles=Math.max(knuckles,.8*peak,volume(a+3,21,c+.55*reach,k?10:14,10,9))
-    if(d.tendonFlex&&d.tendon){
+    if(tendons&&d.tendonFlex&&d.tendon){
       const tendon=tendons[k]
       const near=volume(a-4,37,c-22,5,5,6),far=volume(a+3,21,c+22,5,5,6)
       if(near>.001)tendon.near.push({i,weight:near})
@@ -100,8 +116,9 @@ function profile(x,y,z,d,tendons,i){
   const tint=.01*(d.tipWarmth*tips+d.knuckleWarmth*knuckles+d.soleWarmth*sole)
   const warmth=tint+.01*d.warmth*(.49*joints+.71*heel+.69*malleoli+.53*fade(z,127-.36*(x-146),178-.36*(x-146))+
     .42*volume(160,5,120,56,13,32))
+  if(!tendons)return {warmth}
   const legacy=clearance*ridgeHeight*(1-.62*cover)
-  const extended=d.toeExtensors||d.outerSweep||d.ankleHollow||d.ankleRidge||d.medialWarmth||d.outerFlush
+  const extended=d.toeExtensors||d.outerSweep||d.lateralChannel||d.ankleHollow||d.ankleRidge||d.medialWarmth||d.outerFlush
   const band=extended&&z<190?dorsalContours(x,y,z,d,routes,tendons):null
   const tendon=(legacy*(1-extension)+(band?.tendon??0)*extension)*d.tendon*.01
   return {relief:relief+(band?.relief??0),outer:band?.outer??0,tendon,warmth:warmth+(band?.warmth??0),mask,dorsal,routes}
@@ -153,21 +170,57 @@ function forefoot(ref,side){
   }
 }
 
+// Sum the influences of the whole toe, including helper joints. Keeping
+// the blend on the welded skin makes it follow a turned tip and taper
+// continuously through a web, even where the neighbouring toe touches it.
+function digitTones({anchor,jointNames,offsets,jointIds,weights},d){
+  if(!d||!weights||!jointNames||!offsets||!jointIds||!toeToneIds.some(key=>d[key]))return null
+  const light=[],warm=[],pads=[]
+  for(const name of jointNames){
+    const id=name.split('_')[0]
+    light.push(.01*(d[id+'Lightness']??0))
+    warm.push(.01*(d[id+'Warmth']??0))
+    const k=toes.indexOf(id)
+    // Pad color rolls under the tip. Use the same rest landmarks as
+    // tip warmth, so extending or lifting a toe cannot slide the tint.
+    pads.push(k>=0&&d[id+'PadLightness']?{tip:rays[k][1]+55-4.5*k,gain:.01*d[id+'PadLightness']}:null)
+  }
+  return i=>{
+    let lift=0,flush=0,pad=0
+    for(let j=offsets[i];j<offsets[i+1];j++){
+      lift+=weights[j]*light[jointIds[j]]
+      flush+=weights[j]*warm[jointIds[j]]
+      const p=pads[jointIds[j]]
+      if(p)pad+=weights[j]*p.gain*fade(anchor[3*i+2]*1000,p.tip-21,p.tip-3)
+    }
+    return {lift,flush,pad:pad*fade(anchor[3*i+1]*1000,21,9)}
+  }
+}
+
 export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFootDetail}){
   const sides=checkedFootDetail(settings),ref=body.anchor
   const {footField,footVein,footRelief,footStyle}=mesh.geometry.attributes
   const routes=()=>rays.map(()=>({near:[],far:[],drive:0}))
   const leftRoutes=routes(),rightRoutes=routes()
   const field=footField.array,veins=footVein.array
+  const leftTone=digitTones(body,sides.left),rightTone=digitTones(body,sides.right)
   const points=[],beds=[],active=new Uint8Array(ref.length/3),neighbours=new Map()
   for(let i=0;i<active.length;i++){
     const j=3*i,x=ref[j]*1000,y=ref[j+1]*1000,z=ref[j+2]*1000,d=sides[x>0?'left':'right']
     if(!d||y>200)continue
+    const tone=(x>0?leftTone:rightTone)?.(i)
     // The separate plate is narrower than the original nail mask.
     // Continue the surrounding complexion beneath the living fold,
     // keeping those vertices out of the displacement and vessel passes.
     if(body.nailMask?.[i]){
-      if(d.nailOcclusion&&z>100)beds.push({k:4*i,side:x>0?'left':'right',d,mask:body.nailMask[i]})
+      if(z>100&&(d.nailOcclusion||tone?.pad)){
+        const mask=clamp(body.nailMask[i])
+        // A fractional mask can extend several millimetres onto the pad.
+        // Keep that skin continuous with the rest of the tip. Only the
+        // plate itself should hide the skin below the nail bed.
+        const skin=mask<1?profile(Math.abs(x),y,z,d,null,j).warmth:0
+        beds.push({k:4*i,side:x>0?'left':'right',d,mask,tone,skin})
+      }
       continue
     }
     const p=profile(Math.abs(x),y,z,d,x>0?leftRoutes:rightRoutes,j)
@@ -176,6 +229,8 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     const chart=z-.47*(y-40)
     const margin=fade(y,Math.max(9,57-.48*chart),Math.max(23,74-.48*chart))
     const vessel=.01*d.veins*margin*fade(z,2,29)*fade(chart,172,148)*fade(y,150,104)
+    p.warmth+=tone?.flush??0
+    p.lightness=d.lightness*.01+(tone?tone.lift+tone.pad:0)
     points.push({...p,d,i,j,vessel,load:0,links:[],shift:0})
     active[i]=1
     neighbours.set(i,new Set())
@@ -207,6 +262,27 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
   for(const tendon of tendons)fitTendon(tendon,rest)
   const left=forefoot(ref,1),right=forefoot(ref,-1)
   const normal=new Float32Array(ref.length)
+  // Extended tendon paths may reach the dorsal toe caps. At their
+  // roots, opposing web walls can be separated by less than a single
+  // mesh edge. Fade extension on the sides and underside in bind space.
+  if(Object.values(sides).some(d=>d.toeExtensors||d.outerSweep)){
+    normals(ref,triangles,normal)
+    for(const p of points){
+      if(!p.d.toeExtensors&&!p.d.outerSweep)continue
+      const {j}=p
+      const arc=ref[j+2]+.38*(Math.abs(ref[j])-.146)
+      const web=fade(arc,.113,.142)*fade(ref[j+1],.033,.021)
+      if(!web)continue
+      // Both walls of the narrow fifth web can face upward in bind.
+      // Fade the ridge and tendon together below the dorsal shoulder.
+      const crease=fade(Math.abs(Math.abs(ref[j])-.197),.007,.002)
+        *fade(arc,.160,.153)*fade(ref[j+1],.022,.014)
+      const weight=1-web*(1-fade(normal[j+1],.38,.86)*(1-crease))
+      p.tendon*=weight
+      p.relief-=(1-weight)*p.outer
+      p.outer*=weight
+    }
+  }
   // A displaced point also changes the normals of its immediate neighbours.
   // Include all incident faces in their original order, even across the edge.
   let affected,faces
@@ -225,6 +301,25 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     for(const k of affected){
       out[k]=normal[k];out[k+1]=normal[k+1];out[k+2]=normal[k+2]
     }
+  }
+  // Only build the proximity index on opted-in feet. The third shade
+  // channel is transient. Leave the two baked visibility channels intact.
+  const {shade:visibility}=mesh.geometry.attributes
+  let occlude,shadow
+  if(visibility?.itemSize>=3&&(sides.left?.toeOcclusion||sides.right?.toeOcclusion)){
+    const enabled=new Uint8Array(active.length)
+    for(const {i,d} of points)if(d.toeOcclusion)enabled[i]=1
+    occlude=createToeOcclusion(body,enabled,sides)
+    shadow=new Float32Array(active.length)
+  }
+  function toeShadows(positions){
+    if(!occlude)return
+    if(positions){
+      normals(positions,triangles,normal)
+      occlude(positions,normal,shadow)
+    }
+    for(const {i,d} of points)visibility.array[visibility.itemSize*i+2]=positions?shadow[i]*.01*d.toeOcclusion:0
+    visibility.needsUpdate=true
   }
   let lastTime
   function update({positions,pressure,time=0,covered=false,digits}){
@@ -271,7 +366,7 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
       const exposed=fade(floor,.001,.008)*(1-contact)
       const crest=(rise+.60*p.outer)*exposed*(covered?.28:1)
       const lift=.006*d.tendonLight*crest/(1.35+crest)
-      footRelief.array[i*4+2]=(d.lightness*.01+lift)*mask
+      footRelief.array[i*4+2]=(p.lightness+lift)*mask
       footRelief.array[i*4+3]=d.saturation*.01*mask
       const mm=p.relief+rise
       p.shift=Math.min(covered?.28:3,Math.max(-1.6,mm))*.001*exposed
@@ -281,20 +376,24 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
       positions[j+1]+=shift*normal[j+1]
       positions[j+2]+=shift*normal[j+2]
     }
-    for(const {k,side,d,mask} of beds){
+    toeShadows(covered?null:positions)
+    for(const {k,side,d,mask,tone,skin} of beds){
       const controls=digits?.[side]
       const raised=!covered&&(controls?.toePlates??digits?.toePlates)
       const fold=controls?.toePlateFold??digits?.toePlateFold??0
-      const blend=raised ? .01*d.nailOcclusion*fade(fold,-100,-50) : 0
-      field[k]=blend*.01*(.38*d.tipWarmth+.72*d.cuticleWarmth)
+      const base=raised?fade(fold,-100,-50):0
+      const pad=base*(1-mask),bed=base*mask*.01*d.nailOcclusion
+      const blend=pad+bed
+      field[k]=pad*skin+bed*.01*(.38*d.tipWarmth+.72*d.cuticleWarmth)+blend*(tone?.flush??0)
       field[k+1]=blend*.01*d.pigment
       field[k+3]=blend*.01*d.roughness
-      footRelief.array[k+2]=blend*(.01*d.lightness-.28*mask)
+      footRelief.array[k+2]=blend?blend*(.01*d.lightness+(tone?.lift??0))+pad*(tone?.pad??0)-.28*bed:0
       footRelief.array[k+3]=blend*.01*d.saturation
     }
     footVein.needsUpdate=footRelief.needsUpdate=footField.needsUpdate=true
   }
   function dispose(){
+    toeShadows(null)
     for(const {k} of beds){
       footRelief.array.fill(0,k,k+4)
       field.fill(0,k,k+4)

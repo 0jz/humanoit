@@ -2,12 +2,28 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {MeshPhysicalMaterial,ShaderLib,Vector3} from 'three'
 import {enamelLight} from '../../src/extremities/enamel-light.js'
+import {shadeNail} from '../../src/extremities/nail-contact.js'
 
 function build(material){
-  const shader={uniforms:{},fragmentShader:ShaderLib.physical.fragmentShader}
+  const shader={uniforms:{},vertexShader:ShaderLib.physical.vertexShader,fragmentShader:ShaderLib.physical.fragmentShader}
   material.onBeforeCompile(shader)
   return shader
 }
+
+test('turning polish reflections on and off retains toe fold contact',()=>{
+  const enamel=new MeshPhysicalMaterial(),update=enamelLight()
+  shadeNail(enamel)
+  const original=enamel.onBeforeCompile
+  for(const power of [0,100,20,0,100,0]){
+    update({polishPower:power},[{enamel}])
+    const shader=build(enamel)
+    assert.equal(shader.vertexShader.split('attribute vec3 nailContact;').length,2)
+    assert.match(shader.fragmentShader,/outgoingLight\*=exp\(-vNailContact\)/)
+    assert.equal(!!shader.uniforms.polishCards,!!power)
+    if(!power)assert.equal(enamel.onBeforeCompile,original)
+  }
+  enamel.dispose()
+})
 
 test('polish lighting is optional, shared by a pair and independent between figures',()=>{
   const plates=Array.from({length:3},()=>({enamel:new MeshPhysicalMaterial()}))

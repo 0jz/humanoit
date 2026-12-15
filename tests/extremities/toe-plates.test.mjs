@@ -55,7 +55,7 @@ test('every plate control changes real mesh data or finish on its selected side'
   function evaluate(digits){
     const p=createToePlates({body,mesh,rest,look,digits})
     return p.group.children.map(t=>({vertices:t.geometry.attributes.position.array,colors:t.geometry.attributes.color.array,
-      gloss:t.material[0].clearcoat,rough:t.material[0].clearcoatRoughness}))
+      normals:t.geometry.attributes.normal.array,gloss:t.material[0].clearcoat,rough:t.material[0].clearcoatRoughness}))
   }
   const base=evaluate({toePlates:100})
   const polished=evaluate({toePlates:100,left:{toePlateTint:65}})

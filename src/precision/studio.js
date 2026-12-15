@@ -312,7 +312,7 @@ function inspector(){
       else delete doc.previewBody
       checkpoint();paint()
     }))
-    for(const [k,options] of [['hair',['bun','crop','none']],['light',['daylight','nocturne','sand','graphite']],['lashes',[{id:'none',label:'None'},...head.lashes]]]){
+    for(const [k,options] of [['hair',['bun','crop','none']],['light',['daylight','nocturne','sand','graphite','softbox']],['lashes',[{id:'none',label:'None'},...head.lashes]]]){
       const target=k==='lashes'?doc.head:l
       panel.append(caption(k),select(k,options,target[k]??'default',v=>{target[k]=v;checkpoint();paint()}))
     }

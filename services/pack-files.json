@@ -766,5 +766,50 @@
     "group": "silver-jewelry",
     "bytes": 3358,
     "sha256": "295df2a742922c491fb96555f15527630bf6d7ff1e7d5da50934a37b1289f6ce"
+  },
+  "Addons/textiles/canvas.png": {
+    "group": "textiles",
+    "bytes": 382486,
+    "sha256": "9fb1e5ef3254225d4f248d53bc5055d3cf56c8bc7b795d4f3a35aa077c3d5eee"
+  },
+  "Addons/textiles/crepe.png": {
+    "group": "textiles",
+    "bytes": 494008,
+    "sha256": "f87ae3977045f352bc7c520af8aecf132515819697e1d6db3fdeead47c29beea"
+  },
+  "Addons/textiles/denim.png": {
+    "group": "textiles",
+    "bytes": 481001,
+    "sha256": "c6fdeb50126e98d4922286328534f54f7828b44e0d49fe35d9c0a1f71ebf1db6"
+  },
+  "Addons/textiles/flannel.png": {
+    "group": "textiles",
+    "bytes": 491828,
+    "sha256": "65f8d6aab227edeb674c049adb4509eea6c78513cd33d56f6fc99960f2d568ed"
+  },
+  "Addons/textiles/fleece.png": {
+    "group": "textiles",
+    "bytes": 452838,
+    "sha256": "be94793d582a33494ff952a08c7fb4638fe67f9c951756ec05cae9f4ebfe4eca"
+  },
+  "Addons/textiles/jersey.png": {
+    "group": "textiles",
+    "bytes": 451089,
+    "sha256": "53364f386eb493111d2c7c41715c0cde6f04d91dfe4290a70003c79da765c1b5"
+  },
+  "Addons/textiles/leather.png": {
+    "group": "textiles",
+    "bytes": 487045,
+    "sha256": "c5e4e7268d6139091377474628a65b9b62a173f635bc8bbe171a8d74b48305e9"
+  },
+  "Addons/textiles/wool.png": {
+    "group": "textiles",
+    "bytes": 354491,
+    "sha256": "68808788d7f98be385a8aa14212ddcb401887619c5c18a8485d390d72f11fe45"
+  },
+  "Addons/textiles/woven.png": {
+    "group": "textiles",
+    "bytes": 513333,
+    "sha256": "f234255fad663dfaf0feb3d779176f6e2faea3f9c151dd9fa520149a7d6fe464"
   }
 }

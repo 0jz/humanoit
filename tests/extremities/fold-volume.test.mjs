@@ -56,3 +56,34 @@ test('opposed plantar folds keep their clearance while adjacent toes leave width
   assert.ok(Math.abs(middle-(tight+free)*.5)<1e-6)
   assert.equal(width(patch(.002,'middletoe_02_l')()),free)
 })
+
+// A soft raised strip under an outer hinge. Its IP control already
+// saturates the initial fold mask, isolating extra curl relaxation.
+test('stacked curl refines the active plantar fold without changing the other side or small bends',()=>{
+  const jointNames=['l','r'].flatMap(s=>['foot','ball',...toes.flatMap(id=>[id+'_01',id+'_02'])].map(id=>id+'_'+s))
+  const tip=jointNames.indexOf('ringtoe_02_l')
+  const jointBase=new Float32Array(jointNames.length*3)
+  jointBase.set([17.4,3,14],3*tip)
+  const jointRotation=Float32Array.from(jointNames.flatMap(()=>[0,0,0,1]))
+  const points=[],triangles=[]
+  for(let j=0;j<=16;j++){
+    for(const z of [.138,.142])points.push(.166+.001*j,.010+.004*Math.sin(j*Math.PI/16),z)
+    const i=2*j
+    if(j)triangles.push(i-2,i-1,i,i-1,i+1,i)
+  }
+  const anchor=Float32Array.from(points),n=points.length/3
+  const finish=createFolds({anchor,triangles,jointBase,jointNames,jointRotation,
+    offsets:Uint32Array.from({length:n+1},(_,i)=>i),jointIds:new Uint16Array(n).fill(tip),
+    weights:new Float32Array(n).fill(1)})
+  const solve=(toeCurl,right=0)=>finish({positions:anchor.slice(),rotations:jointRotation},
+    {left:{ringtoeIp:25,toeCurl},right:{toeCurl:right}},{ground:false}).positions
+  const neutral=solve(0),deep=solve(100)
+  const range=p=>{
+    const y=p.filter((_,i)=>i%3===1)
+    return Math.max(...y)-Math.min(...y)
+  }
+  assert.ok(range(deep)<range(neutral))
+  assert.deepEqual(solve(0,100),neutral)
+  assert.deepEqual(solve(4),neutral)
+  assert.deepEqual(solve(100),deep)
+})

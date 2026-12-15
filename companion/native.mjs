@@ -35,7 +35,7 @@ function cachedProbe(check,reason){
 
 // The probes and jobs must use identical interpreters, checkpoints and import paths.
 // Only pass variables needed by the native libraries, never the editor's API keys.
-export function nativeRuntime({platform=process.platform,env=process.env,home=homedir(),probe=runProbe}={}){
+export function nativeRuntime({platform=process.platform,arch=process.arch,env=process.env,home=homedir(),probe=runProbe}={}){
   const windows=platform==='win32'
   const path=windows?win32:posix
   const root=path.resolve(env.FORMA_NEDO_HOME||(windows&&env.LOCALAPPDATA
@@ -50,10 +50,11 @@ export function nativeRuntime({platform=process.platform,env=process.env,home=ho
     if(env[key]!==undefined)base[key]=env[key]
   }
 
-  function bakeCommand(backend,progress=false){
+  function bakeCommand(backend,progress=false,optimizer){
     const metal=backend==='metal'
     const args=backend?['-u','-B',garment]:['-B',solve]
     if(backend&&backend!=='auto')args.push('--backend',backend)
+    if(!backend&&optimizer==='metal')args.push('--metal-optimizer')
     if(!backend&&progress)args.push('--progress')
     const imports=backend?[source,path.join(root,'metal/src')]:[source]
     return {program:path.join(root,metal?'metal/.venv':'venv',python),args,
@@ -68,8 +69,8 @@ export function nativeRuntime({platform=process.platform,env=process.env,home=ho
     ...['AnimationDecoder','AudioEncoder'].map(kind=>path.join(assets,'epic/data/NNE_AudioDrivenAnimation_'+kind+'.uasset'))]
   const voiceInstalled=()=>voiceFiles.every(file=>existsSync(file))
 
-  async function checkBake(backend,timeout,allowed){
-    const command=bakeCommand(backend)
+  async function checkBake(backend,timeout,allowed,optimizer){
+    const command=bakeCommand(backend,false,optimizer)
     command.args.push('--probe')
     const result=await probe(command,timeout)
     const report=JSON.parse(result.toString().trim().split('\n').at(-1))
@@ -78,8 +79,13 @@ export function nativeRuntime({platform=process.platform,env=process.env,home=ho
   }
 
   const probes={
-    cloth:cachedProbe(()=>checkBake(null,15000,['cpu']),
-      'The local NeDO cloth solver is missing or failed its self-test.'),
+    cloth:cachedProbe(async()=>{
+      if(platform==='darwin'&&arch==='arm64'){
+        try{return await checkBake(null,15000,['metal'],'metal')}
+        catch{/* A CPU-only install can still fit every tailored cut. */}
+      }
+      return checkBake(null,15000,['cpu'])
+    },'The local NeDO cloth solver is missing or failed its self-test.'),
     garment:cachedProbe(async()=>{
       if(platform==='darwin'){
         try{return await checkBake('metal',12000,['metal'])}

@@ -40,3 +40,13 @@ test('single-side pose reset and copy leave unauthored bends free while preservi
   copyDigitValue(digits,'left',{left:{}},'left',key)
   assert.equal(motionToeInputs(digits).left[key],0)
 })
+
+test('a crowded forefoot tempers only missing rest bends on its own side',()=>{
+  const digits={toeGather:100,left:{toeGather:0},right:{toeWebDepth:7,relax:{curl:[0,18]}}}
+  assert.deepEqual(restProfile(digits,'left').curl,[4,16,24,28,14])
+  assert.deepEqual(restProfile(digits,'right').curl,[0,18,8,28/3,14/3])
+  digits.left.toePacking=100
+  assert.deepEqual(restProfile(digits,'left').curl,[2,8,12,14,7])
+  digits.left.relax={enabled:true,curl:[0,-2,6,20,30],tip:32}
+  assert.deepEqual(restProfile(digits,'left'),digits.left.relax)
+})
