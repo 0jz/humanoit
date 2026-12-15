@@ -10,7 +10,7 @@ import {allPresets} from '../head/catalog.js'
 import {crownControls,smileControls} from '../head/dental-identity.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {skinGroups} from '../skin/parameters.js'
-import {isRigged} from '../rig/schema.js'
+import {isRigged} from '../rig/modes.js'
 import {CommandError} from './errors.js'
 
 const sides=['left','right']
