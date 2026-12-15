@@ -7,6 +7,12 @@ export function createMetal(finish){
   const material=new MeshStandardMaterial({name:'whole'})
   material.customProgramCacheKey=()=>'humanoit-polished-metal'
   material.onBeforeCompile=shader=>{
+    const stack=material.defines.BAND_OCCLUSION
+    if(stack){
+      shader.vertexShader='attribute float bandOcclusion; varying float vBandOcclusion;\n'+
+        shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvBandOcclusion=bandOcclusion;')
+      shader.fragmentShader='varying float vBandOcclusion;\n'+shader.fragmentShader
+    }
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
       vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
       float blur = 0.016 + 0.45 * roughnessFactor * roughnessFactor;
@@ -21,12 +27,18 @@ export function createMetal(finish){
       studio = mix(studio+panels,0.23,roughnessFactor);
       vec3 silver = outgoingLight + diffuseColor.rgb * studio;
       outgoingLight = mix(outgoingLight, silver / (1.0 + 0.65 * silver), metalnessFactor);
+      ${stack?'outgoingLight*=1.0-vBandOcclusion;':''}
       #include <opaque_fragment>
     `)
   }
   return updateMetal(material,finish)
 }
-export function updateMetal(material,{color,metalness,roughness}){
+export function updateMetal(material,{color,metalness,roughness},stack=false){
+  if(stack!==!!material.defines.BAND_OCCLUSION){
+    if(stack)material.defines.BAND_OCCLUSION=1
+    else delete material.defines.BAND_OCCLUSION
+    material.needsUpdate=true
+  }
   material.color.set(color)
   material.metalness=metalness
   material.roughness=roughness

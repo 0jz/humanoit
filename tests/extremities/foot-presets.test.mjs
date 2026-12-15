@@ -17,14 +17,23 @@ const source=()=>({
 
 test('the library promotes three distinct portable identities with per-foot color and articulation',()=>{
   assert.deepEqual(builtInFeet.map(item=>item.id),['defined-instep','soft-porcelain','forefoot-contact'])
-  for(const {identity} of builtInFeet){
+  for(const {id,identity} of builtInFeet){
     assert.deepEqual(validateFeet(identity),identity)
     const {digits,detail}=identity.right
     assert.equal(digits.toeCompliance,100)
     assert.equal(digits.toePlates,100)
     assert.ok(digits.toePlateTint>0&&digits.toePlateRed>0)
     assert.ok(digits.indextoeLength!==digits.bigtoeLength)
-    assert.ok(detail.cushion>0&&detail.cuticleWarmth>0)
+    assert.ok(detail.cushion>0)
+    if(id==='defined-instep'){
+      // Neutral contact shading at the nail. A red rim is intentional
+      // only on the softer looks.
+      assert.equal(detail.cuticleWarmth,0)
+      assert.ok(detail.nailOcclusion>0&&digits.toePlateContact>0)
+      assert.ok(detail.toeOcclusion>0&&detail.lateralChannel>0)
+      assert.ok(digits.indextoeJointHeight>0&&digits.indextoeJointShift<0)
+      assert.ok(digits.indextoeNailSeat>0&&digits.middletoeNailSeat>0)
+    }else assert.ok(detail.cuticleWarmth>0)
     assert.equal(Object.hasOwn(digits,'ankleFlex'),false)
     assert.equal(Object.hasOwn(digits,'ballFlex'),false)
   }

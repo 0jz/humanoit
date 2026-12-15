@@ -111,7 +111,8 @@ function digitFrame(rest,domain,d,controls,adjacency,acrossAxis){
   const total=lines.at(-1).start+maxT
   const near=points[0]
   const sections=hand?null:toeSections(rest.positions,pieces[d],adjacency,near,last,tangent,acrossAxis,sign,
-    c('ShaftWidth'),c('JointWidth'),c('PulpWidth'),c('PulpBias'))
+    c('ShaftWidth'),c('JointWidth'),c('PulpWidth'),c('PulpBias'),
+    {height:c('JointHeight'),shift:c('JointShift'),tilt:c('JointTilt')})
   const knob=hand?controls.knuckleHeight*.001:0
   const center=new Vector3()
   function apply(p,delta,alpha,across,space,mesh){
@@ -214,6 +215,14 @@ function footWarp(rest,domain,c){
     const width=c.ankleWidth*ankleMask+c.heelWidth*heel+c.archWidth*mid+front
     delta.addScaledVector(across,u*.01*width+c.ankleBone*.001*bone*Math.sign(u))
     delta.addScaledVector(axis,t*length*c.ankleDepth*.01*ankleMask-.001*c.heelDepth*smooth(-.13,-.41,t)*foot)
+    // Medial/lateral shifts of the soft tissue envelope. Keep the heel
+    // contact, ankle pivot and digital rays fixed, even when combined.
+    if(mesh&&(c.ankleOffset||c.archBend)){
+      const joint=bell(h,1.18,.48)*bell(t,.055,.36)*band(h,.12,.62,1.62,2.25)*smooth(.78,.46,t)
+      const medial=smooth(.035,-.035,u)
+      const arch=bell(t,.24+.19*medial,.25)*smooth(1.1,.56,h)*band(t,-.19,.03,.61,.92)
+      delta.addScaledVector(across,.001*(c.ankleOffset*joint+c.archBend*arch))
+    }
     if(mesh&&c.toeWebDepth){
       // Move the skin across both walls of each interdigital web as a
       // unit. Shorter outer rays start to taper earlier. No bone motion.
@@ -272,12 +281,12 @@ function alignFoot(site,c,positions,joints,rotations,across){
       origin.clone().addScaledVector(across,shift).toArray(joints,3*a)
       v.copy(span).applyQuaternion(turn).add(origin).addScaledVector(across,shift).toArray(joints,3*b)
     }
-    return {origin,length,reach,turn,shift,span,distal,splay:span.dot(across),active:yaw||roll||tipYaw}
+    return {origin,length,reach,turn,shift,span,distal,splay:span.dot(across),active:yaw||roll}
   })
   const hallux=rays[0].origin
   // Signed lateral distance from this ray's axis at the sample depth.
   const lateral=({origin,length,splay})=>dot(p,across,origin)-splay*smooth(0,length,dot(p,forward,origin))
-  for(const {k} of site.vertices){
+  for(const {k,parts} of site.vertices){
     p.fromArray(positions,k)
     const z=dot(p,forward,hallux)
     if(z<-.095)continue
@@ -286,7 +295,7 @@ function alignFoot(site,c,positions,joints,rotations,across){
     // plantar samples follow the same blend through each web.
     let remaining=1,x=lateral(rays[0])
     for(let i=0;i<rays.length&&remaining>0;i++){
-      const {origin,reach,turn,shift,active,length,span,distal}=rays[i]
+      const {origin,reach,turn,shift,active}=rays[i]
       const t=dot(p,forward,origin)
       let w=remaining
       if(i+1<rays.length&&x>0){
@@ -301,16 +310,19 @@ function alignFoot(site,c,positions,joints,rotations,across){
       v.copy(p).sub(origin).addScaledVector(forward,clamp(t,0,reach)-t)
       const influence=w*smooth(-.065,0,t)
       delta.addScaledVector(v,-influence)
-      if(distal){
-        // Ease through the crease, then carry the distal pad and nail as
-        // a unit. Share the same inter-ray blend as the root adjustment.
-        const band=Math.min(.007,.32*length,.34*(reach-length))
-        if(band>0&&t>length-band){
-          bent.copy(v).sub(span).applyQuaternion(distal).add(span)
-          v.lerp(bent,smooth(length-band,length+band,t))
-        }
-      }
       delta.addScaledVector(v.applyQuaternion(turn).addScaledVector(across,shift),influence)
+    }
+    // Only the connected skin follows a distal hinge. Sharing this rotation
+    // by lateral distance would stretch a neighbouring pad across empty air.
+    for(const [i,share] of parts){
+      const {origin,length,reach,span,turn,distal}=rays[i]
+      if(!distal)continue
+      const band=Math.min(.007,.32*length,.34*(reach-length))
+      const t=dot(p,forward,origin)
+      if(band<=0||t<=length-band)continue
+      v.copy(p).sub(origin).sub(span)
+      bent.copy(v).applyQuaternion(distal).sub(v).applyQuaternion(turn)
+      delta.addScaledVector(bent,share*smooth(length-band,length+band,t))
     }
     if(c.bigtoeProminence){
       const inner=smooth(.001,-.011,dot(p,across,hallux))

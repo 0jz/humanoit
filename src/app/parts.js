@@ -18,11 +18,11 @@ import {measurePanel} from './digit-measure.js'
 import {texturePanel} from './texture-panel.js'
 import {qualityPanel} from './quality-panel.js'
 import {templateFor} from '../posing/templates.js'
-import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,note,slider,section,component,groupBy,picker,pressed,fmt,attr} from './ui.js'
+import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,note,slider,section,component,groupBy,picker,colorPicker,pressed,fmt,attr} from './ui.js'
 import {hairPanel} from '../hair-studio/panel.js'
 import {skinPanel} from '../skin/panel.js'
 import {appearanceControls} from '../studio/fabric.js'
-import {moods,defaultKeyElevation} from '../studio/rig-light.js'
+import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {lookFor,poseChoices,poseLabels} from './models.js'
@@ -128,6 +128,15 @@ export function stylePanel(ctx){
     ].map(([id,label,min,max,v,unit,step=1])=>component(ctx,{id,label,min,max,unit,step,default:v},look))
     panel.append(qualityPanel(ctx),div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,
       toggle('Ground shadow',s.look.floor!==false,v=>ctx.edit(s=>s.look.floor=v))))
+    const tints=['#ffb277','#ffd4ac','#ffebd9','#ffffff','#e4efff','#c8e5ff','#b3cbff']
+    for(const {label,color,controls} of localLights){
+      const rows=controls.map(c=>component(ctx,c,look,{aria:label+' '+c.label.toLowerCase()}))
+      panel.append(section(ctx,label,[
+        info('Move the light in the scene. Set intensity to zero to turn it off.'),
+        ...rows,colorPicker(ctx,'Light color',tints,()=>ctx.s.look[color]??'#ffffff',
+          (value,phase)=>ctx.edit(s=>s.look[color]=value,phase))
+      ]))
+    }
     return panel
   }
   const slot=(key,label)=>{

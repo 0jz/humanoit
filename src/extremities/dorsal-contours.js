@@ -1,3 +1,5 @@
+import {lateralGain,lateralDisplacement} from './lateral-relief.js'
+
 // Cross-sections in the same welded material chart as foot-detail.
 // Each station describes longitudinal position, distance from the midline,
 // dorsal height, transverse radius and elevation, all in millimetres.
@@ -99,6 +101,86 @@ export function dorsalContours(x,y,z,d,routes,tendons){
   const warmth=.01*(.43*medial*d.medialWarmth+.78*flush*d.outerFlush)
   const ankle=d.ankleRidge?ankleGain(d)*ankleProfile(x,y,z):0
   const outer=edge*.01*d.outerSweep*(1-.52*cover)
-  const relief=ankle+outer-.01*(2.3*hollow-1.64*shoulder)*d.ankleHollow*(1-.52*cover)
+  const wall=lateralDisplacement(x,y,z,lateralGain(d))
+  const relief=ankle+outer+wall-.01*(2.3*hollow-1.64*shoulder)*d.ankleHollow*(1-.52*cover)
   return {relief,outer,warmth,tendon:tips*(1-.62*cover)}
 }
+
+// A second, finer band of relief sits on the broad shapes above. Its
+// widths are often smaller than a single triangle. Express the signed
+// height in millimetres and evaluate its slope at each fragment. This
+// keeps the bright flank dependent on light direction, pose and cover.
+export function updateDorsal(shape,finish,d){
+  const ratio=(v,limit=100)=>Number.isFinite(v)?Math.max(0,Math.min(limit,v))*.01:0
+  const strength=ratio(d?.fineRelief,150)
+  const cover=ratio(d?.cushion)
+  const tendon=strength*ratio(d?.tendon,150)*(.35+.65*ratio(d?.toeExtensors))*(1-.62*cover)
+  shape.set(1.2*strength*ankleGain(d),
+    strength*ratio(d?.outerSweep,150)*(1-.52*cover),.71*tendon,.62*tendon)
+  finish.set(ratio(d?.branchRelief),Number.isFinite(d?.trunkSlant)?Math.max(-9,Math.min(9,d.trunkSlant)):0,
+    ratio(d?.crestLight),lateralGain(d))
+}
+
+// Each lobe describes a short section of a raised tendon or an adjacent
+// hollow in the dorsal chart. Columns are signed height, transverse and
+// longitudinal centre, two radii, tangent and change of tangent.
+// Short overlapping sections keep the flanks from forming parallel rails.
+const fineContours=[
+  [ // Ankle recess and extensor bundle
+    [-1.38,159,16,4.5,13,.14,.006],[1.82,150,36,6.8,28,.31,.005],[.96,147,12,6,18,.03,-.004],
+    [-1.52,153,40,6.7,12,.31,-.005],[.55,167,23,3.4,21,.1,.003],[-.53,162,38,4.1,17,.04,.003],
+    [1.69,126,45,3.9,20,.16,0],[-1.38,165,9,7,10,.04,.005],
+    [-.66,169,40,4.5,14,.97,-.003],[-.96,163,47,5,10,.54,.003]
+  ],
+  [ // Lateral edge and fifth ray
+    [-1.56,172,49,3.8,21,.11,-.002],[-1.49,177,66,4.8,26,.38,.005],[2.01,187,70,3.7,22,.31,.004],
+    [1.66,191,90,6.7,19,.17,-.003],[1.51,198,131,7.6,10,.25,-.007],[1.05,175,88,3.9,16,.72,.003],
+    [.73,183,103,3.9,16,.5,-.005],[-.47,173,95,4,18,.33,-.003],[-1.04,197,119,4.2,16,.52,-.007]
+  ],
+  [ // Inside edge and great toe
+    [1.66,112,46,4.9,28,.2,-.002],[1.47,118,80,4.4,25,.13,-.001],[-1.39,129,101,7.4,32,.12,.001],
+    [1.5,121,117,4.7,32,0,.001],[-1.1,130,135,6,20,.01,-.001],[1.01,141,116,4.7,34,.35,.001],
+    [-1.01,146,139,4.7,24,-.16,-.003],[-1.28,151,111,6.5,29,.23,-.004]
+  ],
+  [ // Diverging tendons across the forefoot
+    // A shallow diagonal shoulder crosses the longer lines at the midfoot.
+    [.31,159,54,7,12,1.82,.004],[-.45,161,65,7.4,10,1.6,-.003],
+    [.62,153,64,4.4,21,.65,0],[-.36,160,82,6,16,.78,.002],[-1.08,150,92,7.3,16,.56,.003],
+    [.81,160,76,4.6,11,.1,-.002],[1.12,160,119,4.6,22,.16,.001],[1.51,165,139,4.2,16,.23,-.006],
+    [-1.01,168,134,5.4,23,.11,-.005],[.86,167,94,4,13,-.15,.002],
+    [1.12,169,92,6,20,.22,.006],[-.42,177,87,6,15,.3,.005],
+    [-.44,163,116,7.5,16,.12,-.004],[.38,176,122,5,24,.44,.002],[1.53,173,117,5.9,18,.32,.001],
+    [.81,180,111,6.3,18,.54,-.002],[1.32,184,137,3.9,13,.21,-.007],[-1.19,186,129,5.7,17,.2,0],
+    [1.29,195,135,4,17,.12,-.002]
+  ]
+]
+
+function lobes(sections){
+  return sections.map(([h,x,z,w,l,slope,bend])=>
+    h.toFixed(3)+'*dorsalSection(p,'+vector([x,z])+','+vector([w,l])+','+vector([slope,bend])+')'
+  ).join('\n    +')
+}
+export const fineContourGLSL=`
+uniform vec4 dorsalLeft,dorsalRight;
+uniform vec4 crestLeft,crestRight;
+// Height and its two derivatives in the rest chart. Screen derivatives
+// would give a whole 2x2 pixel quad the same slope at the brightest edge.
+vec3 dorsalSection(vec2 p,vec2 center,vec2 radius,vec2 tangent){
+  vec2 q=p-center;
+  q.x-=(tangent.x+tangent.y*q.y)*q.y;
+  vec2 d=q/(radius*radius);
+  float h=exp(-dot(d,q));
+  d.y-=d.x*(tangent.x+2.*tangent.y*q.y);
+  return vec3(h,(-2.*h)*d);
+}
+vec3 dorsalHeight(vec3 q,float pixel,vec4 gain){
+  if(pixel>=5.||q.z>173.||q.y>153.||dot(gain,vec4(1.))==0.)return vec3(0.);
+  float gate=smoothstep(41.,62.,q.y+.50*q.z)*smoothstep(-11.,10.,q.z)
+    *(1.-smoothstep(154.,173.,q.z))*smoothstep(9.,19.,q.y)*(1.-smoothstep(116.,153.,q.y));
+  if(gate==0.)return vec3(0.);
+  vec2 p=vec2(q.x,q.z-.47*(q.y-40.));
+  vec3 h=${fineContours.map((rows,i)=>'gain.'+'xyzw'[i]+'*('+lobes(rows)+')').join('\n    +')};
+  float tension=.89+.11*min(1.8,vFootRelief.x);
+  return h*(gate*tension*(1.-smoothstep(1.6,5.,pixel)));
+}
+`

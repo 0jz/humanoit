@@ -1,13 +1,13 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector4} from 'three'
+import {Vector2,Vector4} from 'three'
 import {updateFootFinish} from '../../src/extremities/foot-skin.js'
 import {checkedFootDetail,createFootDetail} from '../../src/extremities/foot-detail.js'
 
 // Small synthetic material patches, in millimetres. No package required.
-function patch(points,left,triangles=[],nails=[]){
+function patch(points,left,triangles=[],nails=[],rig={}){
   const anchor=Float32Array.from(points.flat(),v=>v*.001)
-  const body={anchor,triangles,nailMask:Uint8Array.from(points,(_,i)=>nails.includes(i))}
+  const body={anchor,triangles,nailMask:Uint8Array.from(points,(_,i)=>nails.includes(i)),...rig}
   const buffer=n=>({array:new Float32Array(points.length*n)})
   const attributes={footField:buffer(4),footVein:buffer(4),footStyle:buffer(4),footRelief:buffer(4)}
   const mesh={geometry:{attributes}}
@@ -175,6 +175,12 @@ test('matte and undertone have neutral defaults and do not leak between sides or
   assert.deepEqual(finish({left:{matte:50,rose:-25},right:{matte:75,rose:25}}),[.5,-.25,.75,.25])
   assert.deepEqual(finish({right:{matte:120,rose:-120}}),[0,0,1,-1])
   assert.deepEqual(finish(),[0,0,0,0])
+  const toes=new Vector2()
+  updateFootFinish(uniform,{left:{toeMatte:39},right:{toeMatte:127}},toes)
+  assert.deepEqual(toes.toArray(),[.39,1])
+  assert.deepEqual(uniform.toArray(),[0,0,0,0])
+  updateFootFinish(uniform,null,toes)
+  assert.deepEqual(toes.toArray(),[0,0])
 })
 
 test('tendon lightness follows relief, tissue depth and contact independently of shape and veins',()=>{
@@ -207,4 +213,92 @@ test('only an active plate receives skin tone beneath the rim, and removing it c
   layer.update({positions,digits:{toePlates:100}})
   layer.dispose()
   assert.ok(!footField.array.some(Boolean)&&!footRelief.array.some(Boolean))
+})
+
+test('long tendons stop where the skin turns down between adjacent toe roots',()=>{
+  const wall=[[197,14,132],[197,14,133],[197,17,132]]
+  const top=[[202,19,131],[202,19,132],[203,19,131]]
+  const {sample,anchor}=patch([...wall,...top],{
+    muscle:0,bone:0,achilles:0,outerSweep:140,tendon:150,toeExtensors:100
+  },[0,1,2,3,4,5])
+  const {positions}=sample()
+  assert.deepEqual([...positions.slice(0,9)],[...anchor.slice(0,9)])
+  assert.ok(positions[10]>anchor[10]+.0002)
+})
+
+test('toe complexion follows all helper weights and fades across the web without coloring the opposite foot',()=>{
+  const rig={
+    jointNames:['foot_l','indextoe_01_l','indextoe_02_half_l','middletoe_02_l','indextoe_02_r'],
+    offsets:[0,1,3,5,6,7,8],jointIds:[0,1,2,2,3,3,4,3],weights:[1,.25,.75,.25,.75,1,1,1]
+  }
+  const points=[[145,23,148],[158,23,183],[165,19,171],[173,19,180],[-158,23,183],[175,19,183]]
+  const local={warmth:0,indextoeLightness:32,indextoeWarmth:-12,middletoeLightness:-16,middletoeWarmth:20}
+  const {sample,attributes,layer,anchor}=patch(points,local,[],[5],rig)
+  const check=pos=>{
+    const {fields}=sample(pos)
+    assert.deepEqual(fields.map(v=>Math.round(100*v[0])),[0,-12,12,20,0,0])
+    assert.deepEqual(points.map((_,i)=>Math.round(100*attributes.footRelief.array[i*4+2])),[0,32,-4,-16,0,0])
+  }
+  check()
+  const shifted=anchor.slice()
+  shifted[3]+=.016
+  check(shifted)
+  layer.dispose()
+  assert.equal(attributes.footRelief.array.some(Boolean),false)
+  const {left}=checkedFootDetail({left:{indextoeWarmth:85,indextoeLightness:-80,tipSmoothness:101}})
+  assert.deepEqual([left.indextoeWarmth,left.indextoeLightness,left.littletoeLightness,left.tipSmoothness],[75,-50,0,100])
+})
+
+test('pad lightness stops at the dorsal plate and follows the original toe when curled',()=>{
+  const rig={
+    jointNames:['bigtoe_02_l','indextoe_02_l','bigtoe_02_r'],
+    offsets:[0,1,2,3,4,5,6],jointIds:[0,0,0,0,1,2],weights:[1,1,1,1,1,1]
+  }
+  const points=[[142,7,205],[142,15,205],[142,22,205],[142,7,185],[160,7,199],[-142,7,205]]
+  const {sample,attributes,anchor}=patch(points,{bigtoePadLightness:-80},[],[],rig)
+  const check=p=>{
+    sample(p)
+    const tone=points.map((_,i)=>Math.round(attributes.footRelief.array[i*4+2]*100))
+    assert.deepEqual(tone,[-80,-40,0,0,0,0])
+  }
+  check()
+  const lifted=anchor.slice()
+  lifted[1]+=.04;lifted[2]-=.035
+  check(lifted)
+})
+
+test('fractional nail weights preserve the underlying pad through the edge of a raised plate',()=>{
+  const points=Array.from({length:4},()=>[142,7,205])
+  const {attributes,anchor,layer}=patch(points,{
+    lightness:-40,bigtoePadLightness:-60,nailOcclusion:75,bigtoeWarmth:15
+  },[],[],{
+    nailMask:new Float32Array([0,.0002,.5,1]),jointNames:['bigtoe_02_l'],
+    offsets:[0,1,2,3,4],jointIds:[0,0,0,0],weights:[1,1,1,1]
+  })
+  layer.update({positions:anchor.slice(),digits:{toePlates:100}})
+  const tone=points.map((_,i)=>attributes.footRelief.array[4*i+2])
+  assert.ok(Math.abs(tone[0]-tone[1])<.001)
+  assert.ok(Math.abs(attributes.footField.array[0]-attributes.footField.array[4])<.001)
+  assert.ok(Math.abs(tone[3]+.51)<.0001)
+  assert.ok(Math.abs(tone[2]-(tone[0]+tone[3])/2)<.0001)
+  layer.update({positions:anchor.slice(),digits:{toePlates:0}})
+  assert.equal(attributes.footRelief.array[6],0)
+})
+
+test('the lateral hollow and shoulder move in opposite directions with no added blush',()=>{
+  const points=[[171,46,28],[171,46,29],[172,46,28],[189,24,58],[189,24,59],[190,24,58],
+    [-171,46,28],[-171,46,29],[-172,46,28]]
+  const faces=[0,1,2,3,4,5,6,8,7]
+  const off={tendon:0,bone:0,muscle:0,achilles:0,veins:0}
+  const original=patch(points,off,faces).sample()
+  const lean=patch(points,{...off,lateralChannel:100},faces)
+  const soft=patch(points,{...off,lateralChannel:100,cushion:75},faces).sample()
+  const {positions,fields}=lean.sample()
+  assert.ok(positions[1]<original.positions[1]-.0009)
+  assert.ok(positions[10]>original.positions[10]+.0002)
+  assert.ok(positions[1]<soft.positions[1]&&soft.positions[1]<original.positions[1])
+  assert.ok(positions[10]>soft.positions[10]&&soft.positions[10]>original.positions[10])
+  assert.deepEqual(fields,original.fields)
+  assert.deepEqual(positions.slice(18),original.positions.slice(18))
+  assert.deepEqual(lean.sample(lean.anchor.slice(),1).positions,original.positions)
 })

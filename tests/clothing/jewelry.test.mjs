@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {Vector3,Quaternion} from 'three'
+import {Vector3,Quaternion,MeshStandardMaterial} from 'three'
 import {wearSilverSet,addGarmentPreset} from '../../src/clothing/atelier.js'
 import {surfaceFamily,supportsTool} from '../../src/clothing/definitions.js'
 import {addGarment,createGarment,createWardrobe,duplicateGarment,editRegion,normalizeWardrobe,packWardrobe} from '../../src/clothing/wardrobe.js'
 import {createLayer} from '../../src/clothing/layers.js'
+import {bandOcclusionAt,jewelryShadows} from '../../src/clothing/jewelry-shadow.js'
 import {jewelryDesign} from '../../src/clothing/jewelry-design.js'
 import {fingers,toes} from '../../src/extremities/controls.js'
 import {previewOutfit} from '../../src/motion/preview-input.js'
@@ -112,6 +113,58 @@ test('each digit fits independently on both sides and follows joint rotation wit
   assert.equal(layer.group.children.length,0)
 })
 
+test('toe band tilt mirrors across feet and recuts the bore in the shadow projection frame',()=>{
+  const {body,frame}=fixture()
+  // Mirror the joint basis so the local dorsal direction points up on both feet.
+  const right=body.jointNames.indexOf('indextoe_01_r')
+  new Quaternion(0,0,1,0).toArray(frame.rotations,right*4)
+  const item=createGarment('silverRing',{side:'both'})
+  const layer=createLayer(body,item,frame,0,()=>frame)
+  const fit=item.regions.whole.fit
+  delete fit.inclination
+  layer.update(frame,item)
+  const snapshot=()=>layer.group.children.map(mesh=>mesh.geometry.attributes.position.array.slice())
+  const legacy=snapshot()
+  fit.inclination=0
+  layer.update(frame,item)
+  assert.deepEqual(snapshot(),legacy)
+  for(const angle of [-15,10]){
+    editRegion(item,'whole','fit','inclination',angle)
+    layer.update(frame,item)
+    for(const mesh of layer.group.children){
+      const left=mesh.userData.side==='left'
+      const matrix=mesh.projection.clone().invert().premultiply(mesh.matrix)
+      const axis=new Vector3().setFromMatrixColumn(matrix,1).normalize()
+      const expected=(left?1:-1)*angle*Math.PI/180
+      assert.ok(Math.abs(Math.atan2(axis.x,axis.z)-expected)<1e-7)
+      const pos=mesh.geometry.attributes.position
+      for(let i=24;i<pos.count;i+=32){
+        const p=new Vector3().fromBufferAttribute(pos,i).applyQuaternion(mesh.quaternion)
+        const radius=(left?8:10)+fit.clearance
+        assert.ok(Math.abs(1000*Math.hypot(p.x,p.y)-radius)<.12)
+      }
+    }
+  }
+  layer.dispose()
+})
+
+test('toe band tilt defaults to zero on legacy items and survives wardrobe and accessory copies',()=>{
+  const wardrobe=createWardrobe()
+  const item=addGarment(wardrobe,'silverStack')
+  delete item.regions.whole.fit.inclination
+  const restored=normalizeWardrobe(packWardrobe(wardrobe))
+  const ring=restored.items[0]
+  assert.equal(ring.regions.whole.fit.inclination,0)
+  editRegion(ring,'whole','fit','inclination',90)
+  assert.equal(ring.regions.whole.fit.inclination,15)
+  editRegion(ring,'whole','fit','inclination',-10.5)
+  assert.deepEqual(normalizeWardrobe(packWardrobe(restored)),restored)
+  const accessory=structuredClone(ring.accessory)
+  accessory.design.fit=ring.regions.whole.fit
+  assert.equal(createGarment('accessory',{accessory}).regions.whole.fit.inclination,-10.5)
+  assert.equal(createGarment('diamondCuff').regions.whole.fit.inclination,undefined)
+})
+
 test('rounding the crown keeps the bore fixed and metal depth is in millimetres',()=>{
   const {body,frame}=fixture()
   const item=createGarment('silverRing',{digit:'index',side:'left'})
@@ -156,4 +209,93 @@ test('different package revisions on the same layer rebuild geometry and contact
   layer.update(frame,structuredClone(updated))
   assert.equal(layer.group.children[0],mesh)
   layer.dispose()
+})
+
+test('band shadow is optional, clamps on edit, and persists in wardrobe and accessory copies',()=>{
+  const wardrobe=createWardrobe()
+  const item=addGarment(wardrobe,'silverStack')
+  delete item.regions.whole.fit.bandShadow
+  const restored=normalizeWardrobe(packWardrobe(wardrobe))
+  const stack=restored.items[0]
+  assert.equal(stack.regions.whole.fit.bandShadow,0)
+  editRegion(stack,'whole','fit','bandShadow',120)
+  assert.equal(stack.regions.whole.fit.bandShadow,100)
+  editRegion(stack,'whole','fit','bandShadow',63)
+  assert.deepEqual(normalizeWardrobe(packWardrobe(restored)),restored)
+  const accessory=structuredClone(stack.accessory)
+  accessory.design.fit=stack.regions.whole.fit
+  assert.equal(createGarment('accessory',{accessory}).regions.whole.fit.bandShadow,63)
+  assert.equal(createGarment('silverRing').regions.whole.fit.bandShadow,undefined)
+})
+
+test('skin between close bands sees less light than at a single edge or across a wide gap',()=>{
+  const bands=[{y:-15.5,width:24},{y:15.5,width:24}]
+  const shadow={height:12,gap:2}
+  const center=bandOcclusionAt(bands,0,shadow)
+  assert.ok(center>bandOcclusionAt(bands,31,shadow))
+  assert.ok(center>bandOcclusionAt(bands.map(b=>({...b,y:b.y*2})),0,shadow))
+  assert.ok(center>bandOcclusionAt(bands,0,{...shadow,height:5}))
+  assert.ok(bandOcclusionAt(bands,3.5,{...shadow,gap:0})<=1)
+})
+
+test('band shading follows both fitted radii without changing geometry or sampling textures',()=>{
+  const {body,frame}=fixture()
+  const item=createGarment('silverStack',{side:'both'})
+  const layer=createLayer(body,item,frame,0,()=>frame)
+  const compile=mesh=>{
+    const shader={vertexShader:'#include <begin_vertex>',fragmentShader:'#include <opaque_fragment>'}
+    mesh.material[0].onBeforeCompile(shader)
+    return shader
+  }
+  layer.update(frame,item)
+  const [left,right]=layer.group.children
+  const original=left.geometry.attributes.position.array.slice()
+  assert.equal(left.geometry.attributes.bandOcclusion,undefined)
+  const disabled=compile(left)
+  editRegion(item,'whole','fit','bandShadow',100)
+  layer.update(frame,item)
+  assert.ok(left.bandShadow.height>right.bandShadow.height)
+  assert.notEqual(left.bandShadow.key,right.bandShadow.key)
+  const cached=left.bandShadow
+  layer.update({...frame,rotations:frame.rotations.slice()},item)
+  assert.equal(left.bandShadow,cached)
+  for(const mesh of [left,right]){
+    const shade=mesh.geometry.attributes.bandOcclusion
+    assert.ok(shade.normalized)
+    assert.ok(shade.getX(8)<shade.getX(0))
+    const shader=compile(mesh)
+    assert.match(shader.vertexShader,/attribute float bandOcclusion/)
+    assert.match(shader.fragmentShader,/vBandOcclusion/)
+    assert.doesNotMatch(shader.fragmentShader,/sampler/)
+  }
+  assert.deepEqual(left.geometry.attributes.position.array,original)
+  editRegion(item,'whole','fit','bandShadow',0)
+  layer.update(frame,item)
+  assert.deepEqual(compile(left),disabled)
+  assert.equal(left.bandShadow,null)
+  layer.update(frame,createGarment('silverRing',{side:'both'}))
+  assert.equal(layer.group.children[0].geometry.attributes.bandOcclusion,undefined)
+  layer.dispose()
+})
+
+test('cached jewelry shaders keep live uniforms after compiling skin without jewelry',()=>{
+  const material=new MeshStandardMaterial()
+  const shadows=jewelryShadows(material)
+  function compile(){
+    const shader={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <opaque_fragment>'}
+    shadows.compile(shader)
+    return shader
+  }
+  material.defines.JEWELRY_SLOTS=4
+  const enabled=compile()
+  assert.match(enabled.fragmentShader,/uniform sampler2D jewelryMask/)
+  shadows.update({children:[]})
+  const disabled=compile()
+  assert.doesNotMatch(disabled.fragmentShader,/jewelryMask/)
+  // A cache hit reuses the enabled program with the latest uniform table.
+  for(const key of ['jewelryCount','jewelryRows','jewelryToLocal','jewelryMask']){
+    assert.ok(enabled.uniforms[key],key)
+    assert.equal(disabled.uniforms[key],enabled.uniforms[key],key)
+  }
+  material.dispose()
 })

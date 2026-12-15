@@ -1,3 +1,4 @@
+import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail} from '../extremities/foot-detail.js'
 import {syncToePlates,disposeToePlates,recolorToePlates} from '../extremities/toe-plates.js'
 import {expand,normals} from '../math/mesh.js'
@@ -73,11 +74,11 @@ export async function createFigure(body) {
   if(skirt)group.add(skirt.group)
   // Keep simulation, picking and sculpting on welded points. Only expand the
   // render mesh at UV seams for materials that sample the texture tiles.
-  const contact=contactSurface()
-  let first=true,preview,current,split,slotUVs=false
+  const contact=contactSurface(),tips=createToeRefinement(body)
+  let first=true,preview,current,split,patch,slotUVs=false
   function syncMapped(){
     const bodyUVs=surface.uniforms.bodyDetailMap.value&&mesh.material===surface.material&&surface.uniforms.clayMode.value===0
-    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,current.refinement);return}
+    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,patch);return}
     const indices=body.baseIndex
     if(!split){
       split=new T.BufferGeometry()
@@ -101,7 +102,7 @@ export async function createFigure(body) {
     }
     split.boundingSphere=geometry.boundingSphere
     split.boundingBox=geometry.boundingBox
-    mesh.geometry=contact.update(split,current.refinement)
+    mesh.geometry=contact.update(split,patch)
   }
   function animateEyes(sample,settings){
     if(!sample){
@@ -135,6 +136,14 @@ export async function createFigure(body) {
   function previewSurface(m){
     surface.shadows.update(group)
     setSurface(m)
+    // Partial sculpt previews have no newly posed nails or toe normals.
+    if(!patch?.seated)patch=current.refinement
+    syncMapped()
+  }
+  function syncFeet(m,look){
+    const plates=syncToePlates({body,mesh,m,look,geometry})
+    patch=tips.update(m,look,plates)
+    if(patch?.seated)setSurface(patch.seated)
     syncMapped()
   }
   let detail,detailKey,detailRest,detailPositions,detailNormals
@@ -162,8 +171,7 @@ export async function createFigure(body) {
     setSurface(m)
     updateBodyBounds(geometry,m,look.bodyEditing)
     if(contactOnly&&!first&&!preview){
-      syncToePlates({body,mesh,m,look,geometry})
-      syncMapped()
+      syncFeet(m,look)
       return
     }
     preview=null
@@ -180,8 +188,7 @@ export async function createFigure(body) {
     // The material switch can disable the source maps. Slot selection still needs both UV tiles.
     slotUVs=look.creatorMaterials?.enabled===true
     surface.update(look,dirty||first?portrait?.tint:null)
-    syncToePlates({body,mesh,m,look,geometry})
-    syncMapped()
+    syncFeet(m,look)
     if(skirt){
       skirt.group.visible=dressed&&!!look.skirt&&(!look.bottom||look.bottom==='none')
       if(skirt.group.visible)skirt.update(m,{mode,color:new T.Color(look.shorts),trim:new T.Color(look.trim),length:look.skirtLength*.01})
@@ -195,6 +202,7 @@ export async function createFigure(body) {
     recolorToePlates(mesh,view)
   }
   function dispose(){
+    tips.dispose();patch=null
     detail?.dispose();disposeToePlates(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()

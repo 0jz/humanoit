@@ -20,6 +20,30 @@ export const moods={
   sand:{name:'Sienna',bg:'radial-gradient(ellipse at 45% 43%,#f0dbc7,#d3af9a 75%,#b89481 100%)',hemi:[0xffede8,0xffd1bb,1.5],key:[0xffe3ca,2.8],fill:[0xc3d6ff,.59],edge:[0xffede2,3.4],back:[0xffe7d8,1.7],deep:.2},
   graphite:{name:'Carbon',bg:'radial-gradient(ellipse at 49% 61%,#242731,#0e1017 65%,#08090e 100%)',hemi:[0xc7cce3,0xffeeea,1.09],key:[0xfff9ef,2],fill:[0xc7dcff,.62],edge:[0x8ecbff,4.25],back:[0xffd8b6,3.2],deep:1}
 }
+// Optional world-space lights. Positions are in centimetres in the panel,
+// intensity is in candela before exposure. Zero removes the light from
+// the shader so ordinary projects retain the original light count.
+export const localLights=[-1,1].map((sign,i)=>{
+  const id='point'+(i+1)
+  const controls=[
+    ['Power','Intensity',0,20,0,'cd',.01],
+    ['X','Horizontal',-300,300,sign*80,'cm',.1],
+    ['Y','Height',-100,350,135,'cm',.1],
+    ['Z','Depth',-300,300,60,'cm',.1]
+  ].map(([suffix,label,min,max,initial,unit,step])=>({id:id+suffix,label,min,max,default:initial,unit,step}))
+  return {id,label:'Point light '+(i+1),color:id+'Color',controls}
+})
+function updatePoint(light,fields,settings,exposure){
+  const value=({id,min,max,default:fallback})=>Number.isFinite(settings[id])?
+    T.MathUtils.clamp(settings[id],min,max):fallback
+  const [power,x,y,z]=fields.controls.map(value)
+  const tint=settings[fields.color]
+  light.intensity=exposure*power
+  light.visible=power>0
+  light.position.set(x*.01,y*.01,z*.01)
+  light.color.set(typeof tint==='string'&&/^#[0-9a-f]{6}$/i.test(tint)?tint:'#ffffff')
+}
+
 export function makeLight(scene){
   const hemi=new T.HemisphereLight();scene.add(hemi)
   function light(x,y,z){
@@ -33,6 +57,12 @@ export function makeLight(scene){
   key.castShadow=true
   Object.assign(key.shadow.camera,{left:-1.4,right:1.4,bottom:-1.45,top:1.45,near:.1,far:10})
   key.shadow.mapSize.set(2048,2048);key.shadow.normalBias=.00195;key.shadow.bias=-.000115;key.shadow.intensity=.76
+  const points=localLights.map(({label})=>{
+    const lamp=new T.PointLight(0xffffff,0,0,2)
+    lamp.name=label
+    scene.add(lamp)
+    return lamp
+  })
   const defaults=[key,fill,edge,back].map(l=>l.position.clone())
   function setMood(name='nocturne',settings={}) {
     const m=moods[name]||moods.nocturne
@@ -53,8 +83,9 @@ export function makeLight(scene){
         }
       }else l.position.copy(defaults[i]).applyAxisAngle(T.Object3D.DEFAULT_UP,(settings.lightAngle||0)*Math.PI/180)
     }
+    points.forEach((light,i)=>updatePoint(light,localLights[i],settings,exposure))
     return m
   }
   setMood()
-  return {setMood,hemi,key,fill,edge,back}
+  return {setMood,hemi,key,fill,edge,back,points}
 }

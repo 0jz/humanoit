@@ -1,4 +1,4 @@
-import {sourceFootDetail,footFields} from '../extremities/foot-detail.js'
+import {sourceFootDetail,footFields,toeToneIds} from '../extremities/foot-detail.js'
 import {attr,div,button,info,slider,section,pressed,tool,titleRow,toggle} from './ui.js'
 
 // Keep the side-specific trunk and junction offsets when applying a look.
@@ -34,9 +34,10 @@ const descriptions=[
   'Soft contours with warmth in the toe tips and sole'
 ]
 const groups=[
-  ['Veins',['veins','pattern','branches','width','veinRelief','veinColor','trunk','arch']],
-  ['Tendons and contours',['tendon','tendonFlex','toeExtensors','tendonLight','outerSweep','ankleHollow','ankleRidge','muscle','bone','cushion','achilles']],
-  ['Skin tone and texture',['lightness','saturation','rose','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','nailOcclusion','medialWarmth','outerFlush','soleWarmth','pigment','wrinkles','roughness','matte']],
+  ['Veins',['veins','pattern','branches','width','veinRelief','veinColor','branchRelief','trunk','trunkSlant','arch']],
+  ['Tendons and contours',['tendon','tendonFlex','toeExtensors','fineRelief','tendonLight','crestLight','outerSweep','lateralChannel','ankleHollow','ankleRidge','muscle','bone','cushion','achilles','tipSmoothness']],
+  ['Skin tone and texture',['lightness','saturation','rose','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','nailOcclusion','toeOcclusion','toeShadowRange','medialWarmth','outerFlush','soleWarmth','pigment','wrinkles','roughness','matte']],
+  ['Toe skin',['toeMatte',...toeToneIds]],
   ['Pressure response',['pressure','recovery']]
 ]
 const sides=ctx=>ctx.side==='both'?['left','right']:[ctx.side]
@@ -118,6 +119,7 @@ export function footDetailPanel(ctx){
     if(label==='Veins')rows.unshift(
       attr(div('chip-grid',layouts),{role:'group','aria-label':'Vein styles'}),
       info('These change only the veins. Adjust relief for raised contours and color for the tint beneath the skin.'))
+    if(label==='Toe skin')rows.unshift(info('Adjust each toe relative to the foot. These colors follow the skin and leave opaque polish unchanged.'))
     if(label==='Skin tone and texture')rows.unshift(info('Negative warmth values make the selected area paler.'))
     return section(ctx,label,rows,false,null,'Foot surface')
   })

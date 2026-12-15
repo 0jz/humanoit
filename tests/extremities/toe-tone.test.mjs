@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three'
 import {toes} from '../../src/extremities/controls.js'
+import {nailTransmission} from '../../src/extremities/nail-contact.js'
 import {beds} from '../../src/extremities/nails.js'
 import {syncToePlates,disposeToePlates} from '../../src/extremities/toe-plates.js'
 
@@ -121,18 +122,167 @@ test('warm contact shading stays in the nail recess and follows the selected foo
   for(let i=1;i<position.count;i++)if(position.getY(i)>position.getY(tip))tip=i
   for(const k of [0,tip*3])assert.deepEqual(color.array.slice(k,k+3),original.slice(k,k+3))
   assert.deepEqual(other.geometry.attributes.color.array,right)
-  let shaded=0
+  let shaded=0,neutral=0,warm=0
   for(let k=0;k<original.length;k+=3){
     if(color.array[k]===original[k])continue
     const r=color.array[k]/original[k],g=color.array[k+1]/original[k+1]
-    assert.ok(g<r&&r<1)
+    assert.ok(g<=r+1e-6&&r<1)
+    assert.ok(r/g<=1.071)
+    if(r-g>1e-6)warm++
+    else neutral++
     shaded++
   }
-  assert.ok(shaded>0&&shaded<position.count)
+  assert.ok(warm>0&&neutral>0&&shaded<position.count)
   sync(look)
   assert.deepEqual(color.array,original)
   m.digits.toePlateFold=-100
   const flat=sync(look)[0].geometry.attributes.color.array.slice()
   assert.deepEqual(sync(recess)[0].geometry.attributes.color.array,flat)
+  disposeToePlates(mesh)
+})
+
+test('the fitted shadow follows the selected nail, clears on removal and preserves other visibility',()=>{
+  const {sync,m,mesh}=fixture()
+  const n=m.positions.length/3
+  const shade=new T.BufferAttribute(new Float32Array(n*4),4)
+  for(let i=0;i<n;i++)shade.setXYZW(i,.25,.75,.5,0)
+  const base=shade.array.slice()
+  mesh.geometry.setAttribute('shade',shade)
+  const look={footDetail:{left:{nailOcclusion:90}}}
+  const [plate,,,,,other]=sync(look)
+  const {nailContact:mask,position}=plate.geometry.attributes
+  const stamp=shade.array.slice()
+  assert.ok(stamp.some((v,i)=>i%4===3&&v>0))
+  assert.ok(stamp.every((v,i)=>i%4!==3||v>=0&&v<=.9))
+  assert.ok(stamp.every((v,i)=>i%4===3&&i<2*n||v===base[i]))
+  assert.ok(mask.array.some(v=>v>0))
+  assert.ok(!other.geometry.attributes.nailContact.array.some(Boolean))
+  let tip=0
+  for(let i=1;i<position.count;i++)if(position.getY(i)>position.getY(tip))tip=i
+  assert.equal(mask.getX(0),0)
+  assert.equal(mask.getX(tip),0)
+  const version=shade.version
+  sync({...look,skin:'#c88162'})
+  assert.equal(shade.version,version)
+  sync({})
+  assert.deepEqual(shade.array,base)
+  assert.ok(!mask.array.some(Boolean))
+  sync(look)
+  assert.deepEqual(shade.array,stamp)
+  m.digits.toePlateFold=-100
+  sync(look)
+  assert.deepEqual(shade.array,base)
+  m.digits.toePlateFold=0
+  sync(look)
+  assert.deepEqual(shade.array,stamp)
+  disposeToePlates(mesh)
+  assert.deepEqual(shade.array,base)
+})
+
+test('light lost in the recess also attenuates clearcoat on the nail',()=>{
+  const {sync,mesh}=fixture()
+  const [plate]=sync({footDetail:{left:{nailOcclusion:70}}})
+  for(const material of plate.material){
+    const shader={...T.ShaderLib[material.isMeshPhysicalMaterial?'physical':'standard']}
+    material.onBeforeCompile(shader)
+    assert.match(shader.vertexShader,/vNailContact=nailContact/)
+    const shadow=shader.fragmentShader.indexOf('outgoingLight*=exp(-vNailContact)')
+    assert.ok(shadow>shader.fragmentShader.indexOf('clearcoatSpecularIndirect'))
+    assert.ok(shadow<shader.fragmentShader.indexOf('#include <opaque_fragment>'))
+  }
+  disposeToePlates(mesh)
+})
+
+test('edge transmission and warmth leave the bed, plate shape and opaque polish alone',()=>{
+  const {sync,m,mesh}=fixture()
+  const look={skin:'#b68368',nailTint:12}
+  const read=digits=>{
+    m.digits.left={indextoeNailEdge:-.6,...digits}
+    const [,plate,,,,,other]=sync(look)
+    const {position,color}=plate.geometry.attributes
+    let tip=0
+    for(let i=1;i<position.count;i++)if(position.getY(i)>position.getY(tip))tip=i
+    return {bed:color.array.slice(0,3),edge:color.array.slice(tip*3,tip*3+3),
+      shape:position.array,opposite:other.geometry.attributes.color.array}
+  }
+  const initial=read({}),clear=read({toePlateTranslucency:100}),warm=read({toePlateIvory:100})
+  for(const next of [clear,warm]){
+    assert.deepEqual(next.bed,initial.bed)
+    assert.deepEqual(next.shape,initial.shape)
+    assert.deepEqual(next.opposite,initial.opposite)
+  }
+  assert.ok(clear.edge[1]<initial.edge[1])
+  assert.ok(warm.edge[2]/initial.edge[2]<warm.edge[0]/initial.edge[0])
+  look.nailTint=100
+  assert.deepEqual(read({toePlateTranslucency:96,toePlateIvory:84}).edge,read({}).edge)
+  disposeToePlates(mesh)
+})
+
+test('soft highlights broaden both lobes only on the chosen foot and respond to polish edits',()=>{
+  const {sync,m,mesh}=fixture()
+  const look={nailTint:22}
+  const originalBed=sync(look)[0].geometry.attributes.color.array.slice()
+  m.digits.left={toePlateSatin:85}
+  const [left,,,,,right]=sync(look)
+  const satin=left.material[0],original=right.material[0]
+  assert.ok(satin.roughness>original.roughness)
+  assert.ok(satin.clearcoatRoughness>original.clearcoatRoughness)
+  assert.deepEqual(left.geometry.attributes.color.array,originalBed)
+  const shine=satin.clearcoat
+  sync({nailTint:70})
+  assert.ok(satin.clearcoat>shine)
+  sync(look)
+  assert.equal(satin.clearcoat,shine)
+  disposeToePlates(mesh)
+})
+
+test('fold transmission is local to the selected foot, clears on removal, and only absorbs light',()=>{
+  const {sync,m,mesh}=fixture()
+  const shade=new T.BufferAttribute(new Float32Array(m.positions.length/3*4),4)
+  mesh.geometry.setAttribute('shade',shade)
+  const light=nailTransmission(shade)
+  const look={footDetail:{left:{nailOcclusion:62},right:{nailOcclusion:62}}}
+  m.digits.left={toePlateContact:90}
+  const [plate,,,,,other]=sync(look)
+  assert.deepEqual(light.toArray(),[.9,0])
+  const field=plate.geometry.attributes.nailContact
+  assert.equal(field.itemSize,3)
+  let warm=0
+  for(let i=0;i<field.count;i++){
+    const r=field.getX(i),g=field.getY(i),b=field.getZ(i)
+    assert.ok(r>=0&&g>=r&&b>=g&&Number.isFinite(b))
+    if(g>r)warm++
+  }
+  assert.ok(warm>0)
+  const neutral=other.geometry.attributes.nailContact
+  for(let i=0;i<neutral.count;i++)assert.equal(neutral.getX(i),neutral.getZ(i))
+  sync({})
+  assert.deepEqual(light.toArray(),[0,0])
+  assert.ok(!field.array.some(Boolean))
+  sync(look)
+  assert.deepEqual(light.toArray(),[.9,0])
+  disposeToePlates(mesh)
+  assert.deepEqual(light.toArray(),[0,0])
+  assert.ok(!shade.array.some(Boolean))
+})
+
+test('changing one toe recolors its natural nail and fold while keeping opaque polish unchanged',()=>{
+  const {sync,mesh}=fixture()
+  const base={skin:'#aa8977',nailTint:0}
+  const palette=look=>sync(look).map(p=>p.geometry.attributes.color.array.slice())
+  const a=palette(base)
+  const detail={left:{indextoeLightness:30}}
+  const b=palette({...base,footDetail:detail})
+  for(let i=0;i<10;i++){
+    if(i===1)assert.ok(b[i][0]>a[i][0]&&b[i].at(-1)>a[i].at(-1))
+    else assert.deepEqual(b[i],a[i])
+  }
+  detail.left.indextoeWarmth=23
+  const c=palette({...base,footDetail:detail})
+  assert.ok(c[1][1]<b[1][1]&&c[1].at(-1)<b[1].at(-1))
+  const polish={...base,nailTint:100,nailColor:'#5c77aa'}
+  const tinted=palette({...polish,footDetail:detail})
+  const bare=palette(polish)
+  assert.deepEqual(tinted[1].slice(0,3),bare[1].slice(0,3))
   disposeToePlates(mesh)
 })

@@ -15,17 +15,19 @@ const route=(visibility,points,fine=false)=>({visibility,points,fine})
 // The swept layout has a single visible stem. Its uneven forks
 // emerge gradually between the long extensor tendons. The transverse
 // drainage is buried, so no closed ring is visible over the ball.
-const split=[144,22],twig=[154,69],upstream=[145,12]
+const split=[152.5,26],twig=[163.5,63],upstream=[146.5,10]
 const lateralFork=[163,78],inlet=[154,31]
 export const footVeinPaths=[
-  route([0,1,0,0],[[[126,-30],1.36,0],[[141,1],1.69,.06],[upstream,1.72,.32],
-    [split,1.42,.24],[[149,33],1.22,.61],[[154,42],1.58,.71],[[155,57],1.71,.86],[twig,1.84,.89],
-    [[161,82],1.91,.78],[[166,91],1.82,.51],[[169,106],1.62,.24],[[177,130],.93,0]]),
-  route([0,1,0,0],[[upstream,1.46,.41],[[153,22],1.46,.52],[[155,35],1.04,.21],[[154,46],.86,0]]),
-  route([0,1,0,0],[[split,1.28,.23],[[142,37],1.28,.22],[[150,43],1.08,.49],[[154,49],.75,0]],true),
-  route([0,1,0,0],[[split,1.26,.15],[[137,43],1.31,.08],[[142,50],1.39,.43],[[151,53],1.14,.4],[[156,59],.82,0]],true),
-  route([0,1,0,0],[[twig,1.48,.34],[[151,85],1.4,.46],[[146,107],.72,0]],true),
-  route([0,1,0,0],[[twig,.99,.19],[[169,75],.98,.23],[lateral,.71,0]],true),
+  route([0,.91,0,0],[[[131.5,-25],1.66,0],[[141.5,-3],1.62,.04],[upstream,1.67,.18],
+    [split,1.52,.28],[[156.5,36],1.39,.58],[[162.5,48],1.63,.71],[twig,1.78,.81],
+    [[163.5,74],1.59,.88],[[169.5,86],1.7,.67],[[172.5,96],1.59,.32],[[177.5,116],.98,0]]),
+  route([0,1,0,0],[[upstream,1.52,.08],[[152.5,20],1.43,.33],[[161.5,26],1.29,.9],
+    [[166.5,34],1.16,.43],[[166.5,43],.72,0]]),
+  route([0,.63,0,0],[[split,1.44,.13],[[152.5,37],1.36,.39],[[156.5,43],1.18,.36],[[162.5,49],.75,0]],true),
+  route([0,1,0,0],[[upstream,1.43,.05],[[138.5,30],1.19,.04],[[143.5,40],1.32,.18],
+    [[153.5,46],1.17,.5],[[163.5,51],.79,0]],true),
+  route([0,.23,0,0],[[twig,1.5,.33],[[160.5,76],1.51,.62],[[157.5,91],1.18,.34],[[159.5,105],.77,0]],true),
+  route([0,.72,0,0],[[twig,1.04,.09],[[170.5,76],1.09,.15],[lateral,.7,0]],true),
   // A second silhouette follows the lateral edge. One longer diagonal
   // tributary crosses the dorsum before fading near the second ray.
   route([0,0,1,0],[[[141,-23],1.78,0],[inlet,1.84,.72],[outer,1.78,.90],
@@ -92,7 +94,7 @@ export function veinSpan(route,i){
 }
 function segment(route,i){
   const vec=values=>'vec'+values.length+'('+values.map(t=>t.toFixed(5)).join(',')+')'
-  return '    footSpan(path,uv,pixel,w,'+veinSpan(route,i).map(vec).join(',')+');'
+  return '    footSpan(path,uv,pixel,w,branch,'+veinSpan(route,i).map(vec).join(',')+');'
 }
 function emitPath({points,visibility,fine}){
   const gains=visibility.map(x=>x.toFixed(2)).join(',')
@@ -100,17 +102,17 @@ function emitPath({points,visibility,fine}){
   const factor='dot(blend,vec4('+gains+'))'+(fine?'*style.y':'')
   return `  gain=${factor};
   if(gain>.001){
-    vec2 path=vec2(0.);
+    vec4 path=vec4(0.);
 ${segments}
     // Combine distinct tributaries only after the contiguous tube has
     // been reconstructed. Absorption accumulates, relief blends smoothly.
     path*=gain;
-    field+=vec2(path.x,path.y*path.y);
+    field+=vec4(path.x,path.y*path.yzw);
   }`
 }
 
 export const footVeinGLSL=`
-void footSpan(inout vec2 field,vec2 uv,float pixel,float w,vec4 basis,vec3 curve,vec4 shape,vec4 rates){
+void footSpan(inout vec4 field,vec2 uv,float pixel,float w,float branch,vec4 basis,vec3 curve,vec4 shape,vec4 rates){
   vec2 q=uv-basis.xy;
   float u=dot(q,basis.zw),v=dot(q,vec2(-basis.w,basis.z));
   if(abs(v)>curve.x*.39+23.||u< -23.||u>curve.x+23.)return;
@@ -132,6 +134,11 @@ void footSpan(inout vec2 field,vec2 uv,float pixel,float w,vec4 basis,vec3 curve
     +t*(1.-t)*mix(rates.xz,-rates.yw,t);
   float radius=radiusDepth.x*w;
   float superficial=radiusDepth.y;
+  // Fine branches can rise independently without making the main stem
+  // thicker. Keep both ends buried and leave common tangent cuts intact.
+  float weak=1.-smoothstep(.50,.86,superficial);
+  superficial+=branch*weak*.46*smoothstep(.03,.44,superficial);
+  radius*=1.-.15*branch;
   // A wider, weaker optical footprint survives after the surface crest
   // has disappeared. Unitless approximation to depth-dependent scattering.
   float coverDepth=1.-superficial;
@@ -139,26 +146,55 @@ void footSpan(inout vec2 field,vec2 uv,float pixel,float w,vec4 basis,vec3 curve
   vec2 blurred=widths*widths+pixel*pixel;
   float dist2=dot(delta,delta);
   vec2 weight=widths*inversesqrt(blurred)*exp(-dist2/blurred);
-  field+=weight*(cover.x*cover.y*superficial)*vec2(.77,.21+.79*superficial);
+  vec2 part=weight*(cover.x*cover.y*superficial)*vec2(.77,.21+.79*superficial);
+  // Resolve the slope across the vessel in its local frame. Depth and
+  // endpoint fades modulate the amplitude without raising seams at knots.
+  vec2 radial=vec2(dot(delta,vec2(basis.z,-basis.w)),dot(delta,basis.wz));
+  field+=vec4(part,(-2.*part.y/blurred.y)*radial);
 }
-vec3 footVessels(vec3 q,vec3 controls,float side,float pixel,vec2 style){
+float footRampSlope(float a,float b,float x){
+  float t=clamp((x-a)/(b-a),0.,1.);
+  return 6.*t*(1.-t)/(b-a);
+}
+vec3 footVessels(vec3 q,vec3 controls,float side,float pixel,vec2 style,vec2 variation,out vec2 gradient){
   float pattern=3.*style.x;
   vec4 blend=1.-smoothstep(vec4(0.),vec4(1.),abs(vec4(0.,1.,2.,3.)-pattern));
   vec2 uv=vec2(q.x,q.z-.47*(q.y-40.));
   float distal=1.-smoothstep(116.,165.,uv.y);
   float proximal=smoothstep(-12.,79.,uv.y);
+  // Columns of warp are the gradients of the two warped coordinates.
+  // Propagate both through the graph so a slanted vein catches the key
+  // on the correct side, including under a reflected left/right chart.
+  float dd=-footRampSlope(116.,165.,uv.y);
+  float dp=footRampSlope(-12.,79.,uv.y);
+  mat2 warp=mat2(1.,-.75*controls.x*dd,0.,1.-.8*controls.y*(dd*proximal+dp*distal));
   uv-=controls.xy*vec2(.25+.75*distal,.2+.8*distal*proximal);
   // Warp the entire graph together. Low frequency changes the course and
   // successive, weaker bands perturb local curvature without breaking joins.
   vec2 phase=vec2(side*2.71,side*1.42)+pattern*vec2(1.51,-2.09);
   // Keep the direction of the long channels. Short waves would put
   // equally prominent bends at every junction and crimp the highlights.
-  uv.x+=2.6*(blend.y-blend.z)*sin(.039*uv.y+.83*side)*distal;
-  uv.y+=3.4*blend.w*cos(.05*uv.x+side)*proximal;
-  uv+=vec2(2.6,2.1)*sin(uv.yx*vec2(.056,.051)+uv*.021+phase);
-  uv+=vec2(.68,.53)*sin(uv*vec2(.09,.076)-uv.yx*.096-phase.yx);
+  float angle=.039*uv.y+.83*side;
+  float swing=2.6*(blend.y-blend.z);
+  warp[0]+=swing*(.039*cos(angle)*distal*warp[1]+vec2(0.,sin(angle)*dd));
+  uv.x+=swing*sin(angle)*distal;
+  angle=.05*uv.x+side;
+  warp[1]+=3.4*blend.w*(-.05*sin(angle)*proximal*warp[0]+vec2(0.,cos(angle)*dp));
+  uv.y+=3.4*blend.w*cos(angle)*proximal;
+  vec2 wave=uv.yx*vec2(.056,.051)+uv*.021+phase;
+  vec2 scale=vec2(2.6,2.1)*cos(wave);
+  warp*=mat2(1.+.021*scale.x,.056*scale.x,.051*scale.y,1.+.021*scale.y);
+  uv+=vec2(2.6,2.1)*sin(wave);
+  wave=uv*vec2(.09,.076)-uv.yx*.096-phase.yx;
+  scale=vec2(.68,.53)*cos(wave);
+  warp*=mat2(1.+.09*scale.x,-.096*scale.x,-.096*scale.y,1.+.076*scale.y);
+  uv+=vec2(.68,.53)*sin(wave);
+  // Slant the network as a unit so forks remain connected.
+  warp[0]+=1.85*variation.y*footRampSlope(54.,102.,uv.y)*warp[1];
+  uv.x-=variation.y*(1.-1.85*smoothstep(54.,102.,uv.y));
+  float branch=variation.x*smoothstep(2.,18.,uv.y)*(1.-smoothstep(63.,94.,uv.y));
   float w=controls.z*(1.+.095*sin(uv.x*.073-uv.y*.087+side));
-  vec2 field=vec2(0.);
+  vec4 field=vec4(0.);
   float gain;
 ${footVeinPaths.map(emitPath).join('\n')}
   field.y=sqrt(field.y);\n  float depth=.83+.19*cos(.082*uv.x+.069*uv.y+side)+.10*sin(.153*uv.x-.047*uv.y);
@@ -179,6 +215,8 @@ ${footVeinPaths.map(emitPath).join('\n')}
   // A steeply pointed ankle stretches the proximal chart along the shin.
   // Sink the relief before that bend, leaving some diffuse color visible.
   depth=min(depth,1.18)*mix(.16,1.,smoothstep(-6.,31.,uv.y));
-  return vec3(field*vec2(.25+.78*depth,depth*depth),depth);
+  // Chain rule for the square root of the sum of squared path heights.
+  gradient=warp*field.zw*(depth*depth/max(.0001,field.y));
+  return vec3(field.xy*vec2(.25+.78*depth,depth*depth),depth);
 }
 `

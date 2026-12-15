@@ -23,8 +23,8 @@ function prepare(data,side,sign){
   const rays=toes.map((id,d)=>{
     const tip=bone(id+'_02'),base=bone(id+'_01')
     const inv=quat(jointRotation,tip).invert()
-    return {id,d,tip,base,inv,origin:point(jointBase,3*tip).multiplyScalar(.01),
-      length:[.030,.030,.028,.024,.019][d],surface:[],walls:[[],[]],edges:[[],[]]}
+    return {id,d,tip,base,inv,fold:[],origin:point(jointBase,3*tip).multiplyScalar(.01),
+      length:[.030,.030,.028,.024,.019][d],surface:[],walls:[[],[]],edges:[[],[]],shaft:[[],[]]}
   })
   const sole=[]
   for(let i=0,k=0;k<anchor.length;i++,k+=3){
@@ -51,9 +51,14 @@ function prepare(data,side,sign){
       // Keep the end rigid and bend the transition band behind the nail.
       const dip=smooth(.19,.60,t)*influence
       const pad=smooth(.002,-.007,v.y)
+      const flexor=pad*influence*smooth(-.18,.05,t)*smooth(.50,.30,t)
+      if(flexor)ray.fold.push({k,flexor})
       const crease=pad*influence*(bell(v.x/.0026)-.45*bell((v.x-.004)/.003))
       const rayWeight=smooth(-.6,.35,t)*influence
-      ray.surface.push({k,dip,crease,rayWeight})
+      // A turned pad can contact its neighbour behind the distal hinge.
+      // Spread the reaction over the shaft so the pad keeps its width.
+      const shaftWeight=smooth(-.89,-.05,t)*influence
+      ray.surface.push({k,dip,crease,rayWeight,shaftWeight})
       if(influence>.55&&t>-.88){
         const side=v.z>0?0:1
         const weight=smooth(.55,.96,influence)*smooth(.0004,.005,Math.abs(v.z))
@@ -61,31 +66,61 @@ function prepare(data,side,sign){
         const mobility=smooth(.65,.98,influence)*smooth(-.6,-.13,t)
         ray.walls[side].push({k,weight,mobility,space:0})
       }
-      if(influence>.86&&t>.04){
-        const lateral=v.z
-        if(lateral>.001)ray.edges[0].push(k)
-        if(lateral<-.001)ray.edges[1].push(k)
+      if(influence>.86&&Math.abs(v.z)>.001){
+        const side=v.z>0?0:1
+        if(t>-.35)ray.shaft[side].push(k)
+        if(t>.04)ray.edges[side].push(k)
       }
     }
   }
   return {side,sign,foot,ball,rays,sole,baseline:quat(jointRotation,foot).invert()}
 }
 
+// Independent clamps can discard a solved gap by pinning one ray while
+// its neighbour still has room. A chain fits if every consecutive sum
+// of signed gaps fits inside the travel interval. Permit the smallest
+// symmetric extension needed, up to one extra 5 mm gather per side.
+function projectTurn(offsets,gaps,cap){
+  const min=-.003
+  let required=0,run=0
+  for(const gap of gaps){
+    run=Math.max(0,run+gap)
+    required=Math.max(required,run)
+  }
+  const extra=clamp((required-(cap-min))*.5,0,.005)
+  const budget=cap-min+2*extra
+  // Extreme editor values can exceed all available travel. Share the
+  // shortfall instead of letting one digit escape the permitted range.
+  if(required>budget)for(let i=0;i<gaps.length;i++)gaps[i]*=budget/required
+  const high=Array(offsets.length).fill(cap+extra)
+  for(let i=gaps.length-1;i>=0;i--)high[i]=Math.min(high[i],high[i+1]-gaps[i])
+  let low=min-extra
+  for(let i=0;i<offsets.length;i++){
+    if(i)low=Math.max(min-extra,offsets[i-1]+gaps[i-1])
+    offsets[i]=clamp(offsets[i],low,high[i])
+  }
+}
+
 // Signed gap along the posed transverse axis. Opposite skin samples only
 // constrain one another when their height and longitudinal positions agree.
-function separate(p,{rays,guard,compliance},across,strength,gather){
+function separation(p,leg,across,gather,turned){
+  const {rays,compliance}=leg
+  const edges=turned?'shaft':'edges'
+  // Increase the safety margin towards the web clearance only when
+  // turning two adjacent tips towards each other loads the chain.
+  const shell=turned?.00046+.00039*leg.convergence:.00046
   const gaps=[],offsets=[0,0,0,0,0]
   const {x,y,z}=across
   for(let d=0;d<4;d++){
     const a=rays[d],b=rays[d+1]
     let gap=-.01,nearest=-.014
-    for(const i of a.edges[1])for(const j of b.edges[0]){
+    for(const i of a[edges][1])for(const j of b[edges][0]){
       const dx=p[j]-p[i],dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2]
       const along=x*dx+y*dy+z*dz
       if(along>=(gather?.01446:.01045))continue
       const offset=dx*dx+dy*dy+dz*dz-along*along
       const clearance=.00046-along-110*offset
-      if(offset<.005**2)gap=Math.max(gap,clearance)
+      if(offset<.005**2)gap=Math.max(gap,shell-along-110*offset)
       // Avoid a sudden tug as a curling tip passes the contact radius.
       if(gather)nearest=Math.max(nearest,clearance)
     }
@@ -113,10 +148,47 @@ function separate(p,{rays,guard,compliance},across,strength,gather){
     offsets[d]-=.5*overlap
     offsets[d+1]+=.5*overlap
   }
-  if(compliance&&offsets[4]<0)offsets[4]+=compliance*(guard(p,across,offsets[4])-offsets[4])
-  for(const {d,surface} of rays){
-    const offset=clamp(offsets[d],-.003,.003+.002*gather)*strength
-    if(offset)for(const {k,rayWeight} of surface)move(p,k,across,offset*rayWeight)
+  if(compliance&&offsets[4]<0){
+    const guard=turned?leg.shaftGuard:leg.guard
+    offsets[4]+=compliance*(guard(p,across,offsets[4])-offsets[4])
+  }
+  const cap=.003+.002*gather
+  if(turned)projectTurn(offsets,gaps,cap)
+  else for(let d=0;d<5;d++)offsets[d]=clamp(offsets[d],-.003,cap)
+  return offsets
+}
+
+// Fade between the two contact regions during the first half degree.
+// A keyed zero retains the original gather and skin displacement.
+function separate(p,leg,across,strength,gather,turn){
+  const usual=turn<1&&strength?separation(p,leg,across,gather,false):null
+  const turned=turn?separation(p,leg,across,gather,true):null
+  for(const {d,surface} of leg.rays){
+    const a=usual?usual[d]*strength*(1-turn):0
+    const b=turned?turned[d]*turn:0
+    if(a||b)for(const {k,rayWeight,shaftWeight} of surface)move(p,k,across,a*rayWeight+b*shaftWeight)
+  }
+}
+
+// The short plantar crease can invert when lateral turning combines
+// with flexion at both distal hinges. Only relax compressed one-rings,
+// keeping the shaft sides, dorsal skin and rigid nail pad out of the solve.
+function relaxFold(p,rest,{offsets,neighbors},fold,load){
+  for(const {k,flexor} of fold){
+    const i=k/3,start=offsets[i],end=offsets[i+1]
+    let ratio=1,x=0,y=0,z=0
+    for(let j=start;j<end;j++){
+      const h=3*neighbors[j]
+      const dx=p[h]-p[k],dy=p[h+1]-p[k+1],dz=p[h+2]-p[k+2]
+      const a=rest[h]-rest[k],b=rest[h+1]-rest[k+1],c=rest[h+2]-rest[k+2]
+      const length=a*a+b*b+c*c
+      if(length>1e-12)ratio=Math.min(ratio,(dx*dx+dy*dy+dz*dz)/length)
+      x+=dx;y+=dy;z+=dz
+    }
+    const weight=load*flexor*smooth(.70**2,.50**2,ratio)
+    if(!weight)continue
+    const w=.78*weight/(end-start)
+    p[k]+=x*w;p[k+1]+=y*w;p[k+2]+=z*w
   }
 }
 
@@ -159,16 +231,34 @@ export function createFootRig(data){
       const {side,sign,foot,ball,rays,sole,baseline}=leg
       leg.compliance=0
       const c=controlsFor(values,side,'pose')
-      if(!c)continue
-      if(c.toeCompliance&&data.triangles?.length){
+      const shape=controlsFor(values,side,'shape')
+      const tips=shape&&rays.map(({id})=>shape[id+'TipHeading'])
+      const turn=tips?smooth(0,.5,Math.max(...tips.map(Math.abs))):0
+      if(!c&&!turn)continue
+      if(turn){
+        let convergence=0
+        for(let i=1;i<tips.length;i++)convergence=Math.max(convergence,tips[i-1]-tips[i])
+        leg.convergence=smooth(0,36,convergence)
+      }
+      if(c?.toeCompliance&&data.triangles?.length){
         nailMask??=data.nailMask??createNailMask(data)
         leg.contact??=createToeSurfaceContact(data.triangles,rays,nailMask)
         leg.guard??=webLimit(rays[4])
+        if(turn)leg.shaftGuard??=webLimit({surface:rays[4].surface.map(({k,shaftWeight})=>({k,rayWeight:shaftWeight}))})
         leg.compliance=c.toeCompliance*.01
       }
+      const advanced=c&&(c.archFlex||c.metatarsalFan||c.plantarFolds||c.toeSideFill||
+        c.toeGather||c.padCompression||rays.some(({id})=>c[id+'Dip']))
+      if(!advanced){
+        if(turn){
+          separate(p,leg,axis(quat(out.rotations,ball),2,-sign),0,0,turn)
+          // A rotated transverse axis can push a loaded tip below the
+          // floor. Keep the rest of the character fixed for a tip edit.
+          if(ground)for(const {surface} of rays)for(const {k} of surface)p[k+1]=Math.max(0,p[k+1])
+        }
+        continue
+      }
       const arch=c.archFlex,fan=c.metatarsalFan,folds=c.plantarFolds*.01
-      const advanced=arch||fan||folds||c.toeSideFill||c.toeGather||c.padCompression||rays.some(({id})=>c[id+'Dip'])
-      if(!advanced)continue
       changed=true
       load[side]=c.padCompression*.01
       const frame=quat(out.rotations,foot).multiply(rest?quat(rest.rotations,foot).invert():baseline)
@@ -211,8 +301,12 @@ export function createFootRig(data){
       }
       const strength=smooth(0,2,Math.max(Math.abs(arch),Math.abs(fan)*4,folds*20,load[side]*20,c.toeGather,
         ...rays.map(({id})=>Math.abs(c[id+'Dip']||0))))
-      separate(p,leg,across,strength,c.toeGather*.01)
+      separate(p,leg,across,strength,c.toeGather*.01,turn)
       if(c.toeSideFill)fillWebs(p,rays,across,c.toeSideFill*.01)
+      if(turn&&rest?.positions&&data.topology)for(const {d,id,fold} of rays){
+        const squeeze=smooth(5,18,Math.min(Math.abs(tips[d]),c[id+'Ip'],c[id+'Dip']||0))
+        if(squeeze)relaxFold(p,rest.positions,data.topology,fold,squeeze)
+      }
     }
     if(out.footPressure)delete out.footPressure
     if(changed&&ground){

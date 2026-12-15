@@ -1,8 +1,10 @@
-import {ankleNormalGLSL} from './dorsal-contours.js'
+import {ankleNormalGLSL,fineContourGLSL} from './dorsal-contours.js'
+import {lateralGLSL} from './lateral-relief.js'
 import {footVeinGLSL} from './foot-veins.js'
 // Supply side-specific values without adding another vertex attribute.
-export function updateFootFinish(target,detail){
+export function updateFootFinish(target,detail,toes){
   const amount=(value,min=0)=>Number.isFinite(value)?Math.max(min,Math.min(1,value*.01)):0
+  toes?.set(amount(detail?.left?.toeMatte),amount(detail?.right?.toeMatte))
   return target.set(amount(detail?.left?.matte),amount(detail?.left?.rose,-1),
     amount(detail?.right?.matte),amount(detail?.right?.rose,-1))
 }
@@ -11,17 +13,39 @@ export function updateFootFinish(target,detail){
 // expansion. These vectors are zero on old projects and outside the feet.
 export const footSkinGLSL=`
 uniform vec4 footFinish;
+uniform vec2 toeMatte;
 varying vec4 vFootField,vFootVein;
 varying vec4 vFootStyle;
 varying vec4 vFootRelief;
 float footGauss(float x){return exp(-x*x);}
 ${ankleNormalGLSL}
+${fineContourGLSL}
+${lateralGLSL}
 ${footVeinGLSL}
-void footSkin(inout SkinSample s,vec3 p){
+// The same millimetre chart is used by the instep and the vessel paths.
+// Its dimensionless slope feeds both the live normal and UV baking passes.
+vec3 footSlope(vec2 gradient,float side){
+  return vec3(side*gradient.x,-.47*gradient.y,gradient.y);
+}
+void footSkin(inout SkinSample s,vec3 p,inout float specular,out float recess){
+  recess=0.;
   vec3 q=1000.*vec3(abs(p.x),p.yz);
   float pixel=length(fwidth(q))*.55;
-  if(p.y>.205||dot(abs(vFootField)+abs(vFootVein)+abs(vFootRelief),vec4(1.))<.0001)return;
+  if(p.y>.205)return;
+  vec4 detail=p.x>0.?dorsalLeft:dorsalRight;
+  vec4 crest=p.x>0.?crestLeft:crestRight;
+  if(dot(abs(vFootField)+abs(vFootVein)+abs(vFootRelief)+detail,vec4(1.))+crest.w<.0001)return;
   float x=q.x,y=q.y,z=q.z;
+  vec3 form=dorsalHeight(q,pixel,detail);
+  vec4 wall=lateralProfile(q,pixel,crest.w);
+  float rise=form.x+wall.x;
+  s.relief.slope+=wall.yzw*vec3(sign(p.x),1.,1.);
+  // Approximate the blocked solid angle from the depth below the
+  // surrounding wall, using a soft 2.4 mm horizon radius. A convex
+  // shoulder stays open. Apply visibility only in the lighting pass.
+  float depth=max(0.,-wall.x);
+  recess=1.-1./(1.+.174*depth*depth);
+  s.relief.slope+=footSlope(form.yz,sign(p.x));
   // Reuse the filtered, irregular complexion already sampled on the
   // rest mesh. A periodic pigment function reads as stripes on the instep.
   float fleck=clamp(2.4*s.variation.x,-1.,1.);
@@ -41,9 +65,18 @@ void footSkin(inout SkinSample s,vec3 p){
   s.oil=clamp(s.oil+.036*flush,0.,.94);
   float plantar=1.-smoothstep(3.,18.,y);
   s.rough=clamp(s.rough+vFootField.w*(.123*plantar-.052+.073*fleck),.1,.96);
+  // Slightly lower absorption on stretched, exposed skin. The height
+  // field supplies the moving highlight, never a fixed white stripe.
+  float exposed=smoothstep(.09,.98,rise);
+  s.pigment*=exp(crest.z*exposed*vec3(.111,.159,.173));
+  float stretch=crest.z*smoothstep(0.,2.6,wall.x);
+  s.pigment*=exp(stretch*vec3(.155,.216,.265));
+  s.rough-=.030*clamp(rise,0.,1.);
   if(vFootVein.w>.001&&pixel<5.){
-    vec3 vessel=footVessels(q,vFootVein.xyz,sign(p.x),pixel,vFootStyle.xy);
-    vessel.xy*=vFootVein.w*(1.-smoothstep(2.,5.,pixel));
+    vec2 gradient;
+    vec3 vessel=footVessels(q,vFootVein.xyz,sign(p.x),pixel,vFootStyle.xy,crest.xy,gradient);
+    float coverage=vFootVein.w*(1.-smoothstep(2.,5.,pixel));
+    vessel.xy*=coverage;
     // Absorption is broad and faint. The narrower raised surface uses
     // the skin's own finish and receives the moving studio lights.
     // Buried blood attenuates long wavelengths preferentially. Keep the
@@ -52,11 +85,15 @@ void footSkin(inout SkinSample s,vec3 p){
     float absorb=vessel.x*vFootStyle.w;
     s.pigment*=exp(-extinction*absorb/(1.+.31*absorb));
     float ridge=vessel.y*vFootStyle.z;
-    s.height+=13.4*ridge/(1.+.50*ridge);
+    // A 1.407 mm height scale, with a saturating response at junctions.
+    float taper=1./(1.+.50*ridge);
+    float relief=1.407*coverage*vFootStyle.z*taper*taper;
+    s.relief.slope+=relief*footSlope(gradient,sign(p.x));
+    float shallow=crest.z*smoothstep(.09,.76,ridge);
+    s.pigment*=exp(shallow*vec3(.118,.169,.19));
+    s.rough-=.023*shallow;
   }
-  // The mesh already carries the tendons. A second set of narrow
-  // ridges in the normal and pigment channels doubled their contrast.
-  // Let the raised skin catch a little more light as it stretches.
+  // The coarse mesh response remains active at larger distances.
   s.rough=max(.10,s.rough-.016*min(vFootRelief.x,1.));
   // A dry surface broadens the main lobe and reduces the narrow oil
   // reflection. Preserve local roughness differences from the skin tile.
@@ -65,6 +102,13 @@ void footSkin(inout SkinSample s,vec3 p){
   vec2 finish=(p.x>0.?footFinish.xy:footFinish.zw)*skinMask()*(1.-smoothstep(153.,200.,y));
   s.rough=min(.96,s.rough+.145*finish.x);
   s.oil*=1.-.89*finish.x;
+  // Match the metatarsal arc. Let dry tips diffuse a broad window
+  // reflection without changing the skin color or the nail material.
+  float toes=(p.x>0.?toeMatte.x:toeMatte.y)*smoothstep(117.,161.,z+.48*(x-150.))
+    *(1.-smoothstep(40.,80.,y))*skinMask();
+  s.rough=min(.96,s.rough+.13*toes);
+  s.oil*=1.-.90*toes;
+  specular*=1.-.78*toes;
   // Target the instep, leaving the warmer toe pads and ankle alone.
   float instep=footGauss((z-119.)/59.)*smoothstep(8.,28.,y);
   s.pigment*=exp(finish.y*instep*vec3(.126,-.091,-.055));

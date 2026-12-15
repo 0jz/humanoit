@@ -5,7 +5,7 @@ import {createPattern,normalizePattern} from './pattern.js'
 import {normalizeMaterial,shaderDefaults} from './shader-settings.js'
 import {normalizeZfab} from './wardrobe-zfab.js'
 import {fingers,toes} from '../extremities/controls.js'
-import {blankAccessory,readAccessory} from '../content/accessories.js'
+import {isBandStack,blankAccessory,readAccessory} from '../content/accessories.js'
 import {damageHold,damageRegions,templates,includedAccessories,jewelry} from './definitions.js'
 import {normalizeDamageBake,wardrobeVersion} from './damage-record.js'
 
@@ -34,7 +34,7 @@ export const stockingClearance=fabrics.hosiery.physical.thickness
 const percent=[0,100]
 const ranges={
   physical:{weight:[10,1200],warp:percent,weft:percent,shear:percent,bend:percent,damping:percent,friction:percent,thickness:[.1,15]},
-  fit:{thickness:[.5,4],roundness:percent,clearance:[0,5],ease:[-50,100],length:[25,250],offset:[0,50],stretch:[25,200],height:percent,tilt:[-18,18],scale:[20,220],turn:[-180,180]},
+  fit:{thickness:[.5,4],roundness:percent,bandShadow:percent,clearance:[0,5],ease:[-50,100],length:[25,250],offset:[0,50],stretch:[25,200],height:percent,tilt:[-18,18],scale:[20,220],turn:[-180,180],inclination:[-15,15]},
   contact:{width:[4,80],ratio:[40,150],stiffness:[0,200],depth:[0,15],bulge:percent,grip:percent,recovery:[0,1000]},
   damage:{threshold:[101,500],rate:[.1,50],hold:[damageHold.min,damageHold.max]}
 }
@@ -73,6 +73,8 @@ function baseRegions(type,design){
   const {fabric,color}=templates[type]
   if(templates[type].surface==='jewelry'){
     const metal=region('Metal',fabric,{fit:{...design.fit}})
+    if(design.digit)metal.fit.inclination??=0
+    if(isBandStack(design))metal.fit.bandShadow??=0
     Object.assign(metal.material,design.finish)
     return {whole:metal}
   }

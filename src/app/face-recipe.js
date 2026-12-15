@@ -1,3 +1,4 @@
+import {localLights} from '../studio/rig-light.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
@@ -7,11 +8,12 @@ import {skinControls} from '../skin/parameters.js'
 // camera or a body attachment when another editor feature gains a setting.
 const keys=[...new Set([
   ...eyeKeys,...appearanceControls.filter(c=>c.group!=='Nails').map(c=>c.id),
-  ...skinControls.filter(c=>!['skinJoint','skinBodySpots','skinBodyDefinition','skinBodyTexture'].includes(c.id)).map(c=>c.id),
+  ...skinControls.filter(c=>!c.id.startsWith('skinPatch')&&!['skinJoint','skinBodySpots','skinBodyDefinition','skinBodyTexture'].includes(c.id)).map(c=>c.id),
   ...accents.map(c=>c.id),'skin','skinLibrary','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
   'creatorLashes','creatorDental','creatorMakeup','makeupBase'
 ])]
-const lights=['light','lightAngle','keyElevation','keyPower','keyWarmth','fillPower','edgePower','ambientPower','exposure']
+const lights=['light','lightAngle','keyElevation','keyPower','keyWarmth','fillPower','edgePower','ambientPower','exposure',
+  ...localLights.flatMap(({color,controls})=>[color,...controls.map(c=>c.id)])]
 const pick=(source,fields)=>Object.fromEntries(fields.filter(k=>Object.hasOwn(source,k)).map(k=>[k,source[k]]))
 function replace(target,fields,source){
   for(const k of fields){
