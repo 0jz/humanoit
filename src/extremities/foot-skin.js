@@ -22,9 +22,15 @@ void footSkin(inout SkinSample s,vec3 p){
   s.pigment=max(vec3(0.),mix(vec3(luma),s.pigment,1.+.63*vFootRelief.w))*exp2(vFootRelief.z);
   float warm=clamp(vFootField.x,-1.4,1.65);
   s.pigment*=1.+max(warm,0.)*vec3(.071,-.204,-.164)+min(warm,0.)*vec3(-.02,-.145,-.097);
-  s.pigment*=1.+mottling*vFootField.y*vec3(.076,.108,.112);
+  // Separate pink capillary patches from the smaller pigment grain.
+  // The two scales are filtered in the rest chart so neither slides
+  // when the foot swings. Keep flushed regions from becoming flat red.
+  float cloud=clamp(3.3*s.variation.x-1.1*s.variation.y,-1.,1.);
+  float flush=.24*cloud*vFootField.y*(.38+.62*smoothstep(.0,.84,max(warm,0.)));
+  s.pigment*=exp(mottling*vFootField.y*vec3(.092,.124,.133)+flush*vec3(.071,-.102,-.078));
+  s.oil=clamp(s.oil+.036*flush,0.,.94);
   float plantar=1.-smoothstep(3.,18.,y);
-  s.rough=clamp(s.rough+vFootField.w*(.123*plantar-.052+.052*fleck),.1,.96);
+  s.rough=clamp(s.rough+vFootField.w*(.123*plantar-.052+.073*fleck),.1,.96);
   if(vFootVein.w>.001&&pixel<5.){
     vec3 vessel=footVessels(q,vFootVein.xyz,sign(p.x),pixel,vFootStyle.xy);
     vessel.xy*=vFootVein.w*(1.-smoothstep(2.,5.,pixel));

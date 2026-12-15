@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {bedResponse,enamelMaps} from './toe-enamel.js'
+import {bedTriangles,bedHeight,fitBedRim} from './nail-bed.js'
 import {beds} from './nails.js'
 import {controlsFor,toes} from './controls.js'
 import {smooth} from '../math/mesh.js'
@@ -51,6 +52,7 @@ function registration(body){
     }
     maps.push({id,side,sign,mask,pad,indices:samples.map(p=>p.k),weights:coefficients(samples)})
   }
+  bedTriangles(body,maps)
   fitted.set(body,maps)
   return maps
 }
@@ -119,6 +121,7 @@ function plateShape(map,rest,c){
   }
   // The side wall extends into the toe proximally, closing the slight
   // cavity under the plate. Only the distal rim carries a light free edge.
+  let liftAtRim
   function ring(r,drop,shade,part,join=true){
     const start=vertex.length/3
     for(const [sx,sy] of profile){
@@ -156,15 +159,29 @@ function plateShape(map,rest,c){
         const skin=Math.max(.87*wall,.95*root)*(1-free)
         // A faint, off-centre crescent follows the cuticle. The warm bed
         // shows most strongly just before the plate clears the toe.
-        const base=smooth(.28,.53,-t-.72*u*u+.10*u*sign)*(1-root)
+        const base=smooth(.20,.48,-t-.72*u*u+.10*u*sign)*(1-root)
         const flush=smooth(.21,.66,t)*(1-free)
-        const moon=(big?.55:.21)*base-.26*flush
+        const moon=(big?.70:.28)*base-.31*flush
         // A clipped edge sits nearly flush with its bed. Round the
         // normal into that surface as the exposed length approaches zero.
         const lip=.54*(1-smooth(.1,1.6,extension))
         const soft=smooth(.88,1,r)*(.74*(1-free)+lip*free)
         add(X,Y,H-drop*thick*(1+1.45*(1-distal)),shade,free,skin,moon,soft)
       }
+    }
+    if(part==='shoulder'){
+      liftAtRim=fitBedRim(vertex,N,start,bedHeight(map.faces,rest,fit[0],x,y,z))
+      if(liftAtRim){
+        for(let k=1;k<start;k++){
+          const a=vertex[3*k]/width,b=vertex[3*k+1]/half
+          const radial=Math.pow((a/.85)**4+(b/.79)**4,.25)
+          vertex[3*k+2]+=liftAtRim[(k-1)%N]*smooth(.36,.96,radial)
+        }
+      }
+    }
+    if(liftAtRim)for(let k=0;k<N;k++){
+      const fade=part==='fold'?smooth(1.19,1.03,r):smooth(.58,.95,r)
+      vertex[3*(start+k)+2]+=liftAtRim[k]*fade
     }
     if(!join)return
     for(let i=0;i<N;i++){
@@ -176,7 +193,8 @@ function plateShape(map,rest,c){
   add(0,0,thick*.82+.00008+width*.15*arch+half*.085*curve)
   ring(.2,0,1,'top',false)
   for(let i=0;i<N;i++)tri.push(0,1+i,1+(i+1)%N)
-  for(const radius of [.39,.56,.72,.84,.91,.96])ring(radius,0,1,'top')
+  for(const radius of [.39,.56,.72,.84,.91])ring(radius,0,1,'top')
+  ring(.96,0,1,'shoulder')
   ring(.99,.085,.99,'top')
   ring(1,.36,.96,'top')
   ring(.997,.90,.94,'top')
@@ -356,8 +374,10 @@ export function syncToePlates({body,mesh,m,look,geometry}){
   let api=attachments.get(mesh)
   // A pose-only update may allocate a fresh rest buffer. Avoid rebuilding all
   // ten meshes when the actual local samples have stayed the same.
-  if(!api||api.key!==key||(api.rest!==m.restPositions&&registration(body).some(({indices})=>
-    indices.some(k=>api.rest[k]!==m.restPositions[k]||api.rest[k+1]!==m.restPositions[k+1]||api.rest[k+2]!==m.restPositions[k+2])))){
+  if(!api||api.key!==key||(api.rest!==m.restPositions&&registration(body).some(({indices,faces})=>{
+    const differs=k=>api.rest[k]!==m.restPositions[k]||api.rest[k+1]!==m.restPositions[k+1]||api.rest[k+2]!==m.restPositions[k+2]
+    return indices.some(differs)||faces?.some(i=>differs(3*i))
+  }))){
     api=createToePlates({body,mesh,rest:m.restPositions,digits,look,geometry})
     api.key=key
   }

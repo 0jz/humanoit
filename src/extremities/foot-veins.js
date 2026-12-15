@@ -15,18 +15,17 @@ const route=(visibility,points,fine=false)=>({visibility,points,fine})
 // The swept layout has a single visible stem. Its uneven forks
 // emerge gradually between the long extensor tendons. The transverse
 // drainage is buried, so no closed ring is visible over the ball.
-const split=[148,27],drain=[155,54],twig=[169,85],innerSplit=[144,75],upstream=[143,48]
+const split=[144,22],twig=[154,69],upstream=[145,12]
 const lateralFork=[163,78],inlet=[154,31]
 export const footVeinPaths=[
-  route([0,1,0,0],[[[121,-29],1.67,0],[[134,6],1.71,.17],[[143,18],1.91,.45],
-    [split,1.98,.68],[upstream,1.88,.68],[[144,64],1.85,.55],[innerSplit,1.72,.74],
-    [[138,96],1.46,.58],[first,1.29,.20],[web1,.89,0]]),
-  route([0,1,0,0],[[split,1.58,.51],[[157,42],1.59,.84],[drain,1.52,.82],
-    [[163,68],1.46,.78],[twig,1.39,.69],[[178,108],1.25,.57],[[179,134],.82,0]]),
-  route([0,1,0,0],[[innerSplit,1.24,.39],[[134,86],1.32,.47],[[122,99],1.17,.35],[[119,120],.83,0]],true),
-  route([0,1,0,0],[[drain,1.24,.45],[[154,81],1.17,.45],[[159,111],.79,0]],true),
-  route([0,1,0,0],[[twig,.99,.41],[[180,93],.93,.49],[[193,104],.67,0]],true),
-  route([0,1,0,0],[[upstream,1.36,.44],[[135,60],1.29,.44],[[121,66],1.21,.43],[[107,83],.87,0]],true),
+  route([0,1,0,0],[[[126,-30],1.36,0],[[141,1],1.69,.06],[upstream,1.72,.32],
+    [split,1.42,.24],[[149,33],1.22,.61],[[154,42],1.58,.71],[[155,57],1.71,.86],[twig,1.84,.89],
+    [[161,82],1.91,.78],[[166,91],1.82,.51],[[169,106],1.62,.24],[[177,130],.93,0]]),
+  route([0,1,0,0],[[upstream,1.46,.41],[[153,22],1.46,.52],[[155,35],1.04,.21],[[154,46],.86,0]]),
+  route([0,1,0,0],[[split,1.28,.23],[[142,37],1.28,.22],[[150,43],1.08,.49],[[154,49],.75,0]],true),
+  route([0,1,0,0],[[split,1.26,.15],[[137,43],1.31,.08],[[142,50],1.39,.43],[[151,53],1.14,.4],[[156,59],.82,0]],true),
+  route([0,1,0,0],[[twig,1.48,.34],[[151,85],1.4,.46],[[146,107],.72,0]],true),
+  route([0,1,0,0],[[twig,.99,.19],[[169,75],.98,.23],[lateral,.71,0]],true),
   // A second silhouette follows the lateral edge. One longer diagonal
   // tributary crosses the dorsum before fading near the second ray.
   route([0,0,1,0],[[[141,-23],1.78,0],[inlet,1.84,.72],[outer,1.78,.90],
