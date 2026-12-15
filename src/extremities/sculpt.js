@@ -246,6 +246,7 @@ function alignFoot(site,c,positions,joints,rotations,across){
   const forward=new Vector3(-across.z,0,across.x).multiplyScalar(sign)
   const up=new Vector3(0,1,0),rad=Math.PI/180
   const p=new Vector3(),delta=new Vector3(),v=new Vector3()
+  const bent=new Vector3()
   const rays=toes.map((id,i)=>{
     const a=bone(id+'_01'),b=bone(id+'_02')
     const origin=point(joints,3*a),span=point(joints,3*b).sub(origin)
@@ -260,13 +261,18 @@ function alignFoot(site,c,positions,joints,rotations,across){
     const shift=-Math.sin(yaw)*reach*pivot
     const turn=new Quaternion().setFromAxisAngle(up,sign*yaw)
     if(roll)turn.multiply(new Quaternion().setFromAxisAngle(span.clone().normalize(),sign*roll))
+    // Distal angle is relative to the proximal shaft. Rotate the tip
+    // frame at the IP joint without translating either joint centre.
+    const tipYaw=c[id+'TipHeading']*rad
+    const distal=tipYaw?new Quaternion().setFromAxisAngle(up,sign*tipYaw):null
+    if(distal)new Quaternion().fromArray(rotations,4*b).premultiply(distal).normalize().toArray(rotations,4*b)
     if(yaw||roll){
       const bind=new Quaternion()
       for(const j of [a,b])bind.fromArray(rotations,4*j).premultiply(turn).normalize().toArray(rotations,4*j)
       origin.clone().addScaledVector(across,shift).toArray(joints,3*a)
       v.copy(span).applyQuaternion(turn).add(origin).addScaledVector(across,shift).toArray(joints,3*b)
     }
-    return {origin,length,reach,turn,shift,splay:span.dot(across),active:yaw||roll}
+    return {origin,length,reach,turn,shift,span,distal,splay:span.dot(across),active:yaw||roll||tipYaw}
   })
   const hallux=rays[0].origin
   // Signed lateral distance from this ray's axis at the sample depth.
@@ -280,7 +286,7 @@ function alignFoot(site,c,positions,joints,rotations,across){
     // plantar samples follow the same blend through each web.
     let remaining=1,x=lateral(rays[0])
     for(let i=0;i<rays.length&&remaining>0;i++){
-      const {origin,reach,turn,shift,active}=rays[i]
+      const {origin,reach,turn,shift,active,length,span,distal}=rays[i]
       const t=dot(p,forward,origin)
       let w=remaining
       if(i+1<rays.length&&x>0){
@@ -295,6 +301,15 @@ function alignFoot(site,c,positions,joints,rotations,across){
       v.copy(p).sub(origin).addScaledVector(forward,clamp(t,0,reach)-t)
       const influence=w*smooth(-.065,0,t)
       delta.addScaledVector(v,-influence)
+      if(distal){
+        // Ease through the crease, then carry the distal pad and nail as
+        // a unit. Share the same inter-ray blend as the root adjustment.
+        const band=Math.min(.007,.32*length,.34*(reach-length))
+        if(band>0&&t>length-band){
+          bent.copy(v).sub(span).applyQuaternion(distal).add(span)
+          v.lerp(bent,smooth(length-band,length+band,t))
+        }
+      }
       delta.addScaledVector(v.applyQuaternion(turn).addScaledVector(across,shift),influence)
     }
     if(c.bigtoeProminence){
@@ -427,7 +442,7 @@ export function createDigitSculpt(data){
         for(const {i} of site.web){
           positions[i]=temp[i];positions[i+1]=temp[i+1];positions[i+2]=temp[i+2]
         }
-        if(c.bigtoeProminence||c.bigtoeRestRoll||toes.some(id=>c[id+'Heading'])){
+        if(c.bigtoeProminence||c.bigtoeRestRoll||toes.some(id=>c[id+'Heading']||c[id+'TipHeading'])){
           if(rotations===rest.rotations)rotations=rotations.slice()
           alignFoot(site,c,positions,joints,rotations,frame.across)
         }

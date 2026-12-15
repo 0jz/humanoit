@@ -108,3 +108,46 @@ test('periungual flush follows adjacent skin and leaves the plate and distant sk
   assert.deepEqual(pink[0],plain[0])
   assert.deepEqual(pink[3],plain[3])
 })
+
+test('long extensor paths reach the five toe bases without adding veins or changing the other foot',()=>{
+  const points=[[135,27,171],[160,26,162],[176,26,150],[191,22,142],[204,18,137]]
+  const vertices=points.flatMap(([x,y,z])=>[[x,y,z],[x,y,z+1],[x+1,y,z],[-x,y,z]])
+  const faces=points.flatMap((_,i)=>[4*i,4*i+1,4*i+2])
+  const settings={muscle:0,bone:0,achilles:0,tendon:100}
+  const original=patch(vertices,settings,faces)
+  const extended=patch(vertices,{...settings,toeExtensors:100},faces)
+  const before=original.sample(),after=extended.sample()
+  assert.deepEqual(original.attributes.footVein.array,extended.attributes.footVein.array)
+  assert.deepEqual(before.fields,after.fields)
+  for(let j=1;j<after.positions.length;j+=12){
+    assert.ok(after.positions[j]>before.positions[j]+.0002)
+    assert.equal(after.positions[j+9],before.positions[j+9])
+  }
+})
+
+test('the outer ridge, ankle hollow and local blush have independent controls',()=>{
+  const points=[[197,26,102],[197,26,103],[198,26,102],[157,82,45],[157,82,46],[158,82,45],[132,42,131]]
+  const faces=[0,1,2,3,4,5]
+  const off={tendon:0,bone:0,muscle:0,achilles:0,warmth:0,veins:0}
+  const {positions,fields}=patch(points,off,faces).sample()
+  const shape=patch(points,{...off,outerSweep:100,ankleHollow:100},faces).sample()
+  assert.ok(shape.positions[1]>positions[1]+.001)
+  assert.ok(shape.positions[10]<positions[10]-.001)
+  assert.deepEqual(shape.fields,fields)
+  const tint=patch(points,{...off,medialWarmth:55,outerFlush:-55},faces).sample()
+  assert.deepEqual(tint.positions,positions)
+  assert.ok(tint.fields[0][0]<-.15&&tint.fields[6][0]>.3)
+  assert.ok(Math.abs(tint.fields[3][0])<.001)
+})
+
+test('motion lifts the matching extended path and preserves a neighbouring tendon at rest',()=>{
+  const points=[[133,37,130],[140,21,174],[199,37,89],[206,21,133],
+    [129,42,131],[129,42,132],[130,42,131],[201,21,122],[201,21,123],[202,21,122]]
+  const {sample,anchor}=patch(points,{toeExtensors:100,tendonFlex:100},[4,5,6,7,8,9])
+  const original=sample().positions
+  const curled=anchor.slice()
+  curled[5]-=.007
+  const moved=sample(curled).positions
+  assert.ok(moved[13]>original[13]+.0004)
+  assert.equal(moved[22],original[22])
+})

@@ -104,3 +104,27 @@ test('packing reclaims the extra length margin on the selected foot',()=>{
   close(width(compact,'r'),width(normal,'r'))
   assert.deepEqual(shape({...length,toePacking:0}),normal)
 })
+
+test('distal heading turns only the tip frame around a fixed hinge and mirrors the skin bend',()=>{
+  const {rest,shape,index}=fixture(),snapshot=structuredClone(rest)
+  const a=shape({indextoeHeading:-3})
+  const b=shape({indextoeHeading:-3,indextoeTipHeading:9})
+  assert.deepEqual(a.joints,b.joints)
+  assert.deepEqual(rest,snapshot)
+  const tips=[]
+  for(const [side,offset] of [['l',0],['r',60]]){
+    const root=index('indextoe_01_'+side)
+    close(q(a,root).angleTo(q(b,root)),0)
+    close(q(a,root+1).angleTo(q(b,root+1)),9*Math.PI/180)
+    const at=(m,row)=>point(m.positions,offset+12+row*2).lerp(point(m.positions,offset+13+row*2),.5)
+    close(at(a,1).distanceTo(at(b,1)),0)
+    const delta=at(b,5).sub(at(a,5))
+    assert.ok((side==='l'?1:-1)*delta.x>.001)
+    tips.push(delta)
+  }
+  close(tips[0].x,-tips[1].x)
+  close(tips[0].z,tips[1].z)
+  const one=shape({left:{indextoeTipHeading:9}})
+  assert.deepEqual(one.positions.slice(180),rest.positions.slice(180))
+  assert.equal(shape({indextoeTipHeading:0}),rest)
+})

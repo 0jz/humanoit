@@ -100,6 +100,7 @@ for(const [i,id] of [...fingers,...toes].entries()){
   shape(area,group,id+'Length','Length',-22,24)
   if(area===feet){
     shape(feet,group,id+'Heading','Resting angle',i===5?-8:-5,i===5?10:5,'°',.1)
+    shape(feet,group,id+'TipHeading','Tip angle',-18,18,'°',.1)
     if(i===5){
       shape(feet,group,'bigtoeProminence','Inner prominence',-1.5,4,'mm',.1)
       shape(feet,group,'bigtoeRestRoll','Resting roll',-10,10,'°',.1)

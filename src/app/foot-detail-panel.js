@@ -35,8 +35,8 @@ const descriptions=[
 ]
 const groups=[
   ['Veins',['veins','pattern','branches','width','veinRelief','veinColor','trunk','arch']],
-  ['Tendons and contours',['tendon','tendonFlex','muscle','bone','cushion','achilles']],
-  ['Skin tone and texture',['lightness','saturation','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','soleWarmth','pigment','wrinkles','roughness']],
+  ['Tendons and contours',['tendon','tendonFlex','toeExtensors','outerSweep','ankleHollow','muscle','bone','cushion','achilles']],
+  ['Skin tone and texture',['lightness','saturation','warmth','tipWarmth','knuckleWarmth','cuticleWarmth','medialWarmth','outerFlush','soleWarmth','pigment','wrinkles','roughness']],
   ['Pressure response',['pressure','recovery']]
 ]
 const sides=ctx=>ctx.side==='both'?['left','right']:[ctx.side]

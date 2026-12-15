@@ -1,10 +1,14 @@
 // Surface controls use the reference mesh as a material coordinate system.
 // Distances in these profiles are millimetres on that mesh, independent of pose.
+import {dorsalContours} from './dorsal-contours.js'
 import {normals} from '../math/mesh.js'
 
 export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
   ['bone','Bone definition',80],['cushion','Soft tissue depth',0,0,100],['achilles','Achilles tendon',84],
+  ['toeExtensors','Tendon reach',0,0,100],['outerSweep','Outer ridge',0],
+  ['ankleHollow','Ankle hollow',0,0,100],
+  ['medialWarmth','Inner instep warmth',0,-100,100],['outerFlush','Outer forefoot warmth',0,-100,100],
   ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
   ['trunk','Trunk offset',0,-14,14,'mm'],['arch','Branch junction',0,-18,18,'mm'],
   ['pattern','Vein layout',0,0,100],['branches','Fine branches',100],
@@ -55,6 +59,7 @@ function profile(x,y,z,d,tendons,i){
   const ridge=volume(153,79,-1,18,24,10)
   const heel=volume(131,20,-36,36,22,23)
   let ridgeHeight=0,bone=4.6*malleoli+1.1*ridge-1.3*hollows+volume(108,48,65,14,18,21),joints=0
+  const extension=.01*d.toeExtensors
   let tips=0,knuckles=0
   const routes=[]
   // A thicker dorsal layer spreads the impression of each tendon over
@@ -77,7 +82,7 @@ function profile(x,y,z,d,tendons,i){
       const near=volume(a-4,37,c-22,5,5,6),far=volume(a+3,21,c+22,5,5,6)
       if(near>.001)tendon.near.push({i,weight:near})
       if(far>.001)tendon.far.push({i,weight:far})
-      const weight=bell(dx/6)*above*fade(z,32,65)*fade(z,c+24,c-10)
+      const weight=(1-extension)*bell(dx/6)*above*fade(z,32,65)*fade(z,c+24,c-10)
       if(weight>.001)routes.push({tendon,weight})
     }
     bone+=1.36*peak+.48*bell(dx/10)*above*bell((z-c+22)/21)
@@ -94,7 +99,11 @@ function profile(x,y,z,d,tendons,i){
   const tint=.01*(d.tipWarmth*tips+d.knuckleWarmth*knuckles+d.soleWarmth*sole)
   const warmth=tint+.01*d.warmth*(.49*joints+.71*heel+.69*malleoli+.53*fade(z,127-.36*(x-146),178-.36*(x-146))+
     .42*volume(160,5,120,56,13,32))
-  return {relief,tendon:clearance*ridgeHeight*d.tendon*.01*(1-.62*cover),warmth,mask,dorsal,routes}
+  const legacy=clearance*ridgeHeight*(1-.62*cover)
+  const extended=d.toeExtensors||d.outerSweep||d.ankleHollow||d.medialWarmth||d.outerFlush
+  const band=extended&&z<190?dorsalContours(x,y,z,d,routes,tendons):null
+  const tendon=(legacy*(1-extension)+(band?.tendon??0)*extension)*d.tendon*.01
+  return {relief:relief+(band?.relief??0),tendon,warmth:warmth+(band?.warmth??0),mask,dorsal,routes}
 }
 
 // Track the change in length across the dorsal surface of each knuckle.
