@@ -33,6 +33,7 @@ async function encode(canvas,data,w,h){
   return new Uint8Array(await png.arrayBuffer())
 }
 export async function textureBundle(stage,size,{faceOnly=false,progress=()=>{}}={}){
+  await stage.figure.surface.library.ready()
   if(stage.figure.body.engine!=='epic')throw Error('Use the MetaHuman topology to bake individual tiles.')
   const geometry=exportGeometry(stage.figure)
   const canvas=document.createElement('canvas')

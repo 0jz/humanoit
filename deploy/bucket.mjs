@@ -1,15 +1,24 @@
 // Server-side only. Sign one known release, never a path from an HTTP request.
+import {libraryObjects} from '../services/content-catalog.mjs'
 import {AwsClient} from 'aws4fetch'
 
-export function companionObject({endpoint,bucketName,region,urlStyle,accessKeyId,secretAccessKey},file){
+export function companionObject(config,file){
   if(!/^humanoit-companion-cli-[0-9a-f]{16}\.zip$/.test(file))throw Error('Invalid Companion filename.')
+  return bucketObject(config,'companion/'+file)
+}
+
+export function libraryObject(config,key){
+  if(!libraryObjects.has(key))throw Error('Unknown library object.')
+  return bucketObject(config,key)
+}
+
+function bucketObject({endpoint,bucketName,region,urlStyle,accessKeyId,secretAccessKey},key){
   if(endpoint!=='https://t3.storageapi.dev'||!bucketName||!/^[a-z0-9-]{3,63}$/.test(bucketName)||
     !['virtual','virtual-host','path','path-style'].includes(urlStyle)||!region||!accessKeyId||!secretAccessKey)
     throw Error('Incomplete or unexpected Railway bucket configuration.')
   const base=new URL(endpoint)
   if(urlStyle.startsWith('virtual'))base.hostname=bucketName+'.'+base.hostname
   else base.pathname='/'+bucketName+'/'
-  const key='companion/'+file
   const url=new URL(key,base)
   const client=new AwsClient({service:'s3',region,accessKeyId,secretAccessKey,retries:2})
   return {
@@ -30,10 +39,19 @@ export function hostedDownload(env,manifest){
   const [item]=manifest.downloads
   if(item?.platform!=='cli'||item.arch!=='any'||!/^[a-f0-9]{64}$/.test(item.sha256)||
      item.file!=='humanoit-companion-cli-'+item.sha256.slice(0,16)+'.zip')throw Error('Invalid CLI release.')
-  const {key,location}=companionObject({
+  const config={
     endpoint:env.AWS_ENDPOINT_URL,bucketName:env.AWS_S3_BUCKET_NAME,
     region:env.AWS_DEFAULT_REGION,urlStyle:env.AWS_S3_URL_STYLE||'virtual',
     accessKeyId:env.AWS_ACCESS_KEY_ID,secretAccessKey:env.AWS_SECRET_ACCESS_KEY
-  },item.file)
-  return {key,location}
+  }
+  return hostedObjects(config,item.file)
+}
+
+export function hostedObjects(config,file){
+  const {key,location}=companionObject(config,file)
+  return {key,location,library(path,method){
+    const record=libraryObjects.get(path)
+    if(!record)return
+    return {bytes:record.bytes,response:libraryObject(config,path).request(method)}
+  }}
 }

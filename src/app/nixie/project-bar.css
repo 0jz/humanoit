@@ -27,7 +27,8 @@
 .pg-editor-link>.ic{color:var(--pg-accent-2)}
 .pg-editor-link span{display:inline-flex;align-items:center;gap:3px}
 .pg-editor-link span .ic{width:12px;height:12px;color:var(--pg-text-2)}
-.pg-app-actions .mcp-stop{color:var(--pg-accent-2)}
+.pg-app-actions .pg-new-content[hidden]{display:none}
+.pg-app-actions .pg-new-content,.pg-app-actions .mcp-stop{color:var(--pg-accent-2)}
 dialog.pg-project-list{
   position:fixed;inset:auto;margin:0;width:min(280px,calc(100vw - 12px));max-height:calc(100dvh - 88px);
   padding:0;border-radius:9px;border:1px solid var(--pg-border-3);background:var(--pg-panel);color:var(--pg-text);

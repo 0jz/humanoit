@@ -58,6 +58,11 @@ function rigParts(b){
   }
   cache.set(anchor,parts);return parts
 }
+// Use the same skin ownership at the web spaces for measurement and jewelry.
+export function digitSurface(body,area,side,id){
+  return rigParts(body)[area+side].digits.find(d=>d.id===id)
+}
+
 function sweep(edges,p,axis,plane,across,up){
   const result=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}],directions=[across,up]
   for(let i=0;i<edges.length;i+=2){

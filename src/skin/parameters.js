@@ -1,5 +1,13 @@
+import {libraryItems} from '../../services/content-catalog.mjs'
 // One schema for the live material, older projects and both inspector layouts.
 const groups={
+  'Library detail':[
+    ['skinTileWidth','Tile width',110,'Width of the repeating skin sample.',40,210,1,'mm'],
+    ['skinTileBump','Bump blend',65,'Blend the library bumps with the original pores.'],
+    ['skinTileRough','Roughness detail',85,'Local variation in shine from the gray map.',0,200],
+    ['skinTileColor','Color detail',75,'Fine color variation around the base tone.',0,200],
+    ['skinTileTint','Sample tint',15,'Blend the sample’s overall tint into the complexion.']
+  ],
   'Body detail':[
     ['skinBodyTexture','Body texture index',2,'Choose a body normal and cavity set independently of body shape.',0,8,1,''],
     ['skinBodyDefinition','Texture strength',100,'Adjust Studio body normals and cavity shading. Zero restores the procedural surface. The mesh stays unchanged.',0,200]
@@ -79,6 +87,18 @@ export const skinGroups=Object.entries(groups).map(([name,list])=>({name,control
 )}))
 export const skinControls=skinGroups.flatMap(g=>g.controls)
 export const skinDefaults=Object.fromEntries(skinControls.map(c=>[c.id,c.default]))
+// Both relief choices use the same three files and share a GPU texture.
+export const skinSamples=new Map(libraryItems.filter(item=>item.kind==='skin').flatMap(item=>[
+  [item.id,{item,gray:false,label:item.title}],
+  [item.id+'-gray',{item,gray:true,label:item.title+' · Gray bumps'}]
+]))
+export const skinLibrary={procedural:'Procedural',...Object.fromEntries(
+  Array.from(skinSamples,([id,{label}])=>[id,label]))}
+export function libraryId(id){
+  if(id===undefined)return 'procedural'
+  if(typeof id!=='string'||!Object.hasOwn(skinLibrary,id))throw Error('Unknown skin library item.')
+  return id
+}
 export const tones=['#f7d8c8','#f0c6ad','#e4b7a6','#e0ae90','#d9a481','#cb9074','#bd805e','#ac755d','#955f44','#814c3b','#714335','#60392e','#502e28','#402824','#332222','#26191a']
 export const finishes={
   Natural:{},'Soft matte':{skinOil:7,skinZone:10,skinRoughness:69,skinSpecular:39,skinDry:27,skinFuzz:38},
@@ -100,6 +120,6 @@ export function readSkin(look){
 }
 export function applyFinish(look,key){
   // Leave the individual's underlying complexion and optical profile alone.
-  for(const g of skinGroups)if(g.name!=='Body detail'&&g.name!=='Photo detail'&&g.name!=='Pigment'&&g.name!=='Subsurface scattering')
+  for(const g of skinGroups)if(!['Library detail','Body detail','Photo detail','Pigment','Subsurface scattering'].includes(g.name))
     for(const c of g.controls)look[c.id]=finishes[key]?.[c.id]??c.default
 }

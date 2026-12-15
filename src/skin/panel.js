@@ -3,10 +3,10 @@ import {download} from '../app/download.js'
 import {skinValues,readSkinFile} from './file.js'
 export {skinValues}
 import {inspectCheek} from './focus.js'
-import {skinGroups,skinDefaults,tones,finishes,views,applyFinish} from './parameters.js'
+import {skinGroups,skinDefaults,skinLibrary,tones,finishes,views,applyFinish} from './parameters.js'
 
 // Inspector state is local. Diagnostic channels never go into a saved look.
-export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,open=new Map()}){
+export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,packages,open=new Map()}){
   const root=document.createElement('div')
   const epic=stage.figure.body.engine==='epic'
   const groups=skinGroups.filter(g=>epic||g.name!=='Body detail')
@@ -15,11 +15,14 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
     <div class="sk-intro">
       <div class="sk-actions"><button data-zoom="head">Face</button><button data-zoom="macro" title="Zoom to the cheek to inspect pores">Macro</button><button data-zoom="hands">Hand</button><button data-zoom="full">Body</button><button class="sk-reset">Reset skin</button></div>
       <label class="sk-view">Inspect<select aria-label="Inspect skin">${views.map(v=>'<option>'+v+'</option>').join('')}</select></label>
+      <label class="sk-view">Library<select aria-label="Skin library"></select></label>
+      <span class="sk-library-status" role="status" hidden></span>
+      <button type="button" class="sk-packages" hidden>Open Packages</button>
       <div class="sk-tone"><label>Base tone <input type="color" aria-label="Custom skin tone"></label><output></output></div>
       <div class="sk-colors">${tones.map(t=>`<button aria-label="Skin tone ${t}" title="${t}" style="background:${t}"></button>`).join('')}</div>
       <label class="sk-view">Finish<select aria-label="Skin finish">${Object.keys(finishes).map(v=>'<option>'+v+'</option>').join('')}<option disabled>Custom</option></select></label>
     </div>
-    ${groups.map(({name,controls},i)=>`<details ${(open.get(name)??(i===0||name==='Pigment'))?'open':''}>
+    ${groups.map(({name,controls})=>`<details ${name==='Library detail'?'class="sk-library"':''} ${(open.get(name)??['Library detail','Body detail','Pigment'].includes(name))?'open':''}>
       <summary>${name}</summary>
       ${name==='Photo detail'?'<div class="sk-actions"><button class="sk-map">Remove photo detail</button></div>':''}
       ${controls.map(c=>`<div class="sk-row" data-control="${c.id}" title="${c.tip}">
@@ -30,15 +33,22 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
     <div class="sk-files"><button>Import skin</button><button>Save skin</button><input type="file" accept=".json" hidden></div>
     <p role="status"></p>`
   const one=s=>root.querySelector(s),all=s=>[...root.querySelectorAll(s)]
-  const [inspect,finish]=all('select'),color=one('[type=color]'),chips=all('.sk-colors button')
-  const status=one('[role=status]')
+  const [inspect,library,finish]=all('select'),color=one('[type=color]'),chips=all('.sk-colors button')
+  for(const [id,label] of Object.entries(skinLibrary))library.add(new Option(label,id))
+  const status=one('p[role=status]'),libraryStatus=one('.sk-library-status')
+  const openPackages=one('.sk-packages')
+  if(packages)openPackages.onclick=packages
   const rows=[]
   const material=stage.figure.surface.material
   const textureStatus=document.createElement('p')
   const textureChanged=()=>{
+    libraryStatus.textContent=material.userData.skinLibraryStatus||''
+    libraryStatus.hidden=!libraryStatus.textContent||library.value==='procedural'
+    openPackages.hidden=!packages||libraryStatus.hidden||!stage.figure.surface.library?.failed
     textureStatus.textContent=material.userData.bodyTextureStatus||''
     textureStatus.hidden=!textureStatus.textContent
   }
+  material.addEventListener('bodytexture',textureChanged)
   const matches=Object.entries(finishes).map(([key])=>{
     const fields={}
     applyFinish(fields,key)
@@ -46,6 +56,9 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
   })
   function refresh(){
     const look=read(),s=skinValues(look),initial=saved?skinValues(saved()):skinDefaults
+    library.value=s.skinLibrary
+    one('.sk-library').classList.toggle('sk-inactive',s.skinLibrary==='procedural')
+    textureChanged()
     const remove=one('.sk-map')
     remove.disabled=!look.faceMap
     remove.textContent=look.faceMap?'Remove photo detail':'No photo detail yet'
@@ -77,6 +90,7 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
     stage.render()
   }
   inspect.onchange=()=>diagnostic(inspect.selectedIndex)
+  library.onchange=()=>{const id=library.value;edit(look=>look.skinLibrary=id)}
   for(const b of all('[data-zoom]'))b.onclick=()=>b.dataset.zoom==='macro'?inspectCheek(stage,view):focus(b.dataset.zoom)
   function bind(input,apply){
     let active=false
@@ -89,7 +103,7 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
   chips.forEach((b,i)=>b.onclick=()=>edit(look=>look.skin=tones[i]))
   finish.onchange=()=>{const key=finish.value;edit(look=>applyFinish(look,key))}
   one('.sk-map').onclick=()=>edit(look=>{delete look.faceMap})
-  one('.sk-reset').onclick=()=>{diagnostic(0);edit(look=>Object.assign(look,saved?skinValues(saved()):{...skinDefaults,skin:base(),faceMap:null}))}
+  one('.sk-reset').onclick=()=>{diagnostic(0);edit(look=>Object.assign(look,saved?skinValues(saved()):{...skinDefaults,skinLibrary:'procedural',skin:base(),faceMap:null}))}
   all('details').forEach((box,i)=>{
     const {name,controls}=groups[i]
     if(name==='Body detail'&&!stage.figure.surface.uniforms.bodyDetailMap.value){
@@ -101,8 +115,6 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,op
     }
     if(name==='Body detail'){
       box.append(textureStatus)
-      textureChanged()
-      material.addEventListener('bodytexture',textureChanged)
     }
     box.ontoggle=()=>{if(box.isConnected&&!box.hasAttribute('data-filter'))open.set(name,box.open)}
     box.querySelectorAll('.sk-row').forEach((row,j)=>{

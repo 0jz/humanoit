@@ -1,3 +1,4 @@
+import {surfaceFamily} from '../clothing/definitions.js'
 import {fullFitKey} from '../clothing/drape.js'
 import {createLayer} from '../clothing/layers.js'
 import {fittedBandKeys} from '../clothing/contact.js'
@@ -9,7 +10,7 @@ import {garmentSurfaces} from './contact.js'
 // a project that has never been shown dressed. Never alter the playhead.
 export function fittedOutfit(ctx,records,make=createLayer){
   let saved
-  function worn(){return ctx.s.wardrobe?.items.filter(item=>item.visible)??[]}
+  function worn(){return ctx.s.wardrobe?.items.filter(item=>item.visible&&surfaceFamily(item)!=='jewelry')??[]}
   function key(frame,items){
     return JSON.stringify([frame.rotations&&fullFitKey(frame.rotations),frame.joints&&fullFitKey(frame.joints),
       items.map(i=>[i.id,i.type,i.side,i.pattern,i.drape?.key,Object.values(i.regions).map(r=>[r.fit,r.physical,r.contact])])])

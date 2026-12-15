@@ -1,5 +1,6 @@
-// Immutable release inputs. Neither the browser nor a project may supply
-// a download URL, version, destination, hash, or archive member.
+import {libraryProtocol,libraryRoute,libraryStatusRoute,contentItems} from './content-catalog.mjs'
+// Fixed publisher inputs. The library also accepts a manifest ID, resolved
+// only against allowlisted Humanoit objects. No client-supplied URLs or paths.
 import {characterRoutes,requiredKeys} from './character-catalog.mjs'
 import {anatomyArchive} from './anatomy-source.mjs'
 import files from './pack-files.json' with {type:'json'}
@@ -9,6 +10,7 @@ const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5
 export const groups={
   character:{...epic,title:'Character editor',use:'Body, head, rig, materials, DNA, Idle and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
+  ...Object.fromEntries(contentItems.map(item=>[item.id,item])),
   athletic:{...epic,title:'Athletic shape',use:'Optional body source in BodySources.'},
   grooms:{...epic,title:'Studio hairstyles',use:'Bob Straight and Short Casual with previews in Runtime/epic/grooms.'},
   momentum:{title:'Momentum Human Rig',publisher:'Meta',license:'Apache 2.0',terms:'./body/NOTICE.txt',
@@ -64,10 +66,18 @@ export const managed=Object.freeze({...models,...conversions})
 
 export const packageRoutes=new Map([
   [packageBase,['GET']],
+  [libraryRoute,['GET','POST']],[libraryStatusRoute,['GET']],
   ...characterRoutes,
   ...entries.map(([key])=>[fileRoute(key),['GET']]),
   ...Object.keys(managed).map(id=>[modelRoute(id),['GET','POST']])
 ])
+
+// Older Companions reject unknown routes before CORS. Probing one would
+// look like a network failure and disconnect the entire editor session.
+export function supportsPackageRoute(path,service){
+  if(path===libraryRoute||path===libraryStatusRoute)return service?.library===libraryProtocol
+  return packageRoutes.has(path)
+}
 
 export function inventory(present){
   const found=new Set(present)
@@ -79,7 +89,7 @@ export function inventory(present){
 }
 
 // Only these add-ons can be requested by their legacy asset URLs.
-export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&!/\.(txt|json)$/.test(key))
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')))
   .map(([key])=>[key.slice('Addons/'.length),key]))
 export const atlasKey='Addons/anatomy/atlas.json'
 export const contactKey='Addons/stockings/contact.txt'

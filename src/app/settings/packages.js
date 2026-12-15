@@ -1,3 +1,5 @@
+import {contentLibrary} from './content.js'
+import {libraryRoute} from '../../../services/content-catalog.mjs'
 import {groups,models} from '../../../services/package-catalog.mjs'
 import {packageStatus,nativePack} from '../../platform/packages.js'
 import {web} from '../../platform/host.js'
@@ -11,6 +13,7 @@ export function packagesPage(){
   const hair=hairSetup(signal)
   const list=h('ul','package-inventory')
   const referenceOnly=web&&!nativePack()
+  const library=contentLibrary(signal,referenceOnly)
   const prepare=button(referenceOnly?'Set up reference photos':'Set up editor files',async()=>{
     prepare.disabled=true
     try{
@@ -24,7 +27,7 @@ export function packagesPage(){
   const content=div('package-list',
     div('setting-row',info(referenceOnly?'Character files come from your selected folder. Reopen with Companion to download them.':
       'Download missing files together on this computer.'),prepare),
-    status,list,h('h3','package-section','Portrait hair'),hair.card,
+    status,library.element,h('h3','package-section','External packages'),list,h('h3','package-section','Portrait hair'),hair.card,
     web&&!currentCompanion()?.connected?info('Connect Companion to check setup.'):null,
     h('h3','package-section','Native jobs'),
     info('Voice requires the licensed Speech models and mapping. Cloth uses the separate NeDO setup. '+
@@ -39,7 +42,8 @@ export function packagesPage(){
       status.textContent=''
       const data=await packageStatus(signal)
       if(signal.aborted)return
-      list.replaceChildren(...Object.entries(groups).map(([id,item])=>{
+      await library.load(data)
+      list.replaceChildren(...Object.entries(groups).filter(([,item])=>item.route!==libraryRoute).map(([id,item])=>{
         const record=data?.groups[id]
         // Decorative thumbnails aren't needed for a functioning installation.
         const missing=record?.missing.filter(key=>!key.startsWith('Runtime/thumbs/')&&!(id==='grooms'&&key.endsWith('.jpg')))
@@ -51,7 +55,7 @@ export function packagesPage(){
       }
     }catch(e){if(!signal.aborted)status.textContent=e.message}
   }
-  if(web)window.addEventListener('humanoit-companion-disconnected',()=>{if(content.isConnected)load()},{signal})
+  if(web)window.addEventListener('humanoit-companion-disconnected',()=>{if(content.isConnected&&!content.closest('[hidden]'))load()},{signal})
   return {id:'packages',title:'Packages',scope:'This computer',fields:[],content,load,dispose:()=>lifetime.abort(),
-    aliases:'install local assets models MetaHuman hair SAFE-Hair face pose MediaPipe stockings skin momentum'}
+    aliases:'install local assets models MetaHuman hair SAFE-Hair face pose MediaPipe stockings skin momentum clothing jewelry accessories rings anklets'}
 }

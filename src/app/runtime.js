@@ -1,3 +1,4 @@
+import {starter} from '../content/starter.js'
 import {dnaKind,readIdentity,fingerprint} from '../epic/identity-files.js'
 import {prepareEyeSurfaces} from '../portrait/eye-accessories.js'
 import {prepareHeadMaterials} from '../portrait/head-material.js'
@@ -34,11 +35,9 @@ export function stateFor(id,engine,library,prev){
   const entry=engine==='epic'&&id?.startsWith('ue:')?library.get(id):null
   if(!entry){
     const state=project(id,engine)
-    if(state.preset==='asian'){
-      petiteCard(state)
-      addGarmentPreset(state,'sandShorts')
-      addGarmentPreset(state,'sandTop')
-    }
+    const body=starter.bodies.find(b=>b.id===state.preset)
+    if(body?.fit==='petite')petiteCard(state,body)
+    for(const id of body?.outfit??[])addGarmentPreset(state,id)
     return state
   }
   const state=nativeProject(entry,prev)

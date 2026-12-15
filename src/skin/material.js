@@ -1,6 +1,7 @@
 import {mapSize,unpackFaceMap} from './face-map.js'
 import * as T from 'three'
 import {microGLSL} from './micro.js'
+import {libraryGLSL} from './library.js'
 import {diffusionMap} from './diffusion.js'
 import {spectralGain} from './spectrum.js'
 import {readSkin} from './parameters.js'
@@ -60,7 +61,7 @@ export function skinMaterial(complexion){
 
 // Input coordinates are the undeformed, welded template in metres. Two
 // rotated scales keep large pigmentation independent of the pore repeat.
-export const skinGLSL=microGLSL+`
+export const skinGLSL=microGLSL+libraryGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
@@ -151,6 +152,7 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   varied*=1.+.136*dry-.19*lines-.081*sweat;
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
   SkinSample sampleData;
+  libraryDetail(p,zone,region,relief,varied,rough);
   sampleData.relief=relief;
   sampleData.variation=vec2(broad.g,fine.g)-.5;
   vec4 chart=sampleLipChart(p);

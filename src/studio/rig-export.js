@@ -86,18 +86,27 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
     mesh.userData.ultrahumanGarment={id,type,name:owner.name,snapshot:!assembly}
     if(inactiveMarks)mesh.userData.ultrahumanGarment.inactiveMarks=inactiveMarks
     owners.push(mesh.userData.ultrahumanGarment)
+    return mesh
   }
   function accessory(obj){
     if(!obj.isMesh||obj===figure.mesh||obj.userData.eyePreview)return
     const garment=garmentOwner(obj,origin)
     // Neutral garments are rebuilt separately on the fitted identity.
-    if(garment&&assembly)return
+    const joint=obj.userData.jewelryJoint
+    if(garment&&assembly&&!joint)return
     const geometry=obj.geometry.clone()
     geometry.applyMatrix4(new T.Matrix4().multiplyMatrices(local,obj.matrixWorld))
     geometries.push(geometry)
     if(garment){
       if(!compactGarment(geometry))return
       const name=garmentName(garment,obj)
+      // Rigid pieces belong entirely to their chosen bone. Nearest-skin
+      // weights would blend in a neighbouring finger on a closed hand.
+      if(joint){
+        const piece=addGarment(geometry,obj.material,garment,name)
+        if(rigged)bones[b.jointNames.indexOf(joint)].attach(piece)
+        return
+      }
       let mat=obj.material
       if(rigged){
         bindSnapshot??=garmentBinder(g)
@@ -158,6 +167,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
   }catch(error){dispose();throw error}
 }
 export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarments}={}){
+  await stage.figure.surface.library.ready()
   const {GLTFExporter}=await import('three/addons/exporters/GLTFExporter.js')
   let assembly,stats
   const b=stage.figure.body,m=stage.model

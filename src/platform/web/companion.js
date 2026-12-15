@@ -1,4 +1,4 @@
-import {packageRoutes} from '../../../services/package-catalog.mjs'
+import {supportsPackageRoute} from '../../../services/package-catalog.mjs'
 import {companionCommand} from './install-command.js'
 import {companionPurpose} from './install-instructions.js'
 import {installCompanion} from '../companion.js'
@@ -19,7 +19,6 @@ const features={
   mcp:['AI assistant (MCP)','Companion includes the local MCP server and its guide. You choose which assistant can control this tab.']
 }
 const routes={
-  packages:[...packageRoutes.keys()],
   cloth:['/api/clothing/bake'],garment:['/api/clothing/nedo/garment'],voice:['/api/voice/bake'],
   keys:['/api/humanoit/keys'],lips:['/api/forma-lips/status','/api/forma-lips/height'],
   hair:['/api/forma-hair/status','/api/forma-hair/concept','/api/forma-hair/shape','/api/forma-hair/poll',
@@ -277,7 +276,8 @@ export function createConnection(){
   async function request(key,url,options={}){
     let path=url.replace(/^\.\//,'/')
     if(path==='/api/clothing/nedo/metal')path='/api/clothing/nedo/garment'
-    if(!routes[key]?.includes(path)||!enabled(key))throw Error('Unavailable companion request.')
+    const supported=key==='packages'?supportsPackageRoute(path,services.packages):routes[key]?.includes(path)
+    if(!supported||!enabled(key))throw Error('Unavailable companion request.')
     const current=grant
     const signal=options.signal?AbortSignal.any([options.signal,session.signal]):session.signal
     // Never replay a POST. A lost response may correspond to a paid job.
@@ -346,7 +346,7 @@ export function createConnection(){
     schedule(12000)
     signal.addEventListener('abort',()=>{clearTimeout(timer);banner?.remove()},{once:true})
   }
-  return {enabled,ensure,request,disconnect,checkNative,setRemember,monitor,backend:key=>services[key]?.backend??lastBackend(key),
+  return {enabled,ensure,request,disconnect,checkNative,setRemember,monitor,installer,backend:key=>services[key]?.backend??lastBackend(key),
     get remember(){return remember},get supportsRemember(){return supportsRemember},get services(){return services},get connected(){return enabled('connection')}}
 }
 

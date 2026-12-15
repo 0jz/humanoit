@@ -746,5 +746,25 @@
     "group": "lips",
     "bytes": 131072,
     "sha256": "dd694525b1d6258a1189b7df946a5db447805de8be48e3863f44b34511a077c5"
+  },
+  "Addons/skin/porcelain/color.png": {
+    "group": "porcelain",
+    "bytes": 4854499,
+    "sha256": "9df2e63700578f3958c7c03f9a23b15d7ff3a04b5f088fba14e29c74a37982f0"
+  },
+  "Addons/skin/porcelain/gray.png": {
+    "group": "porcelain",
+    "bytes": 4654997,
+    "sha256": "2553a1abd1d780f47e6e4707ca475ebf57e49d10a3aa24c47c1601c3f585e3e0"
+  },
+  "Addons/skin/porcelain/normal.png": {
+    "group": "porcelain",
+    "bytes": 7417927,
+    "sha256": "f7da09b9c5ec1138fa85721e0c07f57fbebf02ccdf74b8b4b79fceb0bd707be9"
+  },
+  "Addons/accessories/silver-jewelry.json": {
+    "group": "silver-jewelry",
+    "bytes": 3358,
+    "sha256": "295df2a742922c491fb96555f15527630bf6d7ff1e7d5da50934a37b1289f6ce"
   }
 }

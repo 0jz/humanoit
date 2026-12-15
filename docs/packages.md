@@ -42,6 +42,7 @@ The [publisher manifest](../services/character-pins.json) identifies 161 inputs 
 | --- | --- |
 | Character editor | 112 required files including body and head models, rig, DNA, materials, motion and 16 tables. Nine thumbnails are optional. |
 | Skin, Athletic, hairstyles | Epic. Two hairstyles are generated during setup. Nine high-resolution skin maps, one alternate shape and two groom previews are optional prepared files. |
+| Soft Porcelain v1 | Optional Humanoit skin, 16.9 MB. Download through **Settings → Integrations → Packages → Humanoit Content Library** and select **Style → Skin → Library**. Gray controls roughness and optionally bump detail. Skin JSON and projects save the selection and controls. Each computer needs the same verified maps. |
 | Face and pose landmarks | [Google MediaPipe](../public/licenses/MediaPipe.txt). Direct downloads of 3.76 and 9.40 MB. Inference runs in the browser. |
 | Facial anatomy | [BodyParts3D](../public/licenses/BodyParts3D.txt). Fetch 15 pinned surfaces by HTTP range from the dated 20130619 archive, then weld, simplify and compress locally. Without the atlas, use the joint rig. |
 | Lip relief | [Lee Perry-Smith scan](../public/licenses/LipScan.txt) via Computer Graphics Archive. Verify the archive and displacement image, then keep a 512 × 256 height field. Without it, the scan layer is smooth. |
@@ -60,3 +61,38 @@ Run `node scripts/qa/package-sources.mjs` to check the editor package and Python
 - **Assets and history.** Run `npm run build:web`, `npm run build`, `npm run licenses:check` and `npm run packages:audit`. The audit checks candidate source, present builds and packaged downloads against known paths, types, hashes and long embedded data. It cannot identify every derivative or certify ownership. Never publish the existing Git history. `npm run packages:snapshot` creates a separate, history-free working-tree copy for review, including new nonignored files. Review that copy and rebuild it before creating any public repository.
 - **Code and art.** Review provenance individually for [the body solve](../src/epic/solve.js), [range logic](../src/epic/ranges.js), [lash color](../src/portrait/lash-color.js) and [DNA output](../src/dna/face.js). Review presets, pose fits, garment previews, branding, fixtures and generated outputs separately. The procedural micro-normal and bust renders remain editor resources. Preserve [dependency notices](../LICENSES.md), including NixieFX, AnyHair, fonts and browser runtimes.
 - **General use.** For a wider audience, replace the restricted hair inputs or secure permission covering that use. A broadly usable editor without an Epic dependency would also need an independently licensed base, rig, solver, materials and export path, with the corresponding source and derivatives reviewed. Accepting download terms alone cannot establish those rights.
+
+
+## Humanoit Content Library
+
+**Humanoit Starter v1** is included with the editor. Expand it in Packages to see Petite, Neutral and all six clothing presets. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+
+**Soft Porcelain v1** is the first independent download. Setup shows the extra size and terms before Download. You can also install it individually. A missing skin leaves procedural skin available. Folder users can provide the three matching files under `Addons/skin/porcelain/`. Existing users with a complete character installation skip startup setup. The project bar offers **New content** once per catalog in this browser. Opening Packages dismisses the offer without downloading anything. If **Update Companion** appears, expand **How to update Companion** for the verified installer command. Previously installed files stay in place. The editor checks library support before requesting any new files.
+
+If a project uses a missing skin, **Style → Skin → Open Packages** takes you to the download. The preview uses procedural skin in the meantime. Finishing the download reapplies the saved selection automatically. A material bake requires the selected maps or an explicit switch to Procedural. Retry a cancelled download to reuse already verified maps.
+
+### Create and share accessories
+
+Open **Clothing → Library → New accessory**. The grid shows the full circumference, with the front at the center and the two outside edges meeting at the back. Choose a finger, toe or ankle and one or both sides.
+
+- **Band** adds a continuous ring at the height you click. Use Undo to remove the initial band for an open cuff.
+- **Path** connects points in order. Finish with **End path** or **Close loop**. Stroke width controls the width in the flat pattern. Thickness controls the depth of the metal in millimeters.
+- **Save to library** creates a local package or adds the design to an existing one and increments its version. Choose a card to wear it, then adjust fit, rotation and finish. **Save variation to library** makes an independent design with the edited settings.
+
+Open **Settings → Integrations → Packages → Accessory packages** to export a collection as `.accessories.json`, import another collection, update it with a higher version, or remove it. Local installations live in this browser on this site. Export a copy before clearing browser storage. The included **Silver jewelry v1** collection can be hidden and restored. The four earlier template IDs still open. Worn pieces carry the design and its original defaults in projects and garment files. Updating or removing a collection leaves them intact.
+
+### Package format and distribution
+
+[Silver jewelry](../src/content/silver-jewelry.json) is a complete source example. [The schema](../src/content/accessories.js) validates both imported collections and embedded project recipes. A `humanoit-accessories-1` collection has a stable ID, a positive integer version, a title and 1–32 designs with IDs unique within the collection. A package can occupy up to 128 KiB. It contains plain data only.
+
+Each design supplies a name, default side, optional digit (omitting it means ankle), fit and finish. Combine full bands with open or closed polyline paths. Coordinates use a mandrel of radius 84. Horizontal distance runs from −84π to 84π and positive vertical distance runs up the axis. Band centers and path vertices use the same coordinates. Optional path lift raises one stroke over another. The editor generates the geometry, follows the skeleton and projects the contact shadow from this pattern. A new attachment region or a different simulation needs an editor implementation.
+
+Local packages need no site or Companion change. For a reviewed catalog release, run `npm run library:accessories -- /path/to/collection.accessories.json`. This validates the file and prints the inventory and catalog entries without installing or uploading anything. Use the exact file bytes at the indicated private pack key. Add the inventory entry to [pack-files.json](../services/pack-files.json) and the catalog entry to [accessory-catalog.json](../services/accessory-catalog.json). Fill in the publisher, license and terms, check ID uniqueness and approve distribution before enabling downloads. Follow the import, verification and release steps below with that package ID. The included silver recipes use the compact normalized export as their pinned file and are excluded from remote publication.
+
+### Maintaining a release
+
+1. Confirm redistribution rights and update notices. Keep source images outside Git, the website build and installer. For Porcelain place only `color.png`, `gray.png` and `normal.png` in `~/Humanoit/PrivateAssets/Epic/Addons/skin/porcelain/`.
+2. Pin sizes and SHA-256 in [pack-files.json](../services/pack-files.json). Register a stable ID, version, ordered keys, publisher, terms, dependencies and manifest revision in [content-catalog.mjs](../services/content-catalog.mjs). The revision is the UTF-8 length and SHA-256 of `contentManifest(item)`, joined with a hyphen. Keep old IDs, pins and object keys for existing projects. Mark only cleared entries distributable. A `skin` item with three 2048 × 2048 PNGs ordered color, grayscale, normal automatically supplies the two relief options in the skin selector. Reserve its ID and the same ID with the `-gray` suffix.
+3. Run `npm run library:import -- porcelain` for local Companion. Run `npm run library:publish -- porcelain --dry-run` to verify the complete package offline. Neither command publishes anything.
+4. For an approved release, `npm run library:publish -- porcelain` uploads only pinned files to the private Railway companion bucket under `library/`, verifies each by reading it back, then publishes the manifest. Release the site with its matching allowlist, and the updated Companion for the initial rollout. The server streams only listed objects from `https://humanoit.dev/library/<sha256>`. Each new catalog still needs a site release. Compatible data additions reuse the same Companion.
+5. Companion verifies files on download and on read under its private Packages/Library directory. Downloads are data only. New procedural behavior belongs in the editor. Never add a private reference or third-party model to a Humanoit package.

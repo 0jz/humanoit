@@ -33,7 +33,7 @@ const sources=[
   ...['surfaces','rig','dna','motion','materials'].flatMap(group=>['index.mjs','convert.py','recipe.json'].map(file=>'services/character-'+group+'/'+file)),
   'services/character-grooms/convert.mjs','services/character-grooms/convert.py','services/character-grooms/decoder.mjs',
   'src/math/mesh.js','src/studio/material-instance.js','services/package-download.mjs','services/safe-hair-package.mjs',
-  'services/package-catalog.mjs','services/anatomy-source.mjs','services/package-service.mjs','services/package-store.mjs','services/pack-files.json',
+  'services/content-catalog.mjs','services/accessory-catalog.json','services/content-store.mjs','services/package-catalog.mjs','services/anatomy-source.mjs','services/package-service.mjs','services/package-store.mjs','services/pack-files.json',
   'services/epic-paths.mjs','services/epic-runtime.json','services/epic-tables.json',
   'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/hair-studio.mjs','services/lips.mjs',
   'scripts/hair-studio/turnaround.mjs','services/safe-hair.mjs','scripts/hair-studio/safe-hair.py',

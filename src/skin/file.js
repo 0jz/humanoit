@@ -2,7 +2,7 @@ import {unpackFaceMap} from './face-map.js'
 import {validateLipLook} from '../lips/map.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
-import {readSkin,skinControls} from './parameters.js'
+import {readSkin,skinControls,libraryId} from './parameters.js'
 
 const validTone=s=>typeof s==='string'&&/^#[0-9a-f]{6}$/i.test(s)
 const lipControls=[...appearanceControls,...accents].filter(c=>c.group==='Lips')
@@ -11,6 +11,7 @@ const lipControls=[...appearanceControls,...accents].filter(c=>c.group==='Lips')
 // Old skin exports omit this section and leave the current lips untouched.
 export function skinValues(look){
   const values=readSkin(look)
+  values.skinLibrary=libraryId(look.skinLibrary)
   if(validTone(look.skin))values.skin=look.skin
   values.faceMap=look.faceMap||null
   if(look.lipMap!=null){
@@ -22,7 +23,7 @@ export function skinValues(look){
 
 export function readSkinFile({format,skin}){
   if(!['humanoit-skin-1','forma-skin-1'].includes(format)||!skin||!validTone(skin.skin)||!skinControls.every(({id})=>
-    Number.isFinite(skin[id])||!(id in skin)&&/^(skinBodyDefinition|skinBodyTexture|skinMap|skinClusters|skinCheekOil|skinOilBreak|skinGrain|skinPoreZone)/.test(id)))
+    Number.isFinite(skin[id])||!(id in skin)&&/^(skinTile|skinBodyDefinition|skinBodyTexture|skinMap|skinClusters|skinCheekOil|skinOilBreak|skinGrain|skinPoreZone)/.test(id)))
     throw Error('Invalid skin file')
   if(skin.faceMap!=null)unpackFaceMap(skin.faceMap)
   validateLipLook(skin)

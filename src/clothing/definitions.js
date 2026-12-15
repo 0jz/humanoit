@@ -1,8 +1,17 @@
+import silver from '../content/silver-jewelry.json' with {type:'json'}
+import {accessoryPackage} from '../content/accessories.js'
+
 // Built-ins are shared by the inspector, wardrobe reader and motion workers.
 // Keep constructors and mutable state out of these declarations.
 const knitRegions=Object.freeze(['whole','leg','heel','toe'])
 const none=Object.freeze([])
+
+// Preserve the template IDs used by projects from before package support.
+export const includedAccessories=accessoryPackage(silver)
+export const jewelry=Object.fromEntries(includedAccessories.designs.map(d=>[d.id,d]))
 export const templates={
+  accessory:{name:'Accessory',surface:'jewelry',fabric:'woven'},
+  ...Object.fromEntries(Object.entries(jewelry).map(([key,design])=>[key,{...design,surface:'jewelry',fabric:'woven'}])),
   sandTop:{name:'Sand crop top',fabric:'jersey',surface:'tailored',stretchFit:true,coverage:'meshTop'},
   sandShorts:{name:'Sand track shorts',fabric:'jersey',surface:'tailored',stretchFit:true,coverage:'meshShorts'},
   stocking:{name:'Sheer stockings',fabric:'hosiery',surface:'fitted',side:'both',coverage:'fittedStockings',
@@ -64,6 +73,7 @@ export function damageRegions(item){
 export function supportsTool(item,tool,region='whole'){
   const template=definition(item)
   if(!template||item.regions&&!Object.hasOwn(item.regions,region))return false
+  if(template.surface==='jewelry')return tool==='select'
   switch(tool){
     case 'select':case 'pull':case 'pin':return true
     case 'slide':return !!template.slide

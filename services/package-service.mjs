@@ -4,6 +4,8 @@ import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validat
 import files from './pack-files.json' with {type:'json'}
 import {managed,modelRoute,fileRoute,packageBase,packageRoutes} from './package-catalog.mjs'
 import {downloadVerified} from './package-download.mjs'
+import {libraryRoute,libraryStatusRoute,manifestRecord} from './content-catalog.mjs'
+import {libraryStore} from './content-store.mjs'
 import {characterBase,characterPackages,characterRoute} from './character-catalog.mjs'
 import {installCharacter,inspectCharacter} from './character-install.mjs'
 import {setupCharacterTools} from './character-tools/setup.mjs'
@@ -37,6 +39,7 @@ async function install(id,root,download,progress,signal){
 }
 
 export function packageHandler({root=modelRoot,pack,source,download=downloadVerified}={}){
+  const library=libraryStore({root,pack,source,download})
   const busy=new Set()
   let prepared=false
   async function prepareTools(options){
@@ -60,7 +63,19 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
     if(!methods.includes(req.method))return json(405,{error:'Unsupported method.'})
     const id=ids.get(req.url)
     const group=builds.get(req.url)
+    const content=req.url===libraryRoute
+    const [revision,index,...extra]=(req.headers['x-humanoit']||'').split(':')
+    if(content||req.url===libraryStatusRoute){
+      try{manifestRecord(revision)}
+      catch{return json(400,{error:'Invalid library revision.'})}
+      if(extra.length||(content&&req.method==='GET'?!/^(0|[1-9]\d?)$/.test(index):index!==undefined))
+        return json(400,{error:'Invalid library request.'})
+    }
     if(req.method==='GET'){
+      if(req.url===libraryStatusRoute){
+        try{return json(200,{installed:true,bytes:await library.check(revision)})}
+        catch{return json(200,{installed:false})}
+      }
       if(req.url===characterBase){
         const job=new AbortController()
         res.once('close',()=>job.abort())
@@ -79,16 +94,17 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
         return json(200,{present:[...present],installed:installed.filter(Boolean)})
       }
       try{
-        const bytes=id?await model(id):await readMountedFile(req.url.slice(fileRoute('').length),pack,root,source)
+        const bytes=content?await library.get(revision,Number(index)):
+          id?await model(id):await readMountedFile(req.url.slice(fileRoute('').length),pack,root,source)
         return res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':bytes.length}).end(bytes)
       }catch{return json(404,{error:'Missing or incompatible package file.'})}
     }
-    const item=group?characterPackages[group]:managed[id]
+    const item=content?{revision}:group?characterPackages[group]:managed[id]
     if(!item||origin!==expected||req.headers['x-humanoit']!==item.revision||
        req.headers['transfer-encoding']||Number(req.headers['content-length']||0)!==0)
       return json(400,{error:'Review the current package terms first.'})
     // Serialize assembly across groups that share DNA and source bundles.
-    const job=group?'character':id
+    const job=content?'library':group?'character':id
     if(busy.has(job))return json(409,{error:'Already installing. Check again shortly.'})
     busy.add(job)
     const controller=new AbortController()
@@ -96,6 +112,11 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
     res.writeHead(200,{'Content-Type':'application/x-ndjson'})
     const report=event=>res.write(JSON.stringify(event)+'\n')
     try{
+      if(content){
+        const bytes=await library.install(revision,report,controller.signal)
+        report({bytes,verified:true})
+        return
+      }
       if(group){
         await installCharacter(group,{pack,root,progress:report,signal:controller.signal,prepareTools})
         report({bytes:item.bytes,verified:true})

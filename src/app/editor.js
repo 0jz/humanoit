@@ -1,4 +1,5 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {skinLibrary} from '../skin/parameters.js'
 import {definitionPreview} from '../epic/definition.js'
 import {torsoPreview} from '../epic/torso.js'
 import {measurementPreview} from './measurement-preview.js'
@@ -750,6 +751,11 @@ ctx.clothing=clothingWorkspace(ctx)
 ctx.dynamics=dynamics(ctx)
 ctx.motion=motionPlayback(ctx)
 bindRuntime(ctx)
+function refreshAccessories(){
+  if(ctx.tab==='Clothing'&&ctx.sub==='Library')ctx.panel(true)
+}
+window.addEventListener('humanoit-accessories-changed',refreshAccessories)
+window.addEventListener('humanoit-library-installed',refreshAccessories)
 bindDialogs(ctx)
 ctx.files=projectWorkspace(ctx)
 ctx.assistant=editorSession(ctx)
@@ -777,6 +783,9 @@ export async function start(choice){
     // Older draft selections only stored the preset and engine.
     const fresh=choice?.fresh||(draft&&draft.fresh!==false)
     let state=stateFor(key||draft?.preset,engine,data.library),warning
+    const skin=params.get('skin')??preview?.skin
+    if(key&&Object.hasOwn(skinLibrary,skin))state.look.skinLibrary=skin
+    params.delete('skin')
     if(fresh)state.name=draft?.name||'Untitled'
     if(workspace?.id&&!record)warning='This browser save is no longer available.'
     if(choice?.external){
@@ -884,7 +893,7 @@ export async function start(choice){
     if(custom){params.delete('import');params.delete('example')}
     const linked=!warning&&key===ctx.s.preset&&(params.has('preset')||preview)
     for(const key of ['preset','source','engine','tab','tool','pose','compare','view','ranges','focus','hair','cut','sculpt','chest','hips'])params.delete(key)
-    history.replaceState(linked?{presetPreview:{key,engine,fitMode}}:restoreWorkspace&&workspace&&!choice?{workspace}:null,'',location.pathname+(params.size?'?'+params:'')+location.hash)
+    history.replaceState(linked?{presetPreview:{key,engine,fitMode,skin:state.look.skinLibrary}}:restoreWorkspace&&workspace&&!choice?{workspace}:null,'',location.pathname+(params.size?'?'+params:'')+location.hash)
     ctx.files.mark()
     if(!warning&&(choice||requestedFile))ctx.files.remember()
     ctx.events()

@@ -1,23 +1,17 @@
 import {dentalSettings} from '../portrait/head-properties.js'
-import petiteRaw from './petite.raw.json' with {type:'json'}
+import {petite} from '../content/starter.js'
 
 // Initialize the full fit only for a new Petite project.
 // Reopening a save or adding missing torso regions must preserve prior edits.
-export function petiteCard(s){
-  s.look.creatorDental=dentalSettings({Whiteness:.70})
-  s.look.skinBodyDefinition=10
+export function petiteCard(s,recipe=petite){
+  s.look.creatorDental=dentalSettings({Whiteness:recipe.whiteness})
+  s.look.skinBodyDefinition=recipe.skinBodyDefinition
   // The nine measurements used to fit Petite belong to the starting
   // identity. Leaving them in targets locks the waist, hips and limbs.
-  s.sourceRaw=petiteRaw.slice()
+  s.sourceRaw=recipe.sourceRaw.slice()
   s.ranges.showMeasurements=false
   s.custom=true
-  s.detail={
-    length:-57,abdomen:-22,
-    survey:{
-      neckLift:.6,shoulderLevel:3,throatTop:.6,throatBase:6.6,neckChest:10.2,collarChest:9.4,
-      napeTop:-2.6,napeMid:10.3,napeBase:10.2,neckBack:6.1,napeSlope:12.5,trapezius:11.6,shoulderBlade:3.4
-    }
-  }
+  s.detail=structuredClone(recipe.detail)
   return applyPetiteFit(s)
 }
 

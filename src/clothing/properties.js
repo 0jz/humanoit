@@ -1,5 +1,6 @@
 import {propertyReadout} from '../app/inspector.js'
 import {div,toggle} from '../app/ui.js'
+import {surfaceFamily} from './definitions.js'
 import {fabrics} from './wardrobe.js'
 
 export function garmentProperties(ctx,id,region){
@@ -18,7 +19,7 @@ export function garmentProperties(ctx,id,region){
       watch(()=>input.checked=garment().visible!==false)
       return div('pad stack',propertyReadout(watch,'Name',()=>garment().name),
         propertyReadout(watch,'Region',()=>patch().name),
-        propertyReadout(watch,'Fabric',()=>patch().zfab?.name||fabrics[patch().fabric]?.name||patch().fabric),
+        surfaceFamily(garment())!=='jewelry'&&propertyReadout(watch,'Fabric',()=>patch().zfab?.name||fabrics[patch().fabric]?.name||patch().fabric),
         propertyReadout(watch,'Color',()=>patch().material.color),visible)
     }
   }

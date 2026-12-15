@@ -2,6 +2,7 @@
 // include unnamed drafts, so the switcher also exposes individual tabs.
 import {h,div,span,icon,attr,button,tool} from '../ui.js'
 import {catalog,projectStore} from '../project-catalog.js'
+import {hasNewContent} from '../../platform/content.js'
 import './project-bar.css'
 
 const pathOf=p=>p.file?p.path??(p.folder??projectStore.folder)+p.file:p.id?'Saved in this browser':'Unsaved project'
@@ -83,7 +84,15 @@ export function projectBar(ctx){
   const nixie=attr(h('a','pg-app-btn pg-editor-link',icon('Sparkles'),span('','NixieFX',icon('ArrowUpRight'))),
     {href:'https://nixiefx.com/editor/',target:'_blank',rel:'noopener noreferrer',
       title:'Open NixieFX particle editor in a new tab','aria-label':'NixieFX particle editor (opens in a new tab)'})
-  const actions=div('pg-app-actions',nixie,stop,settings,open)
+  const news=attr(button('New content',()=>ctx.preferences('packages'),'Download','pg-app-btn pg-new-content'),
+    {'aria-label':'New content',title:'Review new Humanoit content in Packages'})
+  news.hidden=true
+  const actions=div('pg-app-actions',nixie,stop,news,settings,open)
+  let reviewed=false
+  const hideNews=()=>{reviewed=true;news.hidden=true}
+  window.addEventListener('humanoit-library-seen',hideNews,{once:true})
+  // A slow or disconnected Companion must not hold up the project bar.
+  hasNewContent().then(available=>{news.hidden=reviewed||!available}).catch(()=>{})
   const root=div('pg-app-tabs pg-project-topbar',menu,brand,switcher,actions)
   const widgets=new Map()
   function widget(session){
