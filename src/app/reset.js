@@ -22,6 +22,14 @@ export function restoreKeys(target,source,keys){
   }
 }
 
+// An absent bend is free to relax. Only write a local zero when it's an
+// explicit lock or needed to override an existing shared bend.
+export function copyDigitValue(digits,to,source,from,id){
+  const value=source[from][id]??source[id]
+  if(value==null&&digits[id]==null)delete digits[to][id]
+  else digits[to][id]=value??0
+}
+
 export function restoreNailPolish(s,base){
   if(creatorOn(s.look)){
     restoreKeys(s.look.creatorSkin.Skin,skinFor(base.look,base.preset).Skin,['ToenailTintColor','ToenailTintIntensity'])
@@ -49,7 +57,11 @@ export function restoreTab(s,base,tab,sub,head){
     restoreKeys(s.digits,base.digits,ids)
     for(const side of ['left','right'])restoreKeys(s.digits[side],base.digits[side],ids)
     restoreKeys(s.detail,base.detail,sizes[tab])
-    if(tab==='Feet')restoreNailPolish(s,base)
+    if(tab==='Feet'){
+      restoreNailPolish(s,base)
+      restoreKeys(s.look,base.look,['footDetail'])
+      for(const side of ['left','right'])restoreKeys(s.digits[side],base.digits[side],['relax'])
+    }
   }
   if(tab==='Eyes'){
     restoreKeys(s.look,base.look,[...eyeKeys,...lashes])

@@ -16,6 +16,7 @@ import {loadDental,dentalReady} from '../head/dental.js'
 import {eyePresets,checkedPair} from '../portrait/creator-eyes.js'
 import {eyePlayback} from '../app/eye-playback.js'
 import {dynamics,isLab} from './dynamics.js'
+import {footLift} from './foot-lift.js'
 import {motionPlayback} from './motion.js'
 import './editor.css'
 import {createStage} from '../studio/stage.js'
@@ -123,14 +124,15 @@ const ctx={
     const look=ctx.hairPreview?.state===ctx.s?{...ctx.s.look,...ctx.hairPreview.look}:ctx.s.look
     const preview=dragging?{...look,bodyEditing:true}:look
     if(ctx.motion.dynamic&&ctx.motion.active)return ctx.motion.refresh()
-    if(dragging){
+    if(dragging&&!ctx.footLift.active){
       const {base,delta}=ctx.bodyPreview
       for(let i=0;i<delta.length;i++)delta[i]=m.positions[i]-base[i]
       ctx.clothing.previewSurface(ctx.bodyPreview)
     }
     const simulate=!dragging&&(ctx.dynamics.active()||preview.clothing!==false&&ctx.dynamics.hasGarments())
     const shown=simulate&&!ctx.motion.active?ctx.dynamics.update(m,0,true):m
-    ctx.stage.update(shown,preview,fit)
+    if(!ctx.footLift.active||!dragging)ctx.stage.update(shown,preview,fit)
+    if(ctx.footLift.active)ctx.footLift.update(shown,dragging)
     ctx.motion?.refresh()
   },
   remember(snapshot){
@@ -170,7 +172,7 @@ const ctx={
       const modeling=ctx.tab==='Body'||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Shape'
       // Pose gestures move the fitted skeleton. Keep the identity cache
       // intact and carry clothing with the skin until the final contact fit.
-      const pose=posing(ctx)
+      const pose=posing(ctx)||ctx.tab==='Feet'&&ctx.sub==='Pose'
       const bodyEditing=scene&&!end&&(pose||ctx.s.engine==='epic'&&modeling)&&!ctx.motion.active&&!ctx.motion.dynamic
       if(!bodyEditing){ctx.bodyPreview=null;ctx.measurements.cancel()}
       else{
@@ -244,6 +246,8 @@ const ctx={
   },
   async setup(state,{fit=true,restore=false,id,origin,tab,sub,keep=false,newProject=false,fresh=false}={}){
     ctx.bodyPreview=null;ctx.measurements.cancel()
+    ctx.footLift.cancel(false)
+    ctx.footCloseUp=null
     if(newProject){
       ctx.resumeDynamic=null
       if(ctx.assistant.enabled)ctx.assistant.disable('Project changed')
@@ -555,6 +559,7 @@ const ctx={
   },
   focus(id,animated=true,eyeSide=ctx.eyeSelection||'both'){
     ctx.crop=id
+    ctx.footCloseUp=null
     const side=id==='eyes'?eyeSide:ctx.side
     if(ctx.dom.references.active){
       ctx.dom.references.frameRegion(id,side)
@@ -600,6 +605,7 @@ const ctx={
   switchTab(id,preserve=false,sub){
     ctx.balance?.cancel()
     if(!validTab(id,ctx.s))return
+    if(id!=='Feet'||sub==='Measure')ctx.footLift.cancel()
     const lab=isLab(id),leaving=isLab(ctx.tab)
     if(lab&&leaving)preserve=true
     const resume=leaving&&id==='Body'?ctx.resumeDynamic:null
@@ -624,6 +630,7 @@ const ctx={
     if(!preserve)ctx.focus(ctx.featureCrop()||(id==='Style'&&['Skin','Makeup'].includes(ctx.sub)?'head':cropFor(id)))
   },
   switchSub(id){
+    if(id==='Measure')ctx.footLift.cancel()
     ctx.balance?.cancel()
     ctx.dom.preview.toolChanged()
     if(!ctx.motion.dynamic&&id!=='Motion'&&!isLab(ctx.tab))ctx.motion.stop()
@@ -731,6 +738,7 @@ const ctx={
     })
   }
 }
+ctx.footLift=footLift(ctx)
 ctx.eyes=eyePlayback(()=>ctx.stage.renderer.domElement,sample=>{
   if(!ctx.stage||ctx.loading&&sample||ctx.motion?.active||ctx.model?.head?.inspectTeeth)return
   if(ctx.stage.figure.animateEyes(sample,ctx.s.head)){

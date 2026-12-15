@@ -3,6 +3,8 @@
 import {Quaternion,Vector3} from 'three'
 import {smooth,clamp} from '../math/mesh.js'
 import {toes,controlsFor} from './controls.js'
+import {createNailMask} from './nails.js'
+import {createToeSurfaceContact,webLimit} from './toe-contact.js'
 import {createFootContact} from './foot-contact.js'
 
 const rad=Math.PI/180
@@ -22,7 +24,7 @@ function prepare(data,side,sign){
     const tip=bone(id+'_02'),base=bone(id+'_01')
     const inv=quat(jointRotation,tip).invert()
     return {id,d,tip,base,inv,origin:point(jointBase,3*tip).multiplyScalar(.01),
-      length:[.030,.030,.028,.024,.019][d],surface:[],edges:[[],[]]}
+      length:[.030,.030,.028,.024,.019][d],surface:[],walls:[[],[]],edges:[[],[]]}
   })
   const sole=[]
   for(let i=0,k=0;k<anchor.length;i++,k+=3){
@@ -52,6 +54,13 @@ function prepare(data,side,sign){
       const crease=pad*influence*(bell(v.x/.0026)-.45*bell((v.x-.004)/.003))
       const rayWeight=smooth(-.6,.35,t)*influence
       ray.surface.push({k,dip,crease,rayWeight})
+      if(influence>.55&&t>-.88){
+        const side=v.z>0?0:1
+        const weight=smooth(.55,.96,influence)*smooth(.0004,.005,Math.abs(v.z))
+          *smooth(-.88,-.15,t)*smooth(.50,-.12,t)*(ray.d===4?0:ray.d===0?.35:.83)
+        const mobility=smooth(.65,.98,influence)*smooth(-.6,-.13,t)
+        ray.walls[side].push({k,weight,mobility,space:0})
+      }
       if(influence>.86&&t>.04){
         const lateral=v.z
         if(lateral>.001)ray.edges[0].push(k)
@@ -64,20 +73,36 @@ function prepare(data,side,sign){
 
 // Signed gap along the posed transverse axis. Opposite skin samples only
 // constrain one another when their height and longitudinal positions agree.
-function separate(p,rays,across,strength){
+function separate(p,{rays,guard,compliance},across,strength,gather){
   const gaps=[],offsets=[0,0,0,0,0]
   const {x,y,z}=across
   for(let d=0;d<4;d++){
     const a=rays[d],b=rays[d+1]
-    let gap=-.01
+    let gap=-.01,nearest=-.014
     for(const i of a.edges[1])for(const j of b.edges[0]){
       const dx=p[j]-p[i],dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2]
       const along=x*dx+y*dy+z*dz
-      if(along>=.01045)continue
+      if(along>=(gather?.01446:.01045))continue
       const offset=dx*dx+dy*dy+dz*dz-along*along
-      if(offset<.005**2)gap=Math.max(gap,.00046-along-110*offset)
+      const clearance=.00046-along-110*offset
+      if(offset<.005**2)gap=Math.max(gap,clearance)
+      // Avoid a sudden tug as a curling tip passes the contact radius.
+      if(gather)nearest=Math.max(nearest,clearance)
     }
     gaps.push(gap)
+    if(gather){
+      // Spend free space between facing pads. Fade the pull for widely
+      // splayed toes or when the opposing pad moves out of reach.
+      const free=clamp(-nearest,0,.005)*smooth(.014,.009,-nearest)
+      offsets[d+1]=offsets[d]-free
+    }
+  }
+  if(gather){
+    // The short fifth ray curls under the ball before its tip reaches
+    // the fourth. Limit that whole edge while letting the hallux travel.
+    const center=.8*offsets[2]+.2*offsets[3]
+    const limit=clamp(-.55*gaps[3],0,.0018)
+    for(let d=0;d<5;d++)offsets[d]=clamp(offsets[d]-center,-limit,.005)*gather
   }
   // Project the chain together so separating one pair does not push
   // its neighbour through the next toe. Allow clearance already present.
@@ -88,24 +113,61 @@ function separate(p,rays,across,strength){
     offsets[d]-=.5*overlap
     offsets[d+1]+=.5*overlap
   }
+  if(compliance&&offsets[4]<0)offsets[4]+=compliance*(guard(p,across,offsets[4])-offsets[4])
   for(const {d,surface} of rays){
-    const offset=clamp(offsets[d],-.003,.003)*strength
+    const offset=clamp(offsets[d],-.003,.003+.002*gather)*strength
     if(offset)for(const {k,rayWeight} of surface)move(p,k,across,offset*rayWeight)
+  }
+}
+
+// A plumper shaft can fill a web without moving its nail or forcing
+// neighboring toes apart. Reserve half of the distance for each wall.
+// The transverse projection also accounts for unevenly sampled surfaces.
+function fillWebs(p,rays,across,amount){
+  const {x,y,z}=across
+  for(let d=0;d<4;d++){
+    const a=rays[d].walls[1],b=rays[d+1].walls[0]
+    for(const v of a)v.space=.006
+    for(const v of b)v.space=.006
+    for(const v of a){
+      const i=v.k
+      for(const w of b){
+        const j=w.k
+        const dx=p[j]-p[i],dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2]
+        const dist=dx*dx+dy*dy+dz*dz
+        if(dist>.014**2)continue
+        const span=dx*x+dy*y+dz*z
+        const free=Math.max(0,span+88*(dist-span*span)-.00085)
+        if(free<v.space)v.space=free
+        if(free<w.space)w.space=free
+      }
+    }
+    for(const v of a)move(p,v.k,across, .46*amount*v.weight*v.space)
+    for(const v of b)move(p,v.k,across,-.46*amount*v.weight*v.space)
   }
 }
 
 export function createFootRig(data){
   const feet=[prepare(data,'left',1),prepare(data,'right',-1)]
   const contact=createFootContact(data)
+  let nailMask
   function deform(out,values,{rest,ground=true}={}){
     const p=out.positions
     let changed=false
     const load={left:0,right:0}
-    for(const {side,sign,foot,ball,rays,sole,baseline} of feet){
+    for(const leg of feet){
+      const {side,sign,foot,ball,rays,sole,baseline}=leg
+      leg.compliance=0
       const c=controlsFor(values,side,'pose')
       if(!c)continue
+      if(c.toeCompliance&&data.triangles?.length){
+        nailMask??=data.nailMask??createNailMask(data)
+        leg.contact??=createToeSurfaceContact(data.triangles,rays,nailMask)
+        leg.guard??=webLimit(rays[4])
+        leg.compliance=c.toeCompliance*.01
+      }
       const arch=c.archFlex,fan=c.metatarsalFan,folds=c.plantarFolds*.01
-      const advanced=arch||fan||folds||c.padCompression||rays.some(({id})=>c[id+'Dip'])
+      const advanced=arch||fan||folds||c.toeSideFill||c.toeGather||c.padCompression||rays.some(({id})=>c[id+'Dip'])
       if(!advanced)continue
       changed=true
       load[side]=c.padCompression*.01
@@ -147,18 +209,26 @@ export function createFootRig(data){
         move(p,k,up,archHeight*a.arch+.00125*bend*a.ballFold-.0011*shin*a.instep)
         move(p,k,width,fanWidth*a.fan)
       }
-      const strength=smooth(0,2,Math.max(Math.abs(arch),Math.abs(fan)*4,folds*20,load[side]*20,
+      const strength=smooth(0,2,Math.max(Math.abs(arch),Math.abs(fan)*4,folds*20,load[side]*20,c.toeGather,
         ...rays.map(({id})=>Math.abs(c[id+'Dip']||0))))
-      separate(p,rays,across,strength)
+      separate(p,leg,across,strength,c.toeGather*.01)
+      if(c.toeSideFill)fillWebs(p,rays,across,c.toeSideFill*.01)
     }
-    if(!changed||!ground)return out
-    let min=Infinity
-    for(let k=1;k<p.length;k+=3)min=Math.min(min,p[k])
-    if(min){
-      for(let k=1;k<p.length;k+=3)p[k]-=min
-      for(let k=1;k<out.joints.length;k+=3)out.joints[k]-=min
+    if(out.footPressure)delete out.footPressure
+    if(changed&&ground){
+      let min=Infinity
+      for(let k=1;k<p.length;k+=3)min=Math.min(min,p[k])
+      if(min){
+        for(let k=1;k<p.length;k+=3)p[k]-=min
+        for(let k=1;k<out.joints.length;k+=3)out.joints[k]-=min
+      }
+      if(load.left||load.right){
+        contact.apply(p,load)
+        // Pressure belongs to this pose. The next call reuses the scratch map.
+        out.footPressure=contact.pressure.slice()
+      }
     }
-    if(load.left||load.right)contact.apply(p,load)
+    for(const leg of feet)if(leg.compliance)leg.contact(p,leg.compliance,ground)
     return out
   }
   return deform

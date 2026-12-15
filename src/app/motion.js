@@ -337,7 +337,7 @@ export function motionPlayback(ctx){
   // GLB and project export use authored state. PNG captures the live frame.
   async function still(fn){
     // A pending bake may deliver its first frame during an async export.
-    const forceStill=!suspended&&(enabled||ctx.dynamics.active())
+    const forceStill=!suspended&&(enabled||ctx.dynamics.active()||ctx.footLift?.active)
     suspended++
     try{
       if(forceStill)ctx.dynamics.hide()
@@ -345,7 +345,7 @@ export function motionPlayback(ctx){
     }finally{
       suspended--
       if(!suspended&&enabled){rendered=-1;last=null;draw()}
-      else if(!suspended&&forceStill)ctx.dynamics.enter()
+      else if(!suspended&&forceStill&&!ctx.footLift?.active)ctx.dynamics.enter()
     }
   }
   async function addFile(){
@@ -703,7 +703,7 @@ export function motionPlayback(ctx){
   return {panel,projectClip,redraw(){rendered=-1;draw()},selectClip,play,step,stop,cancelPreview,pause,still,start,refresh,previewBody,startRoutine,setRoutine,setFullTake,get fullTake(){return fullTake},rememberRoutine,restoreRoutine,
     gameHairClip:baker.gameHairClip,
     hasClip:id=>Object.hasOwn(clips,id),
-    get provisional(){return !!player?.provisional},get clothing(){return clothing},
+    get suspended(){return suspended>0},get provisional(){return !!player?.provisional},get clothing(){return clothing},
     get clothStats(){return baker.stats},get dynamic(){return dynamic},get baking(){return baker.pending},get template(){return template},
     get model(){return dynamic||takePlayer||selected==='Voice'?player?.model:ctx.dynamics.active()||ctx.dynamics.hasGarments()?ctx.dynamics.frame:player?.model},get active(){return enabled},get playing(){return !!direction&&!loading},
     get time(){return time},get id(){return dynamic?template:selected},get loading(){return loading||(!direction&&!!takePlayer?.buffering)}}

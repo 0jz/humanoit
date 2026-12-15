@@ -242,7 +242,6 @@ export function createFitted(body,initial,options={}){
     shell=buildShell(body,patch,shape)
     const reuse=shape.ribbon&&mesh?.material.length===1&&shell.keys.length===1?mesh.material:null
     clear(!!reuse)
-    if((options.movingToeCap||frame.seated||frame.rightToe)&&!shape.ribbon) shell.caps=[toeEnvelope(body,shell,-1),toeEnvelope(body,shell,1)]
     shell.samples=new Uint8Array(shell.count)
     if(knit){
       shell.attrs.knitMagnitude=new Float32Array(shell.baseVertex.length)
@@ -504,8 +503,13 @@ export function createFitted(body,initial,options={}){
       updateGarmentMaterial(mesh.material[i],item.regions[region].material,{...options,type:item.type,region,diagnostic,legOpacity:item.regions.leg?.material.opacity})
     }
     const dt=clamp(seconds||0,0,.05)
-    if(!shell.base||shell.rest!==frame.restPositions){
+    // A clip can enable toe relaxation without changing seam topology.
+    // Keep the mesh, pin state and damage intact when the mode changes.
+    const bridge=!shape.ribbon&&!!(options.movingToeCap||frame.seated||frame.rightToe||frame.airToes)
+    if(!shell.base||shell.rest!==frame.restPositions||bridge!==!!shell.caps){
       dirty=true
+      if(bridge)shell.caps??=[toeEnvelope(body,shell,-1),toeEnvelope(body,shell,1)]
+      else shell.caps=undefined
       shell.rest=frame.restPositions
       shell.base=shell.fitRest(shell.rest)
       if(shell.caps&&shell.rest)for(const cap of shell.caps)cap?.(shell.rest,stockingClearance*.001,shell.base)

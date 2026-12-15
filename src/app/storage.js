@@ -2,6 +2,7 @@ import {tx} from './project-library.js'
 import {athleticKey} from '../epic/definition.js'
 export {listProjects} from './project-library.js'
 import {voiceSlot,checkVoice} from '../motion/voice.js'
+import {restProfile} from '../extremities/rest-profile.js'
 import {checkedFootDetail} from '../extremities/foot-detail.js'
 import {checkDentalIdentity} from '../head/dental-identity.js'
 import {outfitName} from '../clothing/outfits.js'
@@ -205,6 +206,9 @@ export function normalizeProject(input,library){
   checkDentalIdentity(s.head)
   if(source.head&&source.head.lashes==null)s.head.lashes='default'
   s.digits={...s.digits,left:{...s.digits.left},right:{...s.digits.right}}
+  for(const side of ['left','right']){
+    if(s.digits[side].relax!=null)s.digits[side].relax=restProfile(s.digits,side)
+  }
   const sections=source.detail?.sections??source.sections
   if(engine==='epic'&&sections?.units!=null&&sections.units!==legacyDetail.sections.units){
     // Standalone profiles have their own coordinate system. Matching them

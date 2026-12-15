@@ -3,64 +3,65 @@ import {footVeinGLSL} from './foot-veins.js'
 // expansion. These vectors are zero on old projects and outside the feet.
 export const footSkinGLSL=`
 varying vec4 vFootField,vFootVein;
-varying vec2 vFootRelief;
+varying vec4 vFootStyle;
+varying vec4 vFootRelief;
 float footGauss(float x){return exp(-x*x);}
 ${footVeinGLSL}
-float footRidge(vec2 q,float root,float head,float endZ){
-  float t=clamp((q.y-38.)/(endZ-38.),0.,1.);
-  float dx=q.x-mix(root,head,t)-3.*sin(t*3.14159);
-  return (footGauss(dx/3.1)-.32*footGauss(dx/6.6))*(1.-smoothstep(endZ-7.,endZ+16.,q.y));
-}
 void footSkin(inout SkinSample s,vec3 p){
   vec3 q=1000.*vec3(abs(p.x),p.yz);
   float pixel=length(fwidth(q))*.55;
-  if(p.y>.205||dot(abs(vFootField)+abs(vFootVein),vec4(1.))+vFootRelief.x<.0001)return;
+  if(p.y>.205||dot(abs(vFootField)+abs(vFootVein)+abs(vFootRelief),vec4(1.))<.0001)return;
   float x=q.x,y=q.y,z=q.z;
-  float fleck=sin(.161*x+.099*y+.18*z)*sin(.119*z-.131*x+.182*y);
-  float mottling=.5*fleck+.32*sin(.43*x+.57*y+.41*z)*sin(.48*z-.31*x)
-    +.18*sin(1.2*x+1.67*z+.32*y)*(1.-smoothstep(.8,2.,pixel));
+  // Reuse the filtered, irregular complexion already sampled on the
+  // rest mesh. A periodic pigment function reads as stripes on the instep.
+  float fleck=clamp(2.4*s.variation.x,-1.,1.);
+  float mottling=clamp(.73*fleck+1.18*s.variation.y,-1.,1.);
+  // Work relative to the existing complexion, before applying local
+  // flushing and vessel contrast. Both controls taper out at the ankle.
+  float luma=dot(s.pigment,vec3(.2126,.7152,.0722));
+  s.pigment=max(vec3(0.),mix(vec3(luma),s.pigment,1.+.63*vFootRelief.w))*exp2(vFootRelief.z);
   float warm=clamp(vFootField.x,-1.4,1.65);
   s.pigment*=1.+max(warm,0.)*vec3(.071,-.204,-.164)+min(warm,0.)*vec3(-.02,-.145,-.097);
   s.pigment*=1.+mottling*vFootField.y*vec3(.076,.108,.112);
   float plantar=1.-smoothstep(3.,18.,y);
   s.rough=clamp(s.rough+vFootField.w*(.123*plantar-.052+.052*fleck),.1,.96);
   if(vFootVein.w>.001&&pixel<5.){
-    vec2 vessel=footVessels(q,vFootVein.xyz,sign(p.x),pixel);
-    vessel*=vFootVein.w*(1.-smoothstep(2.,5.,pixel));
-    s.pigment*=1.-vessel.x*vec3(.196,.062,.048);
-    s.height+=vessel.y*4.68;
+    vec3 vessel=footVessels(q,vFootVein.xyz,sign(p.x),pixel,vFootStyle.xy);
+    vessel.xy*=vFootVein.w*(1.-smoothstep(2.,5.,pixel));
+    // Absorption is broad and faint. The narrower raised surface uses
+    // the skin's own finish and receives the moving studio lights.
+    // Buried blood attenuates long wavelengths preferentially. Keep the
+    // shallowest crests closer to the surrounding skin tone.
+    vec3 extinction=mix(vec3(.153,.068,.047),vec3(.102,.078,.069),smoothstep(.38,1.18,vessel.z));
+    float absorb=vessel.x*vFootStyle.w;
+    s.pigment*=exp(-extinction*absorb/(1.+.31*absorb));
+    float ridge=vessel.y*vFootStyle.z;
+    s.height+=13.4*ridge/(1.+.50*ridge);
   }
-  if(vFootRelief.x>.001){
-    float ridges=1.25*footRidge(q.xz,119.,137.,152.)+footRidge(q.xz,125.,157.,145.)
-      +footRidge(q.xz,131.,176.,135.)+.84*footRidge(q.xz,137.,191.,124.)
-      +.72*footRidge(q.xz,143.,203.,111.);
-    float height=vFootRelief.x*ridges*(.9+.12*fleck);
-    s.height+=5.6*height;
-    s.pigment*=1.+.063*height;
-  }
+  // The mesh already carries the tendons. A second set of narrow
+  // ridges in the normal and pigment channels doubled their contrast.
+  // Let the raised skin catch a little more light as it stretches.
+  s.rough=max(.10,s.rough-.016*min(vFootRelief.x,1.));
   if(vFootRelief.y>.001){
-    // As the heel lifts, successive shallow folds fan from the outer
-    // metatarsal toward the dorsal surface. Keep each valley short.
-    float distanceToJoint=z+.04*(x-188.)+.28*(y-24.)-106.;
-    float edge=smoothstep(161.,198.,x)*smoothstep(5.,15.,y)*(1.-smoothstep(31.,49.,y));
-    float envelope=footGauss(distanceToJoint/18.)*edge;
-    float wave=distanceToJoint*.94+.006*distanceToJoint*distanceToJoint+.51*sin(.17*y+.06*x)+.26*fleck+.42*sin(.38*z+.28*y);
-    float wrinkle=pow(.5+.5*cos(wave),3.);
-    float bank=.5+.5*sin(wave);
-    float gain=envelope*vFootRelief.y*(1.-smoothstep(1.4,3.3,pixel))*(.87+.22*fleck+.16*sin(.41*z+.31*x));
-    s.height+=gain*(3.45*bank-6.95*wrinkle);
-    s.pigment*=1.+gain*(.085*bank-.34*wrinkle);
+    // Two short, diverging creases localized to the outer ball, only
+    // during flexion. Leave the long surface between the tendons clear.
+    vec3 u=q-vec3(192.,22.,106.);
+    float offset=u.z+.15*u.x+.28*u.y+.007*u.x*u.x+.36*fleck;
+    float fold=footGauss(offset/1.3)*footGauss(u.x/13.)
+      +.56*footGauss((offset-5.+.29*u.x)/.93)*footGauss((u.x-5.)/8.);
+    float gain=vFootRelief.y*footGauss(u.y/13.)*(1.-smoothstep(1.,2.6,pixel));
+    s.height-=4.1*gain*fold;
+    s.pigment*=1.-min(.35,.22*gain*fold);
   }
-  // Transverse toe folds and oblique instep lines flare under compression.
-  float along=z+.36*(x-145.)+.0031*(x-146.)*(x-146.);
-  float toes=footGauss((along-177.)/9.)+.73*footGauss((along-149.)/11.);
-  float instep=footGauss((z+.33*x-.35*y-111.)/24.)*smoothstep(17.,38.,y);
-  float heel=footGauss((z+44.)/12.)*footGauss((y-23.)/18.);
-  float coord=mix(along-.27*y,y+.11*x,smoothstep(.1,.5,heel));
-  float w=1.54*coord+.68*sin(.36*coord+.09*x)+.86*sin(.15*x+.11*y)+.48*fleck;
-  float valley=pow(max(0.,.5+.5*cos(w)),6.);
-  float line=vFootField.z*(toes+.72*instep+.42*heel)*(1.-smoothstep(.68,2.35,pixel))*(.72+.28*fleck);
-  s.height+=line*(.27*sin(w)-2.03*valley);
-  s.pigment*=1.-min(.36,.117*line*valley);
+  // Only compressed dorsal skin bunches into small folds. No transverse
+  // stroke through the relaxed toes, even with flexion lines turned up.
+  if(vFootField.z>.6&&z>122.&&pixel<1.4){
+    vec2 u=q.xz-vec2(135.,181.);
+    vec2 v=q.xz-vec2(180.,158.);
+    float fold=footGauss(u.x/5.9)*footGauss((u.y+.13*u.x+.031*u.x*u.x+.55*fleck)/1.1)
+      +.52*footGauss(v.x/3.4)*footGauss((v.y+.51*v.x+.38*fleck)/.86);
+    float depth=fold*smoothstep(.60,1.54,vFootField.z)*smoothstep(12.,21.,y);
+    s.height-=1.8*depth*(1.-smoothstep(.35,1.4,pixel));
+  }
 }
 `

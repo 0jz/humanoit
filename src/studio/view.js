@@ -129,6 +129,19 @@ export function cameraTools(stage,host){
         return move(v,distance,Math.atan2(normal.x,normal.z),Math.asin(clamp(normal.y,-.998,.998)),animated)
       }
     }
+    if(crop==='feet'&&body.engine==='epic'&&['dorsal','toes','profile'].includes(angle)){
+      // Use the foot's own heading even for a turned-out stance. Leave
+      // room for the complete lift when switching views mid-gesture.
+      const sign=side==='right'?-1:1,suffix=sign>0?'_l':'_r'
+      const at=name=>new T.Vector3().fromArray(m.joints,3*joint(name+suffix))
+      const ankle=at('foot'),ball=at('ball'),axis=ball.clone().sub(ankle)
+      const [along,yaw,pitch,span]=angle==='dorsal'?[.76,-.1,1.03,.31]:
+        angle==='toes'?[1.03,-.34,.62,.25]:[.92,1.04,.23,.32]
+      v.copy(ankle).lerp(ball,along).add(stage.figure.group.position)
+      v.y+=.014
+      const height=span*clamp(axis.length()/.145,.83,1.22)/Math.min(1,stage.camera.aspect/.78)
+      return move(v,height/(2*Math.tan(stage.camera.fov*Math.PI/360)),Math.atan2(axis.x,axis.z)+sign*yaw,pitch,animated)
+    }
     if(angle==='surface'&&body.engine==='epic'&&crop==='feet'){
       const sign=side==='right'?-1:1,suffix=sign>0?'_l':'_r'
       const forward=dir.fromArray(m.joints,joint('ball'+suffix)*3)

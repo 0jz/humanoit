@@ -25,6 +25,10 @@ export function applyParts(current,source,part){
     attachment(state,source,'body')
     for(const side of [null,'left','right']){
       const from=side?source.digits[side]:source.digits,to=side?state.digits[side]:state.digits
+      if(side){
+        if(from.relax)to.relax=copy(from.relax)
+        else delete to.relax
+      }
       for(const c of digitControls)if(c.kind==='shape'){
         if(Object.hasOwn(from,c.id))to[c.id]=from[c.id]
         else delete to[c.id]

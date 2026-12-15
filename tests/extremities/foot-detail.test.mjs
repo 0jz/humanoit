@@ -65,7 +65,7 @@ test('pressure suppresses relief and causes transient warmth after release, then
 test('lateral folds follow forefoot bend and release in neutral',()=>{
   const {footRelief}=mesh.geometry.attributes
   const layer=createFootDetail({body,mesh})
-  const activation=()=>footRelief.array.reduce((max,x,i)=>i%2===1?Math.max(max,x):max,0)
+  const activation=()=>footRelief.array.reduce((max,x,i)=>i%4===1?Math.max(max,x):max,0)
   layer.update({positions:body.anchor.slice()})
   assert.equal(activation(),0)
   const bent=body.anchor.slice()

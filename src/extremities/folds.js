@@ -1,12 +1,58 @@
 // Stabilize compression on the palm side of each hinge. Anchoring patches
 // to the source surface keeps pressure continuous as a bend is animated.
 import {Quaternion,Vector3} from 'three'
-import {topology,smooth} from '../math/mesh.js'
+import {topology,smooth,normals} from '../math/mesh.js'
 import {fingers,toes,controlsFor} from './controls.js'
 import {createFootRig} from './foot-rig.js'
 import {createToeContact} from './pads.js'
 
 const band=(x,a,b)=>smooth(b,a,Math.abs(x))
+// The crease needs room to shorten in the flexion plane, but averaging
+// across that plane narrows the entire digit. Estimate where the plantar
+// surface folds back against itself in material space. Use that same mask
+// throughout a gesture so a near-contact cannot flicker across frames.
+function toeClearance(data){
+  const {anchor:p,triangles,jointNames,jointIds,offsets}=data
+  const normal=normals(p,triangles)
+  const free=new Float32Array(p.length/3),owner=new Int8Array(free.length)
+  const samples=[]
+  // Interdigital contact is a separate constraint. Only the same digit
+  // and the ball of the foot can form the opposed walls of this flexure.
+  const digit=jointNames.map(name=>toes.indexOf(name.split('_')[0]))
+  for(let k=0;k<p.length;k+=3){
+    if(p[k+1]>.06||p[k+2]<.08)continue
+    const i=k/3
+    owner[i]=digit[jointIds[offsets[i]]]??-1
+    free[i]=.007
+    samples.push(k)
+  }
+  // Sweep each nearby pair once. Exclude the opposite side of the
+  // same solid pad by checking that the normals face into the gap.
+  samples.sort((a,b)=>p[a]-p[b])
+  for(let a=0;a<samples.length;a++){
+    const i=samples[a]
+    for(let b=a+1;b<samples.length;b++){
+      const j=samples[b],dx=p[j]-p[i]
+      if(dx>.007)break
+      const dy=p[j+1]-p[i+1],dz=p[j+2]-p[i+2]
+      const distance2=dx*dx+dy*dy+dz*dz
+      if(distance2>=.007**2)continue
+      if(owner[i/3]>=0&&owner[j/3]>=0&&owner[i/3]!==owner[j/3])continue
+      const dot=normal[i]*normal[j]+normal[i+1]*normal[j+1]+normal[i+2]*normal[j+2]
+      if(dot>-.25)continue
+      const facing=dx*(normal[i]-normal[j])+dy*(normal[i+1]-normal[j+1])+dz*(normal[i+2]-normal[j+2])
+      if(facing<=0)continue
+      const distance=Math.sqrt(distance2)
+      free[i/3]=Math.min(free[i/3],distance)
+      free[j/3]=Math.min(free[j/3],distance)
+    }
+  }
+  // Keep the original smoothing in tight folds. Release the transverse
+  // component gradually between 3 and 7 mm, retaining a little damping.
+  for(const k of samples)free[k/3]=.8*smooth(.003,.007,free[k/3])
+  return free
+}
+
 export function createFolds(data){
   const {anchor,jointNames,jointRotation,jointBase}=data
   const {offsets,neighbors}=data.topology??topology(anchor.length/3,data.triangles)
@@ -42,11 +88,12 @@ export function createFolds(data){
         patches.push({id,level,hand,patch})
       }
     }
-    return {side,patches,resolve:createToeContact(data,sign)}
+    return {side,patches,ball:jointNames.indexOf('ball'+tag),across:new Vector3(),resolve:createToeContact(data,sign)}
   })
   const source=new Float32Array(anchor.length),mask=new Float32Array(anchor.length/3)
   const active=new Uint32Array(mask.length)
-  let footRig
+  let footRig,clearance
+  const turn=new Quaternion()
   return function finish(out,values,options={}){
     const {ground=true}=options
     const enhance=()=>{
@@ -111,7 +158,21 @@ export function createFolds(data){
         pos[k]=source[k]*(1-w)+x*m;pos[k+1]=source[k+1]*(1-w)+y*m;pos[k+2]=source[k+2]*(1-w)+z*m
       }
     }
-    for(let j=0;j<n;j++)mask[active[j]]=0
+    // Project the relaxation displacement, not the whole position,
+    // onto the posed hinge plane. This preserves the local shaft width
+    // as the foot rolls without changing the hand or the keyed skeleton.
+    for(const {ball,across} of sides){
+      if(ball>=0)across.set(0,0,1).applyQuaternion(turn.fromArray(out.rotations,4*ball)).normalize()
+    }
+    for(let j=0;j<n;j++){
+      const i=active[j],k=i*3
+      mask[i]=0
+      if(anchor[k+1]>.06||anchor[k+2]<.08)continue
+      clearance??=toeClearance(data)
+      const {x,y,z}=sides[anchor[k]>0?0:1].across
+      const amount=clearance[i]*(x*(source[k]-pos[k])+y*(source[k+1]-pos[k+1])+z*(source[k+2]-pos[k+2]))
+      pos[k]+=amount*x;pos[k+1]+=amount*y;pos[k+2]+=amount*z
+    }
     for(const [resolve,c] of contacts)resolve(out,c)
     if(!ground)return enhance()
     let floor=Infinity

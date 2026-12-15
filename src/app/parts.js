@@ -1,4 +1,6 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {toeOutline} from './toe-outline.js'
+import {liftButtons,footStudies,restPanel} from './foot-identity.js'
 import {footDetailPanel,resetFootSurface,copyFootSurface} from './foot-detail-panel.js'
 import {clothingPanel,garmentLibrary} from '../clothing/panel.js'
 import {freeMove} from '../posing/ik.js'
@@ -9,7 +11,7 @@ import {nixiePicker} from './nixie/picker.jsx'
 import {Color} from 'three'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {defaults} from '../portrait/complexion.js'
-import {restoreKeys,restoreNailPolish} from './reset.js'
+import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
@@ -183,20 +185,27 @@ export function partsPanel(ctx){
   const restore=(fields,polish=false)=>ctx.edit(s=>{
     const base=ctx.origin.state
     if(polish)restoreNailPolish(s,base)
-    if(surface&&fields===subset)resetFootSurface(ctx,s)
+    if(surface&&fields===subset){
+      resetFootSurface(ctx,s)
+      for(const k of active)restoreKeys(s.digits[k],base.digits[k],['relax'])
+    }
     for(const {id} of fields){
       if(ctx.side==='both'){
         restoreKeys(s.digits,base.digits,[id])
         for(const k of active)restoreKeys(s.digits[k],base.digits[k],[id])
-      }else put(s,id,saved(base,id)[0])
+      }else copyDigitValue(s.digits,side,base.digits,side,id)
     }
   })
   function preset(values){
     ctx.edit(s=>{
-      for(const c of subset)put(s,c.id,values[c.id]??0)
+      for(const {id} of subset){
+        if(side!=='both'&&values[id]==null&&s.digits[id]==null)delete s.digits[side][id]
+        else put(s,id,values[id]??0)
+      }
     },'commit',{panel:true})
   }
   const laterality=choose('Edit side',sides,ctx.side,v=>{
+    if(ctx.footLift.side&&v!=='both'&&ctx.footLift.side!==v)ctx.footLift.cancel()
     ctx.side=v;ctx.panel(true);ctx.focus(area.toLowerCase())
   })
   const panel=div('param-body')
@@ -205,9 +214,14 @@ export function partsPanel(ctx){
   if(ctx.side==='both')top.append(info('Each change applies to both sides. Other left and right values stay independent.'))
   else top.append(button('Copy to '+(ctx.side==='left'?'right':'left'),()=>ctx.edit(s=>{
     const to=ctx.side==='left'?'right':'left'
-    if(surface)copyFootSurface(s,ctx.side,to)
-    for(const c of subset)s.digits[to][c.id]=read(c.id)
+    if(surface){
+      copyFootSurface(s,ctx.side,to)
+      restoreKeys(s.digits[to],s.digits[ctx.side],['relax'])
+    }
+    for(const {id} of subset)copyDigitValue(s.digits,to,s.digits,ctx.side,id)
   }),'FlipHorizontal2','secondary fill'))
+  if(area==='Feet')top.append(liftButtons(ctx))
+  if(surface)top.append(footStudies(ctx))
   if(pose){
     const list=Object.entries(digitPresets).filter(([,p])=>p.area===area)
     top.append(div('chip-grid',list.map(([id,p])=>{
@@ -217,7 +231,8 @@ export function partsPanel(ctx){
     })))
   }
   panel.append(top)
-  if(surface)panel.append(footDetailPanel(ctx))
+  if(surface)panel.append(toeOutline(ctx),restPanel(ctx),footDetailPanel(ctx))
+  else if(area==='Feet')panel.append(restPanel(ctx))
   if(!pose)panel.append(section(ctx,'Overall size · both sides',overallSizes[area].map(([id,label])=>
     component(ctx,{id,label,min:-100,max:100,step:1,unit:'%'},s=>s.detail,{inspect:true,onSet:s=>s.custom=true})),true))
   const groups=Object.entries(groupBy(subset))

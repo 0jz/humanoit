@@ -1,5 +1,6 @@
 // A local preview owns its own pose buffers. The editable frame, DNA solve,
 // extractions and undo history remain available while it plays.
+import {airToes,keepAirToes} from '../dynamics/air-toes.js'
 import {configure} from '../posing/poses.js'
 import {digitAngles} from '../extremities/angles.js'
 import {seatedSolver,seatedExpression} from './sitting.js'
@@ -21,6 +22,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
   const d=new Float64Array(body.jointNames.length*9)
   const shades=new Float32Array(model.positions.length)
   let frame,at
+  const relax=bodyMoves&&!seated&&!captureLocal&&airToes(body,model,s.digits)
   const physics=bodyMoves?softBodyMotion(body,model.rest):null
   function pose(time,seek=false){
     const keys=sample(time)
@@ -40,6 +42,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
       if(keys.pupil!=null)current.pupil=keys.pupil
     }else current=surface?{...model,...surface}:model
     if(current!==model)current.normals=normals(current.positions,body.triangles,shades)
+    if(relax)current=relax(current,true)
     at=time;frame=current
     return frame
   }
@@ -70,6 +73,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
         if(offset.some(n=>Math.abs(n)>1e-10))project.poseOffsets[name]=offset
       }
       if(!seated)for(const c of digitControls)if(c.kind==='pose')for(const digits of [project.digits,project.digits.left,project.digits.right])delete digits[c.id]
+      if(frame.airToePose)keepAirToes(project,frame.airToePose)
       project.pose=seated?'sitting':'a';project.amount=100
     }
     if(face){

@@ -203,22 +203,32 @@ export async function createSurface(body,{studio=false}={}){
   material.addEventListener('dispose',lips.dispose)
   uniforms.skinMicro={value:micro.texture}
   material.addEventListener('dispose',micro.release)
-  const attributes={footRelief:new T.BufferAttribute(new Float32Array(n*2),2),footField:new T.BufferAttribute(new Float32Array(n*4),4),footVein:new T.BufferAttribute(new Float32Array(n*4),4),optics,lipBand:lipField(body),features:new T.BufferAttribute(featureMasks(body),4),form:new T.BufferAttribute(body.anchor,3),cut:new T.BufferAttribute(garmentField(body),2),pigment,shade:new T.BufferAttribute(ao,2)}
+  // Shared attributes are also expanded at UV seams and in the export baker.
+  const attributes={
+    footRelief:new T.BufferAttribute(new Float32Array(n*4),4),
+    footField:new T.BufferAttribute(new Float32Array(n*4),4),
+    footVein:new T.BufferAttribute(new Float32Array(n*4),4),
+    footStyle:new T.BufferAttribute(new Float32Array(n*4),4),
+    optics,lipBand:lipField(body),features:new T.BufferAttribute(featureMasks(body),4),
+    form:new T.BufferAttribute(body.anchor,3),cut:new T.BufferAttribute(garmentField(body),2),
+    pigment,shade:new T.BufferAttribute(ao,2)
+  }
   const attrs=`
     attribute vec3 form,pigment,lipBand;
     varying vec2 vTileUV;
     varying vec3 vLipBand;
-    attribute vec2 shade,optics,footRelief;
-    varying vec2 vFootRelief;
+    attribute vec2 shade,optics;
+    attribute vec4 footRelief;
+    varying vec4 vFootRelief;
     centroid varying vec2 vOptics;
     attribute vec2 cut;
-    attribute vec4 features,footField,footVein;
-    varying vec4 vFootField,vFootVein;
+    attribute vec4 features,footField,footVein,footStyle;
+    varying vec4 vFootField,vFootVein,vFootStyle;
     varying vec4 vFeatures;
     varying vec2 vCut;
     varying vec3 vForm,vPigment;
     varying vec2 vShade;`
-  const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein;'
+  const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;'
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
@@ -269,6 +279,10 @@ export async function createSurface(body,{studio=false}={}){
       vec3 stepN=sign(det)*((dFdx(bump)*strain+grad.x)*bx+(dFdy(bump)*strain+grad.y)*by);
       normal=normalize(max(1.e-10,abs(det))*normal-stepN);
       normal=mapNormal(dx,dy,skinMacroNormal,normal,surface.mapped,skinExposure,surface.cloth*(1.-clayMode));
+      // Resolve the broader ridges in diffuse lighting as well as in the
+      // oil highlight. Keep this local to exposed dorsal skin.
+      float dorsal=skinExposure*smoothstep(.02,.6,max(vFootRelief.x,vFootVein.w*vFootStyle.z));
+      if(dorsal>0.)skinMacroNormal=normalize(mix(skinMacroNormal,normal,.62*dorsal));
       if(atSeal && dot(normal,facet)<.12)
         normal=normalize(normal+(.12-dot(normal,facet))*facet);
       `)

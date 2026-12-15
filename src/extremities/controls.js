@@ -56,6 +56,9 @@ for(const [i,id] of fingers.entries()){
 }
 action(feet,'Action','toeCurl','Curl toes',-100,100)
 action(feet,'Action','toeFan','Splay toes',-58,100)
+action(feet,'Sole','toeCompliance','Contact softness')
+action(feet,'Sole','toeSideFill','Soft tissue between toes')
+action(feet,'Action','toeGather','Draw toes together')
 action(feet,'Action','toeLift','Lift toes')
 angle(feet,'Ankle','ankleFlex','Dorsiflexion',-48,27)
 angle(feet,'Ankle','ankleRoll','Inversion',-20,32)
@@ -72,11 +75,17 @@ shape(feet,'Ankle','ankleDepth','Depth',-15,18)
 shape(feet,'Ankle','ankleBone','Ankle bones',-2,2.5,'mm',.1)
 shape(feet,'Sole','forefootWidth','Ball width',-14,16)
 shape(feet,'Sole','forefootTaper','Forefoot taper',-15,14)
+shape(feet,'Sole','innerBall','Inner ball fullness',-4,5,'mm',.1)
+shape(feet,'Sole','outerBall','Outer ball fullness',-4,5,'mm',.1)
+shape(feet,'Sole','instepFullness','Instep fullness',-5,7,'mm',.1)
 shape(feet,'Sole','ballDepth','Ball depth',-16,20)
 shape(feet,'Sole','heelWidth','Heel width',-18,20)
 shape(feet,'Sole','heelDepth','Heel projection',-5,7,'mm',.1)
 shape(feet,'Sole','archHeight','Arch height',-5,11,'mm',.1)
 shape(feet,'Sole','archWidth','Midfoot width',-14,16)
+shape(feet,'Sole','toeWebDepth','Toe web depth',-4,7,'mm',.1)
+shape(feet,'Sole','toePacking','Close-set toes',0,100)
+shape(feet,'Sole','toeJointFullness','Toe joint fullness',-1,2.5,'mm',.1)
 shape(feet,'Sole','toeSpacing','Toe spacing',0,2.8,'mm',.1)
 for(const [i,id] of toes.entries()){
   const group=labels[i+5]
@@ -89,7 +98,20 @@ for(const [i,id] of toes.entries()){
 for(const [i,id] of [...fingers,...toes].entries()){
   const group=labels[i],area=i<5?hands:feet
   shape(area,group,id+'Length','Length',-22,24)
+  if(area===feet){
+    shape(feet,group,id+'Heading','Resting angle',i===5?-8:-5,i===5?10:5,'°',.1)
+    if(i===5){
+      shape(feet,group,'bigtoeProminence','Inner prominence',-1.5,4,'mm',.1)
+      shape(feet,group,'bigtoeRestRoll','Resting roll',-10,10,'°',.1)
+    }
+  }
   shape(area,group,id+'Width','Width',-20,20)
+  if(area===feet){
+    shape(feet,group,id+'ShaftWidth','Shaft width',-18,24)
+    shape(feet,group,id+'JointWidth','Joint width',-18,24)
+    shape(feet,group,id+'PulpWidth','Tip fullness',-20,32)
+    shape(feet,group,id+'PulpBias','Tip bias toward little toe',-20,20)
+  }
   shape(area,group,id+'Depth','Depth',-18,22)
   shape(area,group,id+'Taper','Tip taper',-18,24)
   shape(area,group,id+'Offset','Side offset',i<5?-3:-1.5,i<5?3:1.5,'mm',.1)

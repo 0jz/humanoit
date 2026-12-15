@@ -74,7 +74,7 @@ float patchAt(vec2 p,vec2 center,vec2 size){
 }
 struct SkinSample {
  vec3 pigment; MicroSample relief;
- float oil; float sweat; float rough; float height; vec2 fold;
+ float oil; float sweat; float rough; float height; vec2 fold; vec2 variation;
 };
 SkinSample sampleSkin(vec3 p,vec3 base){
   vec2 q=vec2(abs(p.x),p.y-1.6)*1000.;
@@ -152,6 +152,7 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
   SkinSample sampleData;
   sampleData.relief=relief;
+  sampleData.variation=vec2(broad.g,fine.g)-.5;
   vec4 chart=sampleLipChart(p);
   sampleData.fold=vec2(chart.r,chart.a)*lipResponse.y*lipControls.y;
   sampleData.pigment=complexionColor(clamp(mix(tone,varied,zone),.001,1.),p,fine,skinRegion.w,chart.g);

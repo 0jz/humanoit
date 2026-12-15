@@ -59,7 +59,9 @@ export function clothingWorkspace(ctx){
   const resting=restQueue({
     instances:()=>instances().filter(({item})=>canAutoFit(item)),
     allowed:()=>shown()&&!ctx.motion.active&&!ctx.motion.dynamic&&!bake&&!previewGroup,
-    busy:()=>publication||ctx.pending||ctx.loading||gestures?.dragging,
+    // Hold completed drapes during a foot lift. Refresh would otherwise
+    // refit the outfit to the inspection pose and replace its preview.
+    busy:()=>publication||ctx.pending||ctx.loading||ctx.footLift?.active||gestures?.dragging,
     async solve(item,snapshot,signal){
       const {positions,stats}=await solveStill(item,snapshot,signal,{interactive:false})
       const result=packDrape(snapshot,positions)
@@ -154,7 +156,7 @@ export function clothingWorkspace(ctx){
     return Array.from(records.values()).filter(r=>r.instance.group.visible&&r.item.visible)
   }
   function awake(){
-    if(ctx.bodyPreview||publication||playback())return false
+    if(ctx.bodyPreview||ctx.footLift?.active||publication||playback())return false
     if(!shown()||ctx.motion.active||!records.size||!instances().length)return false
     if(pulled.size||running||gestures?.dragging&&mode!=='slide'||touched||editing()&&ctx.dynamics.recovering())return true
     return !paused&&instances().some(r=>r.instance.active)
@@ -336,7 +338,9 @@ export function clothingWorkspace(ctx){
     if(!publication&&look.hair==='studio'&&!look.bodyEditing&&(!dt||!request))hairFit.remember(frame)
     return underLayer(look,items)
   }
-  function previewSurface(surface){
+  // A foot lift keeps ctx.model in the authored pose. Knit anchors must
+  // sample the positions and normals of the displayed pose instead.
+  function previewSurface(surface,pose=ctx.model){
     const loose=[]
     const shells=surface.pose&&!garmentDrag?new Map():null
     for(const {instance} of instances()){
@@ -348,7 +352,7 @@ export function clothingWorkspace(ctx){
     }
     if(loose.length){
       garmentDrag??=garmentPreview(ctx.body,ctx.model,surface.base,loose,shells)
-      garmentDrag(surface,ctx.model)
+      garmentDrag(surface,pose)
     }
   }
   function detachPreview(){
@@ -375,7 +379,9 @@ export function clothingWorkspace(ctx){
     // this derived visibility out of project data and undo history.
     if(look.clothing!==false&&!hasClothing(ctx.s))look={...look,clothing:false}
     if(look.bodyEditing)return underLayer(look,ctx.s.wardrobe?.items??[])
-    garmentDrag?.();garmentDrag=null
+    // During publication the original garments are detached. Their
+    // preview bindings still belong to the pose we are about to restore.
+    if(!publication){garmentDrag?.();garmentDrag=null}
     const preview=frame.preview
     if(!publication&&gestures?.dragging&&((preview||ctx.motion.active)&&!movingTest()||
       previewGroup!==preview?.group||!selected()?.visible||look.clothing===false))gestures.cancel()
