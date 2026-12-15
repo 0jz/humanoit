@@ -87,3 +87,22 @@ test('pose-dependent lash groups preserve roots across a blink and reset exactly
     assert.deepEqual(pose(0,1),neutral)
   }finally{portrait.dispose()}
 })
+
+test('key warmth preserves luminance, never tints fill or rim light and resets on mood changes',()=>{
+  const rig=makeLight(new T.Scene())
+  const original=rig.setMood('daylight')
+  const key=rig.key.color.clone()
+  const others=()=>[rig.hemi,rig.fill,rig.edge,rig.back].map(l=>l.color.clone())
+  const baseline=others()
+  const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b
+  for(const keyWarmth of [-100,-45,30,100]){
+    rig.setMood('daylight',{keyWarmth})
+    const c=rig.key.color
+    assert.ok(Math.abs(luminance(c)-luminance(key))<1e-8)
+    assert.ok((c.r-key.r)*keyWarmth>0&&(c.b-key.b)*keyWarmth<0)
+    assert.equal(rig.key.intensity,original.key[1])
+    assert.deepEqual(others(),baseline)
+  }
+  rig.setMood('daylight')
+  assert.deepEqual(rig.key.color,key)
+})

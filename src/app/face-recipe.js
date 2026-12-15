@@ -11,7 +11,7 @@ const keys=[...new Set([
   ...accents.map(c=>c.id),'skin','skinLibrary','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
   'creatorLashes','creatorDental','creatorMakeup','makeupBase'
 ])]
-const lights=['light','lightAngle','keyElevation','keyPower','fillPower','edgePower','ambientPower','exposure']
+const lights=['light','lightAngle','keyElevation','keyPower','keyWarmth','fillPower','edgePower','ambientPower','exposure']
 const pick=(source,fields)=>Object.fromEntries(fields.filter(k=>Object.hasOwn(source,k)).map(k=>[k,source[k]]))
 function replace(target,fields,source){
   for(const k of fields){

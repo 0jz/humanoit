@@ -1,6 +1,7 @@
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {fetchRuntime} from '../epic/package-reader.js'
-import {footSkinGLSL} from '../extremities/foot-skin.js'
+import {ankleGain} from '../extremities/dorsal-contours.js'
+import {footSkinGLSL,updateFootFinish} from '../extremities/foot-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
 import {baseColor,baseLayerGLSL,studioTint} from './base-layer.js'
 import {slotSurface,slotSurfaceGLSL} from './slot-surface.js'
@@ -173,7 +174,8 @@ export async function createSurface(body,{studio=false}={}){
     ...slots.uniforms,
     studioFabric:{value:new T.Color()},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
-    skinColor:{value:new T.Color()},
+    ankleGain:{value:new T.Vector2()},
+    skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},
     tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
@@ -383,6 +385,9 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.baseLayer.value=base
     uniforms.tailored.value=body.engine==='epic'&&!!look.tailored
     uniforms.seamTension.value=(look.seamTension??70)/70
+    const feet=look.footDetail
+    uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))
+    updateFootFinish(uniforms.footFinish.value,feet)
     uniforms.skinColor.value.set(look.skin)
     refreshBaseTint()
     uniforms.knitOpacity.value=base?0:look.stockings*.01

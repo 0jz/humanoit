@@ -35,6 +35,49 @@ function profile(path,x,y,z,spread){
   return at(4)*bell(lateral)*bell(vertical)
 }
 
+// A shallow channel between the lateral ankle and the raised front of
+// the joint. Follow the sloping surface into the shin in rest space.
+// Each lobe has a rest centre, radii, lateral/vertical slope along
+// the foot, and height in mm. Skin triangles here span several mm.
+// Share displacement between the physical mesh and a continuous normal
+// detail so the crest survives interpolation without doubling its height.
+const ankleLobes=[
+  [[159,83,30],[14,7.1,39],[.30,.42],3.9],
+  [[163,76,18],[12,6.9,13],[0,.26],-3.24],
+  [[165,61,11],[13,11,18],[0,.1],2.7]
+]
+const meshFraction=.49
+const percent=v=>Number.isFinite(v)?Math.min(100,Math.max(0,v)):0
+export function ankleGain(d){
+  return .01*percent(d?.ankleRidge)*(1-.0052*percent(d?.cushion))
+}
+function ankleProfile(x,y,z){
+  let sum=0
+  for(const [[a,b,c],[rx,ry,rz],[sx,sy],h] of ankleLobes){
+    const dz=z-c,u=(x-a+sx*dz)/rx,v=(y-b+sy*dz)/ry,w=dz/rz
+    sum+=h*Math.exp(-u*u-v*v-w*w)
+  }
+  return sum*meshFraction
+}
+
+const vector=values=>'vec'+values.length+'('+values.map(v=>v.toFixed(4)).join(',')+')'
+// The Studio shader converts one height unit to 0.105 mm.
+export const ankleNormalGLSL=`
+uniform vec2 ankleGain;
+float ankleLobe(vec3 p,vec3 center,vec3 radius,vec2 slope){
+  vec3 q=p-center;
+  q.xy+=slope*q.z;
+  q/=radius;
+  return exp(-dot(q,q));
+}
+float ankleHeight(vec3 p){
+  float h=0.;
+  ${ankleLobes.map(([center,radius,slope,h])=>
+    'h+='+h.toFixed(4)+'*ankleLobe(p,'+vector(center)+','+vector(radius)+','+vector(slope)+');').join('\n  ')}
+  return h*${((1-meshFraction)/.105).toFixed(6)};
+}
+`
+
 export function dorsalContours(x,y,z,d,routes,tendons){
   const cover=d.cushion*.01,spread=1+.5*cover
   let tips=0,medial=0
@@ -54,6 +97,7 @@ export function dorsalContours(x,y,z,d,routes,tendons){
   // instead of tracing a narrow stripe on the crest.
   const flush=bell((x-204)/14)*bell((z-110)/17)*bell((y-21)/11)
   const warmth=.01*(.43*medial*d.medialWarmth+.78*flush*d.outerFlush)
-  const relief=.01*(edge*d.outerSweep-(2.3*hollow-1.64*shoulder)*d.ankleHollow)*(1-.52*cover)
+  const ankle=d.ankleRidge?ankleGain(d)*ankleProfile(x,y,z):0
+  const relief=ankle+.01*(edge*d.outerSweep-(2.3*hollow-1.64*shoulder)*d.ankleHollow)*(1-.52*cover)
   return {relief,warmth,tendon:tips*(1-.62*cover)}
 }

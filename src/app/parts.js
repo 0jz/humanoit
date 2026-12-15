@@ -123,7 +123,7 @@ export function stylePanel(ctx){
     const params=[
       ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,defaultKeyElevation,'°'],
       ['exposure','Exposure',-2,2,0,'EV',.05],['keyPower','Key light',0,200,100,'%'],
-      ['fillPower','Fill light',0,200,100,'%'],['edgePower','Rim light',0,200,100,'%'],
+      ['keyWarmth','Key warmth',-100,100,0,'%'],['fillPower','Fill light',0,200,100,'%'],['edgePower','Rim light',0,200,100,'%'],
       ['ambientPower','Ambient light',0,200,100,'%']
     ].map(([id,label,min,max,v,unit,step=1])=>component(ctx,{id,label,min,max,unit,step,default:v},look))
     panel.append(qualityPanel(ctx),div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,

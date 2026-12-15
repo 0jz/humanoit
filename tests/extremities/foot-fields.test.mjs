@@ -1,5 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {Vector4} from 'three'
+import {updateFootFinish} from '../../src/extremities/foot-skin.js'
 import {checkedFootDetail,createFootDetail} from '../../src/extremities/foot-detail.js'
 
 // Small synthetic material patches, in millimetres. No package required.
@@ -150,4 +152,27 @@ test('motion lifts the matching extended path and preserves a neighbouring tendo
   const moved=sample(curled).positions
   assert.ok(moved[13]>original[13]+.0004)
   assert.equal(moved[22],original[22])
+})
+
+test('ankle definition raises the front rim and leaves a recess behind it without tinting the skin',()=>{
+  const points=[[159,83,30],[159,83,31],[160,83,30],[163,76,18],[163,76,19],[164,76,18]]
+  const faces=[0,1,2,3,4,5]
+  const base={bone:0,achilles:0,muscle:0,tendon:0}
+  const plain=patch(points,base,faces).sample()
+  const lean=patch(points,{...base,ankleRidge:85},faces).sample()
+  const padded=patch(points,{...base,ankleRidge:85,cushion:100},faces).sample()
+  assert.ok(lean.positions[1]>plain.positions[1]+.001)
+  assert.ok(lean.positions[10]<plain.positions[10]-.001)
+  assert.ok(padded.positions[1]<lean.positions[1])
+  assert.ok(padded.positions[10]>lean.positions[10])
+  assert.deepEqual(plain.fields,lean.fields)
+})
+
+test('matte and undertone have neutral defaults and do not leak between sides or projects',()=>{
+  const uniform=new Vector4()
+  const finish=settings=>updateFootFinish(uniform,settings).toArray()
+  assert.deepEqual(finish(checkedFootDetail({left:{veins:60}})),[0,0,0,0])
+  assert.deepEqual(finish({left:{matte:50,rose:-25},right:{matte:75,rose:25}}),[.5,-.25,.75,.25])
+  assert.deepEqual(finish({right:{matte:120,rose:-120}}),[0,0,1,-1])
+  assert.deepEqual(finish(),[0,0,0,0])
 })

@@ -7,7 +7,7 @@ export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
   ['bone','Bone definition',80],['cushion','Soft tissue depth',0,0,100],['achilles','Achilles tendon',84],
   ['toeExtensors','Tendon reach',0,0,100],['outerSweep','Outer ridge',0],
-  ['ankleHollow','Ankle hollow',0,0,100],
+  ['ankleHollow','Ankle hollow',0,0,100],['ankleRidge','Ankle ridge',0,0,100],
   ['medialWarmth','Inner instep warmth',0,-100,100],['outerFlush','Outer forefoot warmth',0,-100,100],
   ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
   ['trunk','Trunk offset',0,-14,14,'mm'],['arch','Branch junction',0,-18,18,'mm'],
@@ -16,7 +16,7 @@ export const footFields=[
   ['lightness','Foot lightness',0,-100,100],['saturation','Foot saturation',0,-100,100],
   ['warmth','Toe and heel warmth',78],['tipWarmth','Toe tips',0,-100,100],
   ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
-  ['pigment','Pigment variation',77],
+  ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],['rose','Rosy instep',0,-100,100],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
   ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
 ].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:1}))
@@ -100,7 +100,7 @@ function profile(x,y,z,d,tendons,i){
   const warmth=tint+.01*d.warmth*(.49*joints+.71*heel+.69*malleoli+.53*fade(z,127-.36*(x-146),178-.36*(x-146))+
     .42*volume(160,5,120,56,13,32))
   const legacy=clearance*ridgeHeight*(1-.62*cover)
-  const extended=d.toeExtensors||d.outerSweep||d.ankleHollow||d.medialWarmth||d.outerFlush
+  const extended=d.toeExtensors||d.outerSweep||d.ankleHollow||d.ankleRidge||d.medialWarmth||d.outerFlush
   const band=extended&&z<190?dorsalContours(x,y,z,d,routes,tendons):null
   const tendon=(legacy*(1-extension)+(band?.tendon??0)*extension)*d.tendon*.01
   return {relief:relief+(band?.relief??0),tendon,warmth:warmth+(band?.warmth??0),mask,dorsal,routes}

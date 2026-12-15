@@ -42,8 +42,16 @@ export function makeLight(scene){
     hemi.color.set(m.hemi[0]);hemi.groundColor.set(m.hemi[1]);hemi.intensity=m.hemi[2]*exposure*ambient
     for(const [i,[l,v]] of [[key,m.key],[fill,m.fill],[edge,m.edge],[back,m.back]].entries()){
       l.color.set(v[0]);l.intensity=v[1]*(gain[i]??100)*.01*exposure
-      if(l===key)keyVector(l.position,settings).add(l.target.position)
-      else l.position.copy(defaults[i]).applyAxisAngle(T.Object3D.DEFAULT_UP,(settings.lightAngle||0)*Math.PI/180)
+      if(l===key){
+        keyVector(l.position,settings).add(l.target.position)
+        // Bias the direct illuminant in linear light, preserving its
+        // luminance and leaving ambient, fill and rim colors intact.
+        if(Number.isFinite(settings.keyWarmth)&&settings.keyWarmth){
+          const t=T.MathUtils.clamp(settings.keyWarmth*.01,-1,1)
+          const c=l.color,red=c.r*(2**(.65*t)-1),blue=c.b*(2**(-.91*t)-1)
+          c.r+=red;c.b+=blue;c.g-=(.2126*red+.0722*blue)/.7152
+        }
+      }else l.position.copy(defaults[i]).applyAxisAngle(T.Object3D.DEFAULT_UP,(settings.lightAngle||0)*Math.PI/180)
     }
     return m
   }

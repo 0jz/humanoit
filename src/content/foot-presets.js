@@ -15,7 +15,7 @@ export const builtInFeet=[
     curl:[3,8,11,16,12],tip:36,
     digits:{
       toeFan:-58,toeCompliance:100,toeSideFill:72,toeGather:100,metatarsalFan:-2,ankleWidth:-7.615,
-      ankleDepth:-11.173,ankleBone:2.08,forefootWidth:-13.432,forefootTaper:4,innerBall:-2.8,
+      ankleDepth:-11.173,ankleBone:2.5,forefootWidth:-13.432,forefootTaper:4,innerBall:-2.8,
       outerBall:-2,instepFullness:-1.7,archHeight:4,archWidth:-5.1,toeWebDepth:6.5,toePacking:100,
       toeJointFullness:1.4,toeSpacing:0,
       bigtoeMtp:4,bigtoeIp:4,bigtoeSpread:-1,
@@ -50,11 +50,11 @@ export const builtInFeet=[
       littletoeNailEdge:-0.4,littletoeNailThickness:-0.1,littletoeNailCorners:28
     },
     detail:{
-      tendon:138,tendonFlex:68,muscle:45,bone:91,cushion:7,achilles:94,toeExtensors:98,outerSweep:119,
-      ankleHollow:95,medialWarmth:55,outerFlush:39,veins:116,width:94,trunk:14,arch:2,pattern:34,
-      branches:119,veinRelief:67,veinColor:49,lightness:-33,saturation:-8,warmth:62,tipWarmth:56,
-      knuckleWarmth:34,cuticleWarmth:55,soleWarmth:8,pigment:136,wrinkles:96,roughness:63,pressure:84,
-      recovery:0.8
+      tendon:138,tendonFlex:68,muscle:45,bone:75,cushion:7,achilles:94,toeExtensors:98,outerSweep:119,
+      ankleHollow:62,ankleRidge:100,medialWarmth:54,outerFlush:23,veins:116,width:94,trunk:14,arch:2,
+      pattern:34,branches:119,veinRelief:67,veinColor:39,lightness:-32,saturation:-9,warmth:41,
+      tipWarmth:56,knuckleWarmth:34,cuticleWarmth:55,soleWarmth:8,pigment:58,matte:46,rose:46,
+      wrinkles:96,roughness:63,pressure:84,recovery:0.8
     }
   },
   {

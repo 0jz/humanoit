@@ -1,11 +1,21 @@
+import {ankleNormalGLSL} from './dorsal-contours.js'
 import {footVeinGLSL} from './foot-veins.js'
+// Supply side-specific values without adding another vertex attribute.
+export function updateFootFinish(target,detail){
+  const amount=(value,min=0)=>Number.isFinite(value)?Math.max(min,Math.min(1,value*.01)):0
+  return target.set(amount(detail?.left?.matte),amount(detail?.left?.rose,-1),
+    amount(detail?.right?.matte),amount(detail?.right?.rose,-1))
+}
+
 // Coordinates stay on the welded skin through contact deformation and UV
 // expansion. These vectors are zero on old projects and outside the feet.
 export const footSkinGLSL=`
+uniform vec4 footFinish;
 varying vec4 vFootField,vFootVein;
 varying vec4 vFootStyle;
 varying vec4 vFootRelief;
 float footGauss(float x){return exp(-x*x);}
+${ankleNormalGLSL}
 ${footVeinGLSL}
 void footSkin(inout SkinSample s,vec3 p){
   vec3 q=1000.*vec3(abs(p.x),p.yz);
@@ -48,6 +58,16 @@ void footSkin(inout SkinSample s,vec3 p){
   // ridges in the normal and pigment channels doubled their contrast.
   // Let the raised skin catch a little more light as it stretches.
   s.rough=max(.10,s.rough-.016*min(vFootRelief.x,1.));
+  // A dry surface broadens the main lobe and reduces the narrow oil
+  // reflection. Preserve local roughness differences from the skin tile.
+  float ridge=p.x>0.?ankleGain.x:ankleGain.y;
+  if(ridge>0.&&z<150.)s.height+=ridge*ankleHeight(q);
+  vec2 finish=(p.x>0.?footFinish.xy:footFinish.zw)*skinMask()*(1.-smoothstep(153.,200.,y));
+  s.rough=min(.96,s.rough+.145*finish.x);
+  s.oil*=1.-.89*finish.x;
+  // Target the instep, leaving the warmer toe pads and ankle alone.
+  float instep=footGauss((z-119.)/59.)*smoothstep(8.,28.,y);
+  s.pigment*=exp(finish.y*instep*vec3(.126,-.091,-.055));
   if(vFootRelief.y>.001){
     // Two short, diverging creases localized to the outer ball, only
     // during flexion. Leave the long surface between the tendons clear.
