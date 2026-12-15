@@ -98,6 +98,7 @@ export function dorsalContours(x,y,z,d,routes,tendons){
   const flush=bell((x-204)/14)*bell((z-110)/17)*bell((y-21)/11)
   const warmth=.01*(.43*medial*d.medialWarmth+.78*flush*d.outerFlush)
   const ankle=d.ankleRidge?ankleGain(d)*ankleProfile(x,y,z):0
-  const relief=ankle+.01*(edge*d.outerSweep-(2.3*hollow-1.64*shoulder)*d.ankleHollow)*(1-.52*cover)
-  return {relief,warmth,tendon:tips*(1-.62*cover)}
+  const outer=edge*.01*d.outerSweep*(1-.52*cover)
+  const relief=ankle+outer-.01*(2.3*hollow-1.64*shoulder)*d.ankleHollow*(1-.52*cover)
+  return {relief,outer,warmth,tendon:tips*(1-.62*cover)}
 }

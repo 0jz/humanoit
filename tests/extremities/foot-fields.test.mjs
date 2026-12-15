@@ -176,3 +176,35 @@ test('matte and undertone have neutral defaults and do not leak between sides or
   assert.deepEqual(finish({right:{matte:120,rose:-120}}),[0,0,1,-1])
   assert.deepEqual(finish(),[0,0,0,0])
 })
+
+test('tendon lightness follows relief, tissue depth and contact independently of shape and veins',()=>{
+  const points=[[129,42,131],[129,42,132],[130,42,131],[110,42,131],[-129,42,131]]
+  const measure=(settings,load=0)=>{
+    const {sample,attributes}=patch(points,{toeExtensors:100,tendon:100,tendonLight:100,...settings},[0,1,2])
+    const {positions}=sample(undefined,load)
+    return {positions,tone:points.map((_,i)=>attributes.footRelief.array[i*4+2]),veins:attributes.footVein.array}
+  }
+  const off=measure({tendonLight:0}),lean=measure({}),padded=measure({cushion:100})
+  assert.deepEqual(lean.positions,off.positions)
+  assert.deepEqual(lean.veins,off.veins)
+  assert.ok(lean.tone[0]>padded.tone[0]&&padded.tone[0]>0)
+  assert.ok(lean.tone[3]<.005)
+  assert.equal(lean.tone[4],0)
+  assert.deepEqual(measure({tendon:0}).tone,off.tone)
+  assert.deepEqual(measure({},1).tone,off.tone)
+})
+
+test('only an active plate receives skin tone beneath the rim, and removing it clears the field',()=>{
+  const {attributes,anchor,layer}=patch([[137,25,190],[-137,25,190]],{nailOcclusion:80,cuticleWarmth:60},[],[0,1])
+  const {footField,footRelief,footVein}=attributes
+  const positions=anchor.slice()
+  layer.update({positions,digits:{left:{toePlates:100}}})
+  assert.ok(footField.array[0]>0&&footRelief.array[2]<0)
+  assert.deepEqual(positions,anchor)
+  assert.ok(!footField.array.slice(4).some(Boolean)&&!footVein.array.some(Boolean))
+  layer.update({positions,digits:{toePlates:100,left:{toePlates:0}}})
+  assert.ok(!footField.array.some(Boolean)&&!footRelief.array.some(Boolean))
+  layer.update({positions,digits:{toePlates:100}})
+  layer.dispose()
+  assert.ok(!footField.array.some(Boolean)&&!footRelief.array.some(Boolean))
+})

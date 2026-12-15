@@ -6,7 +6,7 @@ import {normals} from '../math/mesh.js'
 export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
   ['bone','Bone definition',80],['cushion','Soft tissue depth',0,0,100],['achilles','Achilles tendon',84],
-  ['toeExtensors','Tendon reach',0,0,100],['outerSweep','Outer ridge',0],
+  ['toeExtensors','Tendon reach',0,0,100],['tendonLight','Tendon lightness',0,0,100],['outerSweep','Outer ridge',0],
   ['ankleHollow','Ankle hollow',0,0,100],['ankleRidge','Ankle ridge',0,0,100],
   ['medialWarmth','Inner instep warmth',0,-100,100],['outerFlush','Outer forefoot warmth',0,-100,100],
   ['veins','Dorsal veins',65],['width','Vein width',93,40,160],
@@ -16,6 +16,7 @@ export const footFields=[
   ['lightness','Foot lightness',0,-100,100],['saturation','Foot saturation',0,-100,100],
   ['warmth','Toe and heel warmth',78],['tipWarmth','Toe tips',0,-100,100],
   ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
+  ['nailOcclusion','Nail fold occlusion',0,0,100],
   ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],['rose','Rosy instep',0,-100,100],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
   ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
@@ -103,7 +104,7 @@ function profile(x,y,z,d,tendons,i){
   const extended=d.toeExtensors||d.outerSweep||d.ankleHollow||d.ankleRidge||d.medialWarmth||d.outerFlush
   const band=extended&&z<190?dorsalContours(x,y,z,d,routes,tendons):null
   const tendon=(legacy*(1-extension)+(band?.tendon??0)*extension)*d.tendon*.01
-  return {relief:relief+(band?.relief??0),tendon,warmth:warmth+(band?.warmth??0),mask,dorsal,routes}
+  return {relief:relief+(band?.relief??0),outer:band?.outer??0,tendon,warmth:warmth+(band?.warmth??0),mask,dorsal,routes}
 }
 
 // Track the change in length across the dorsal surface of each knuckle.
@@ -158,10 +159,17 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
   const routes=()=>rays.map(()=>({near:[],far:[],drive:0}))
   const leftRoutes=routes(),rightRoutes=routes()
   const field=footField.array,veins=footVein.array
-  const points=[],active=new Uint8Array(ref.length/3),neighbours=new Map()
+  const points=[],beds=[],active=new Uint8Array(ref.length/3),neighbours=new Map()
   for(let i=0;i<active.length;i++){
     const j=3*i,x=ref[j]*1000,y=ref[j+1]*1000,z=ref[j+2]*1000,d=sides[x>0?'left':'right']
-    if(!d||y>200||body.nailMask?.[i])continue
+    if(!d||y>200)continue
+    // The separate plate is narrower than the original nail mask.
+    // Continue the surrounding complexion beneath the living fold,
+    // keeping those vertices out of the displacement and vessel passes.
+    if(body.nailMask?.[i]){
+      if(d.nailOcclusion&&z>100)beds.push({k:4*i,side:x>0?'left':'right',d,mask:body.nailMask[i]})
+      continue
+    }
     const p=profile(Math.abs(x),y,z,d,x>0?leftRoutes:rightRoutes,j)
     // The marginal paths sit below the tendon band. Keep the underside,
     // heel and webs out of this material chart, even at full slider travel.
@@ -219,7 +227,7 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     }
   }
   let lastTime
-  function update({positions,pressure,time=0,covered=false}){
+  function update({positions,pressure,time=0,covered=false,digits}){
     // Input must be the fresh posed mesh, before this layer's displacement.
     normals(positions,triangles,normal)
     const lBend=left(positions),rBend=right(positions)
@@ -257,19 +265,40 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
       field[i*4+3]=d.roughness*.01*mask
       footRelief.array[i*4]=p.dorsal*d.tendon*.01*(.61+tension)*gain*(1-.0062*d.cushion)
       footRelief.array[i*4+1]=(ref[j]>0?lBend:rBend)*d.wrinkles*.01*(.93+.38*compression)
-      footRelief.array[i*4+2]=d.lightness*.01*mask
+      const rise=p.tendon*(.62+1.15*tension)*gain
+      // Lighten only skin lifted by the underlying tendon. Use the same
+      // deformation as the mesh, including cover, loading and joint strain.
+      const exposed=fade(floor,.001,.008)*(1-contact)
+      const crest=(rise+.60*p.outer)*exposed*(covered?.28:1)
+      const lift=.006*d.tendonLight*crest/(1.35+crest)
+      footRelief.array[i*4+2]=(d.lightness*.01+lift)*mask
       footRelief.array[i*4+3]=d.saturation*.01*mask
-      const mm=p.relief+p.tendon*(.62+1.15*tension)*gain
-      p.shift=Math.min(covered?.28:3,Math.max(-1.6,mm))*.001*fade(floor,.001,.008)*(1-contact)
+      const mm=p.relief+rise
+      p.shift=Math.min(covered?.28:3,Math.max(-1.6,mm))*.001*exposed
     }
     for(const {j,shift} of points){
       positions[j]+=shift*normal[j]
       positions[j+1]+=shift*normal[j+1]
       positions[j+2]+=shift*normal[j+2]
     }
+    for(const {k,side,d,mask} of beds){
+      const controls=digits?.[side]
+      const raised=!covered&&(controls?.toePlates??digits?.toePlates)
+      const fold=controls?.toePlateFold??digits?.toePlateFold??0
+      const blend=raised ? .01*d.nailOcclusion*fade(fold,-100,-50) : 0
+      field[k]=blend*.01*(.38*d.tipWarmth+.72*d.cuticleWarmth)
+      field[k+1]=blend*.01*d.pigment
+      field[k+3]=blend*.01*d.roughness
+      footRelief.array[k+2]=blend*(.01*d.lightness-.28*mask)
+      footRelief.array[k+3]=blend*.01*d.saturation
+    }
     footVein.needsUpdate=footRelief.needsUpdate=footField.needsUpdate=true
   }
   function dispose(){
+    for(const {k} of beds){
+      footRelief.array.fill(0,k,k+4)
+      field.fill(0,k,k+4)
+    }
     for(const {i} of points){
       footRelief.array.fill(0,4*i,4*i+4)
       field.fill(0,4*i,4*i+4);veins.fill(0,4*i,4*i+4)

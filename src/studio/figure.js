@@ -152,7 +152,7 @@ export async function createFigure(body) {
       detailPositions??=new Float32Array(m.positions.length)
       detailNormals??=new Float32Array(m.normals.length)
       detailPositions.set(m.positions)
-      detail.update({positions:detailPositions,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings})
+      detail.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings})
       if(look.bodyEditing||isDynamicFrame(m))detail.shade(detailPositions,m.normals,detailNormals)
       else normals(detailPositions,body.triangles,detailNormals)
       m={...m,positions:detailPositions,normals:detailNormals}

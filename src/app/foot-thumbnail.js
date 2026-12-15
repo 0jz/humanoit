@@ -82,7 +82,7 @@ async function makeStudio(body){
     const m=feet.finish(posed,digits,{rest})
     const detail=look.footDetail&&createFootDetail({body,mesh,rest:rest.positions,settings:look.footDetail})
     try{
-      detail?.update({positions:m.positions,time:0,pressure:m.footPressure})
+      detail?.update({positions:m.positions,digits,time:0,pressure:m.footPressure})
       if(!geometry.attributes.position)geometry.setAttribute('position',new T.BufferAttribute(m.positions,3))
       geometry.attributes.position.needsUpdate=true
       geometry.computeVertexNormals()

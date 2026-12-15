@@ -108,3 +108,31 @@ test('the matte control broadens both enamel and clearcoat highlights',()=>{
   assert.ok(samples[0].clearcoat<.03)
   disposeToePlates(mesh)
 })
+
+test('warm contact shading stays in the nail recess and follows the selected foot',()=>{
+  const {sync,m,mesh}=fixture()
+  const look={skin:'#be9681',nailTint:26}
+  const [plate,,,,,other]=sync(look)
+  const {position,color}=plate.geometry.attributes
+  const original=color.array.slice(),right=other.geometry.attributes.color.array.slice()
+  const recess={...look,footDetail:{left:{nailOcclusion:90}}}
+  assert.equal(sync(recess)[0],plate)
+  let tip=0
+  for(let i=1;i<position.count;i++)if(position.getY(i)>position.getY(tip))tip=i
+  for(const k of [0,tip*3])assert.deepEqual(color.array.slice(k,k+3),original.slice(k,k+3))
+  assert.deepEqual(other.geometry.attributes.color.array,right)
+  let shaded=0
+  for(let k=0;k<original.length;k+=3){
+    if(color.array[k]===original[k])continue
+    const r=color.array[k]/original[k],g=color.array[k+1]/original[k+1]
+    assert.ok(g<r&&r<1)
+    shaded++
+  }
+  assert.ok(shaded>0&&shaded<position.count)
+  sync(look)
+  assert.deepEqual(color.array,original)
+  m.digits.toePlateFold=-100
+  const flat=sync(look)[0].geometry.attributes.color.array.slice()
+  assert.deepEqual(sync(recess)[0].geometry.attributes.color.array,flat)
+  disposeToePlates(mesh)
+})

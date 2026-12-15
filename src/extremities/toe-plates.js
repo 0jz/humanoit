@@ -121,9 +121,12 @@ function plateShape(map,rest,c){
   }
   // The side wall extends into the toe proximally, closing the slight
   // cavity under the plate. Only the distal rim carries a light free edge.
+  const plateRows=[],foldRows=[]
   let liftAtRim
   function ring(r,drop,shade,part,join=true){
     const start=vertex.length/3
+    if(part==='fold')foldRows.push(start)
+    else if(r>=.56&&drop<1)plateRows.push(start)
     for(const [sx,sy] of profile){
       const distal=sat((sy-.22)*2.2)
       const fade=1-sat((sy-.02)*2.6)
@@ -213,6 +216,39 @@ function plateShape(map,rest,c){
     ring(1.14,.06,.99,'fold')
     ring(1.21,-.78,.97,'fold')
   }
+  // Estimate visibility across each radial section AFTER seating the
+  // plate. Measure height above the local bed so a curved nail alone
+  // cannot cast a false shadow. Both banks shade the bottom of the fold.
+  let occlusion
+  function foldOcclusion(){
+    const shadow=new Float32Array(vertex.length/3)
+    const relief=Float32Array.from(shadow,(_,i)=>{
+      const u=vertex[3*i]/width,v=vertex[3*i+1]/half
+      return vertex[3*i+2]-(xx*u*u+xy*u*v+yy*v*v)
+    })
+    for(let j=0;j<N;j++){
+      const closed=(1-smooth(-.04,.4,profile[j][1]))*(.65+.35*Math.abs(profile[j][0]))
+      if(!closed)continue
+      const plate=plateRows.map(row=>row+j),skin=foldRows.map(row=>row+j)
+      function horizon(i,bank){
+        const h=relief[i]
+        let highest=0
+        for(const k of bank){
+          const dz=relief[k]-h
+          if(dz<=0)continue
+          const dx=vertex[3*k]-vertex[3*i],dy=vertex[3*k+1]-vertex[3*i+1]
+          const r2=dx*dx+dy*dy
+          // Finite reach avoids tinting the exposed face of the plate.
+          const view=dz/Math.sqrt(r2+dz*dz+1e-8)/(1+r2/1.44e-6)
+          highest=Math.max(highest,view)
+        }
+        return highest
+      }
+      for(const i of plate)shadow[i]=closed*horizon(i,skin)
+      for(const i of skin)shadow[i]=closed*.5*(horizon(i,plate)+horizon(i,skin))
+    }
+    return shadow
+  }
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
   geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
@@ -243,6 +279,8 @@ function plateShape(map,rest,c){
     const lip=footTone(skin.clone().multiply(new T.Color(1.02,.90,.86)),detail)
     const blush=(detail?.cuticleWarmth??0)*.01
     lip.multiply(new T.Color(1+.07*blush,1-.20*blush,1-.16*blush))
+    const shadeFold=foldRows.length&&sat((detail?.nailOcclusion??0)*.01)
+    if(shadeFold)occlusion??=foldOcclusion()
     const bare=1-tint
     const nail=footTone(skin.lerp(new T.Color('#efbbac'),.36),detail)
     const scatter=nail.clone().multiply(new T.Color(1.16,1.26,1.29))
@@ -259,6 +297,14 @@ function plateShape(map,rest,c){
       if(weights[i+1]<0)color.copy(lip)
       else color.copy(bed).lerp(moon,weights[i+3]).lerp(polish,tint)
         .lerp(lip,weights[i+2]*(1-tint*tint)).lerp(free,weights[i+1])
+      // Approximate warm light returning from the skin in the recess.
+      // Pigment and polish stay independent of the contact attenuation.
+      const depth=shadeFold&&occlusion[i/4]*shadeFold
+      if(depth){
+        color.r*=Math.exp(-.88*depth)
+        color.g*=Math.exp(-1.89*depth)
+        color.b*=Math.exp(-1.71*depth)
+      }
       color.multiplyScalar(weights[i])
       attr.setXYZ(i/4,color.r,color.g,color.b)
     }
@@ -338,7 +384,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
     const skin=look.skinSource==='creator'&&look.creatorSkin?.Skin
     const polish=skin?[skin.ToenailTintColor,skin.ToenailTintIntensity,skin.ToenailMetallic,skin.ToenailRoughness]:[look.nailColor,look.nailTint]
     const {left,right}=look.footDetail??{}
-    const key=JSON.stringify([polish,look.skin,left?.lightness,left?.saturation,left?.cuticleWarmth,right?.lightness,right?.saturation,right?.cuticleWarmth])
+    const key=JSON.stringify([polish,look.skin,left?.lightness,left?.saturation,left?.cuticleWarmth,left?.nailOcclusion,right?.lightness,right?.saturation,right?.cuticleWarmth,right?.nailOcclusion])
     for(const plate of plates){
       let load=plate.load??0
       if(pressure!==undefined){
