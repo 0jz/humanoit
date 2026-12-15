@@ -55,7 +55,13 @@ test('commands expose a bounded snapshot, reject hidden capabilities and respect
   modal=true
   assert.equal(inspect().busy,true)
   assert.throws(()=>change({color:'#123456'}),/Finish/)
+  modal={matches:selector=>selector==='.settings-window'}
+  assert.throws(()=>change({color:'#123456'}),/Close Settings/)
   modal=false
+  ctx.hairPreview=true
+  assert.equal(inspect().busy,true)
+  assert.throws(()=>change({color:'#123456'}),/hair preview/)
+  ctx.hairPreview=false
   assert.equal(change({color:'#123456'}).hairColor,'#123456')
   ctx.s.look.hair='none'
   assert.throws(()=>change({color:'#123456'}),/Apply/)

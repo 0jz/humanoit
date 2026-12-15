@@ -10,6 +10,15 @@ export function editorSession(ctx){
     message=value
     changes.dispatchEvent(new Event('change'))
   }
+  function connected(){
+    update('Connected · '+(active.access==='control'?'Editor control':'Inspect only'))
+  }
+  function setControl(allowed){
+    if(!active)return
+    active.access=allowed?'control':'inspect'
+    if(active.paired)connected()
+    else update(message)
+  }
   function disable(reason='Off'){
     const old=active
     active=null
@@ -30,6 +39,10 @@ export function editorSession(ctx){
     socket.onclose=()=>{
       if(session!==active||socket!==session.socket)return
       if(session.paired)return disable('Disconnected')
+      if(!session.retrying){
+        session.retrying=true
+        update('Bridge unreachable · Retrying every 2.5 seconds')
+      }
       session.retry=setTimeout(()=>connect(session),2500)
     }
     socket.onmessage=async({data})=>{
@@ -51,7 +64,7 @@ export function editorSession(ctx){
           session.paired=true
           session.code=null
           clearTimeout(session.expiry)
-          update('Connected · '+(session.access==='control'?'Editor control':'Inspect only'))
+          connected()
           return
         }
         const {id,name,args}=request.parse(packet)
@@ -77,7 +90,9 @@ export function editorSession(ctx){
   })
   window.addEventListener('pagehide',()=>disable())
   return {
-    enable,disable,changes,
+    enable,disable,setControl,changes,
+    get port(){return active?.port},
+    get retrying(){return !!active?.retrying&&!active.paired},
     get status(){return message},
     get enabled(){return !!active},
     get control(){return active?.access==='control'},
