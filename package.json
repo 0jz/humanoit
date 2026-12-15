@@ -20,6 +20,8 @@
     "preview": "vite preview",
     "companion": "node companion/main.mjs",
     "build:companion": "node companion/build.mjs",
+    "library:import": "node scripts/content.mjs import",
+    "library:publish": "node scripts/content.mjs publish",
     "publish:companion": "node scripts/publish-companion.mjs",
     "preview:railway": "node scripts/publish-companion.mjs --preview",
     "build:web": "vite build --mode web",

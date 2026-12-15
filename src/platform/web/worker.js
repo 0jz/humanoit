@@ -1,9 +1,11 @@
 import {privateRoute,packResponse} from './pack.js'
+import {contentFiles} from '../../../services/content-catalog.mjs'
 import {handles,workspaceLock} from './handles.js'
 
 function fromTab(client,present){
   return {present,async read(key){
-    if(!present.includes(key))throw Error('Missing package file.')
+    // Library items may be installed after the workspace opened.
+    if(!present.includes(key)&&!contentFiles.has(key))throw Error('Missing package file.')
     const {port1,port2}=new MessageChannel()
     return new Promise((resolve,reject)=>{
       const timeout=setTimeout(()=>finish(),30000)

@@ -7,13 +7,13 @@ import {resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 import {build as bundle} from 'esbuild'
 import {build} from 'vite'
-import {companionObject} from '../deploy/bucket.mjs'
+import {companionObject,hostedObjects} from '../deploy/bucket.mjs'
 import {companionDownloads} from '../services/web-downloads.mjs'
 
 const origin='https://humanoit.dev'
 const target='output/railway'
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex')
-function credentials(){
+export function credentials(){
   // exec errors and parse errors can contain stdout. Never forward either.
   try{
     const railway=(...args)=>JSON.parse(execFileSync('railway',[...args,'--json'],{
@@ -26,17 +26,17 @@ function credentials(){
 }
 
 export async function publishArchive(object,item,bytes,request=fetch){
-  if(bytes.length!==item.size||sha(bytes)!==item.sha256)throw Error('Companion ZIP changed before upload.')
+  if(bytes.length!==item.size||sha(bytes)!==item.sha256)throw Error('Release file changed before upload.')
   const head=await object.request('HEAD')
   if(head.status===404){
     const upload=await object.request('PUT',{body:bytes,headers:{
-      'Content-Type':'application/zip','If-None-Match':'*','x-amz-content-sha256':item.sha256
+      'Content-Type':item.contentType||'application/zip','If-None-Match':'*','x-amz-content-sha256':item.sha256
     }})
-    if(!upload.ok&&upload.status!==412)throw Error('Companion upload failed (HTTP '+upload.status+').')
-  }else if(!head.ok)throw Error('Cannot check Companion object (HTTP '+head.status+').')
+    if(!upload.ok&&upload.status!==412)throw Error('Release upload failed (HTTP '+upload.status+').')
+  }else if(!head.ok)throw Error('Cannot check release object (HTTP '+head.status+').')
   // Verify what a real installer receives, including the presigned GET path.
   const received=await request(await object.location('GET'),{redirect:'error',signal:AbortSignal.timeout(60000)})
-  if(!received.ok)throw Error('Companion read-back failed (HTTP '+received.status+').')
+  if(!received.ok)throw Error('Release read-back failed (HTTP '+received.status+').')
   if(Number(received.headers.get('content-length'))!==item.size||sha(new Uint8Array(await received.arrayBuffer()))!==item.sha256)
     throw Error('Railway object does not match the local build. No existing release was replaced.')
 }
@@ -95,8 +95,7 @@ async function preview(){
     throw error
   })
   const manifest=JSON.parse(await readFile(target+'/output/web/companion/manifest.json','utf8'))
-  const {key,location}=companionObject(credentials(),manifest.downloads[0].file)
-  webServer({key,location}).listen(5872,'127.0.0.1',()=>console.log('Railway preview at http://localhost:5872/editor'))
+  webServer(hostedObjects(credentials(),manifest.downloads[0].file)).listen(5872,'127.0.0.1',()=>console.log('Railway preview at http://localhost:5872/editor'))
 }
 
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

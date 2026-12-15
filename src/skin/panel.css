@@ -8,6 +8,8 @@
 .sk-actions .sk-reset{flex:1.45}
 .skin-panel .sk-reset{color:var(--violet);background:#f2efff}
 .sk-view select{width:65%;font-size:12.5px;padding:6px 8px}
+.skin-panel .sk-library.sk-inactive{display:none}
+.sk-library-status{font-size:12px;line-height:1.45}
 .sk-tone{margin-bottom:-6px}
 .sk-tone label{justify-content:flex-start;gap:10px}
 .sk-tone input{border:1px solid #e2dfea;border-radius:6px;height:24px;width:33px;padding:1px;cursor:pointer;background:#fff;appearance:auto}
@@ -47,3 +49,5 @@ aside.sk-active>.skin-panel{overflow:auto;scrollbar-gutter:stable}
 }
 .tool-panel .subtabs:has([data-id="Skin"]){flex-wrap:nowrap;gap:1px}
 .tool-panel .subtabs:has([data-id="Skin"]) button{flex:1 1 auto;padding-inline:4px;font-size:11.5px}
+
+.sk-intro .sk-packages[hidden]{display:none}

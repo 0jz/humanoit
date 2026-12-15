@@ -2,6 +2,8 @@ import {characterBase,requiredKeys} from '../../../services/character-catalog.mj
 import {expectedHash,fileRoute,packageBase} from '../../../services/package-catalog.mjs'
 import files from '../../../services/pack-files.json' with {type:'json'}
 import {companion} from './companion.js'
+import {requestContentFile} from '../content.js'
+import {contentFiles} from '../../../services/content-catalog.mjs'
 
 // The active workspace tab owns the grant. The worker can request only
 // catalogued, read-only files. It never receives a token or an arbitrary URL.
@@ -44,7 +46,8 @@ export function servePack(){
       if(!companion.enabled('packages'))await companion.checkNative(signal,['packages'])
       let bytes=tables.get(key)?.slice(0)
       if(!bytes){
-        const res=await companion.request('packages',fileRoute(key),{signal})
+        const res=contentFiles.has(key)?await requestContentFile(key,signal):
+          await companion.request('packages',fileRoute(key),{signal})
         if(!res.ok)throw Error()
         bytes=await res.arrayBuffer()
         if(!expectedHash(files[key],bytes.byteLength)||!companion.connected)throw Error()

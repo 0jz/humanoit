@@ -8,7 +8,7 @@ import {skinControls} from '../skin/parameters.js'
 const keys=[...new Set([
   ...eyeKeys,...appearanceControls.filter(c=>c.group!=='Nails').map(c=>c.id),
   ...skinControls.filter(c=>!['skinJoint','skinBodySpots','skinBodyDefinition','skinBodyTexture'].includes(c.id)).map(c=>c.id),
-  ...accents.map(c=>c.id),'skin','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
+  ...accents.map(c=>c.id),'skin','skinLibrary','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
   'creatorLashes','creatorDental','creatorMakeup','makeupBase'
 ])]
 const lights=['light','lightAngle','keyElevation','keyPower','fillPower','edgePower','ambientPower','exposure']

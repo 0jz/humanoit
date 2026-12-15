@@ -13,6 +13,7 @@ import {detachRig,rigSlots,validateRig} from '../rig/schema.js'
 import {checkedSides} from '../portrait/eye-settings.js'
 import {namedFeatures,dentalSettings,lashSettings} from '../portrait/head-properties.js'
 import {unpackFaceMap} from '../skin/face-map.js'
+import {libraryId} from '../skin/parameters.js'
 import {validateLipLook} from '../lips/map.js'
 import {checkedLipPreset} from '../lips/recipe.js'
 import {checkedMakeup,namedMakeup} from '../portrait/makeup.js'
@@ -188,6 +189,7 @@ export function normalizeProject(input,library){
   if(source.look&&source.look.creatorSkin==null||engine!=='epic'){
     delete s.look.creatorSkin;delete s.look.skinSource;delete s.look.creatorFinish
   }
+  s.look.skinLibrary=libraryId(s.look.skinLibrary)
   if(s.look.creatorSkin){
     s.look.creatorSkin=checkedSkin(s.look.creatorSkin)
     if(!['creator','studio'].includes(s.look.skinSource))throw Error('Invalid skin source.')

@@ -8,6 +8,7 @@ import {homedir} from 'node:os'
 import {fileURLToPath} from 'node:url'
 import {createCompanion} from './server.mjs'
 import {nativeCapabilities} from './native.mjs'
+import {libraryProtocol} from '../services/content-catalog.mjs'
 import {packageRoutes} from '../services/package-catalog.mjs'
 import {companionPaths} from '../services/companion-install.mjs'
 import {packageHandler} from '../services/package-service.mjs'
@@ -41,7 +42,7 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,tools:true},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
     services.mcp=port?{available:true,backend:'stdio',port,command:process.execPath,

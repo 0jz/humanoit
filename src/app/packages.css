@@ -27,3 +27,10 @@
 .character-setup [role=status]{overflow-wrap:anywhere}
 .character-setup .character-terms .hint{font-size:11px;margin:0}
 .character-setup .modal-main>:empty:not(progress),.character-setup button[hidden],.character-setup progress[hidden]{display:none}
+.content-library .content-package{padding:10px 0;border-top:1px solid var(--line);font-size:12px}
+.content-library .content-package:last-child{border-bottom:1px solid var(--line)}
+.content-library summary{cursor:pointer}
+.content-library summary span{float:right}
+.content-library .library-heading,.content-library .library-action{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+.content-library .library-heading .hint{margin:0;text-align:right;max-width:60%}
+.content-library button[hidden]{display:none}

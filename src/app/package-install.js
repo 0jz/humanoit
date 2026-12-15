@@ -1,3 +1,4 @@
+import {libraryRoute} from '../../services/content-catalog.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {matchesHash,managed,modelRoute} from '../../services/package-catalog.mjs'
 import {localFetch,ensureCompanion} from '../platform/companion.js'
@@ -33,6 +34,7 @@ export async function transferPackage(model,route,signal,report){
     }
   }
   if(!verified||buffer)throw Error('Installation interrupted. Check again to verify the files.')
+  if(route===libraryRoute)window.dispatchEvent(new CustomEvent('humanoit-library-installed',{detail:model.id}))
 }
 
 const jobs=new Map()

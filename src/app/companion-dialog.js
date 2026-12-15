@@ -12,7 +12,7 @@ function setup(key,platform){
     (platform==='macos'&&key==='garment'?' Pattern baking on Mac requires Apple silicon.':'')
 }
 
-function commandPanel(install,onCopy){
+export function commandPanel(install,{onCopy,update=false}={}){
   if(!install)return info('The installer is unavailable. Reload the editor to try again, or connect a running Companion.')
   const {command,terminal,size}=install
   const instructions=installInstructions(install,location.origin)
@@ -28,7 +28,8 @@ function commandPanel(install,onCopy){
   const meta=div('companion-size',
     span('',(size/1e6).toFixed(1)+' MB installer + up to '+files+' MB of editor files after approval'),
     span('','Node.js and Python tools download separately if needed.'))
-  const panel=div('companion-install',div('companion-build',ai,shell),guide,div('companion-details',meta,preview))
+  const panel=div('companion-install',div('companion-build',!update&&ai,shell),guide,
+    div('companion-details',update?span('',(size/1e6).toFixed(1)+' MB installer · keeps existing packages'):meta,preview))
   let attempt=0
   async function copy(forAI){
     const current=++attempt
@@ -59,7 +60,7 @@ function commandPanel(install,onCopy){
       field.scrollTop=0
       field.scrollIntoView({block:'nearest'})
     }
-    onCopy()
+    onCopy?.()
   }
   return panel
 }
@@ -80,11 +81,11 @@ export function showCompanion({feature,platform,install,connect,watch,signal,rem
     const intro=attr(div('companion-intro',heading,description),{id})
     const restartText=install?'Humanoit can’t reach Companion. Use either option below to start your installed copy.':
       'Humanoit can’t reach Companion. Use the restart command from your original terminal window.'
-    const builds=commandPanel(install,()=>{
+    const builds=commandPanel(install,{onCopy(){
       copied=true
       failure=''
       render()
-    })
+    }})
     const state=h('h3')
     const detail=info('')
     const help=info('')

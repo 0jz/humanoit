@@ -13,12 +13,13 @@ import {defaults,featureMasks,complexionUniforms,dermisGLSL} from '../portrait/c
 import {acquireMicro} from '../skin/micro.js'
 import {acquireBodyDetail,bodyDetailGLSL,bodyTextureSlot} from '../skin/body-detail.js'
 import {skinDefaults} from '../skin/parameters.js'
+import {librarySlot} from '../skin/library.js'
 import {skinGLSL,skinMaterial,opticsAttribute} from '../skin/material.js'
 import {diffusionGLSL,skinSetupGLSL,skinOutputGLSL,shadowScatterGLSL} from '../skin/diffusion.js'
 export {appearanceControls} from '../portrait/complexion.js'
 
 export const studioLook={
-  ...defaults,...skinDefaults,
+  ...defaults,...skinDefaults,skinLibrary:'procedural',
   skin:'#e4b7a6',top:'#292936',shorts:'#22232e',trim:'#b1adb8',hairColor:'#302328',
   clothing:false,hair:'none',showHair:true,stockings:0,stockTop:54,skirtLength:0,skirt:false,
   light:'nocturne',shade:'studio',details:74
@@ -176,6 +177,12 @@ export async function createSurface(body,{studio=false}={}){
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
   const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.54})
+  const library=librarySlot(message=>{
+    material.userData.skinLibraryStatus=message
+    material.dispatchEvent({type:'bodytexture'})
+  })
+  Object.assign(uniforms,library.uniforms)
+  material.addEventListener('dispose',library.dispose)
   material.addEventListener('dispose',complexion.dispose)
   material.addEventListener('dispose',skin.dispose)
   material.addEventListener('dispose',overrides.dispose)
@@ -352,6 +359,7 @@ export async function createSurface(body,{studio=false}={}){
     lips.update(look.lipMap)
     complexion.update(look)
     const skinValues=skin.update(look)
+    library.update(inheritSource(look)?look.skinLibrary:'procedural',skinValues)
     bodyMaps?.select(skinValues.skinBodyTexture)
     uniforms.bodyDefinition.value=detail&&look.shade==='studio'&&inheritSource(look)?skinValues.skinBodyDefinition*.01:0
     const base=look.clothing===false
@@ -368,5 +376,5 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.detailLevel.value=look.details*.01
     if(tint){pigment.array.set(tint);pigment.needsUpdate=true}
   }
-  return {attributes,uniforms,material,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup}
+  return {attributes,uniforms,material,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
 }

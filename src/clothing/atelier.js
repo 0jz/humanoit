@@ -1,16 +1,10 @@
+import {starter} from '../content/starter.js'
 import {addGarment,createGarment,createWardrobe,editRegion,moveGarment,setFabric} from './wardrobe.js'
 import {applySheerKnit} from './stocking-material.js'
 import {applyKnifePleats} from './pleated-skirt.js'
 
 // Fit each preset to its wearer with fresh garment IDs and drape.
-export const garmentPresets=[
-  {id:'sandTop',type:'sandTop',name:'Sand crop top'},
-  {id:'sandShorts',type:'sandShorts',name:'Sand track shorts'},
-  {id:'sweater',type:'sweater',name:'Foldover sweater'},
-  {id:'pleats',type:'skirt',name:'Knife-pleated skirt'},
-  {id:'tights',type:'stocking',name:'Sheer tights'},
-  {id:'garter',type:'ribbon',name:'Satin garter'}
-]
+export const garmentPresets=starter.garments
 const outsideIn=['ribbon','sweater','skirt','sandTop','sandShorts','stocking']
 
 const alternatives={

@@ -3,6 +3,7 @@ import {constants} from 'node:fs'
 import {open,realpath,stat} from 'node:fs/promises'
 import {join} from 'node:path'
 import {generatedKeys,managedFolder} from './character-catalog.mjs'
+import {contentFiles} from './content-catalog.mjs'
 import {epicRoot,modelRoot} from './epic-paths.mjs'
 import files from './pack-files.json' with {type:'json'}
 import {expectedHash,matchesHash,entries,managed,conversions} from './package-catalog.mjs'
@@ -20,7 +21,7 @@ async function pathFor(root,key){
   return path
 }
 
-async function read(root,key,record){
+export async function readVerified(root,key,record){
   const path=await pathFor(root,key)
   const file=await open(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
   try{
@@ -31,21 +32,26 @@ async function read(root,key,record){
 }
 export function readPackFile(key,root=epicRoot){
   if(!Object.hasOwn(files,key))throw Error('Unknown package file.')
-  return read(root,key,files[key])
+  return readVerified(root,key,files[key])
 }
 export function readModel(id,root=modelRoot){
   if(!Object.hasOwn(managed,id))throw Error('Unknown package.')
   const item=managed[id]
-  return read(root,item.path,item.key?files[item.key]:item)
+  return readVerified(root,item.path,item.key?files[item.key]:item)
 }
 
 const supplements=new Map(Object.entries(conversions).map(([id,item])=>[item.key,id]))
 const extras=entries.filter(([key])=>!generatedKeys.has(key))
+const libraryPath=key=>join('Library',files[key].sha256)
 export async function readMountedFile(key,pack,root=modelRoot,source){
+  if(contentFiles.has(key)){
+    try{return await readVerified(root,libraryPath(key),files[key])}
+    catch{/* An authorized local pack can also provide the same pinned file. */}
+  }
   try{return await readPackFile(key,pack)}
   catch(error){
     const group=generatedKeys.get(key)
-    if(group)return read(root,join(managedFolder,group,key),files[key])
+    if(group)return readVerified(root,join(managedFolder,group,key),files[key])
     const id=supplements.get(key)
     if(id){
       try{return await readModel(id,root)}
@@ -63,10 +69,10 @@ export function readMountedModel(id,pack,root,source){
 }
 
 // Presence is cheap. Verify again against the pinned hash on every read.
-async function discover(root,selection){
+async function discover(root,selection,location=key=>key){
   const present=await Promise.all(selection.map(async([key,record])=>{
     try{
-      const info=await stat(await pathFor(root,key))
+      const info=await stat(await pathFor(root,location(key)))
       if(info.isFile()&&expectedHash(record,info.size))return key
     }catch{}
   }))
@@ -78,6 +84,8 @@ export const availableFiles=(root=epicRoot)=>discover(root,entries)
 export async function availableMountedFiles(pack=epicRoot,root=modelRoot,source){
   const present=new Set(await availableFiles(pack))
   if(source)for(const key of await discover(source,extras))present.add(key)
+  const library=[...contentFiles.keys()].map(key=>[key,files[key]])
+  for(const key of await discover(root,library,libraryPath))present.add(key)
   await Promise.all([...generatedKeys].map(async([key,id])=>{
     if(present.has(key))return
     try{

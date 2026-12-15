@@ -1,9 +1,11 @@
+import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
 import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
 import {managed,modelRoute} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
 import {attr,button,div,h,icon,info,span} from './ui.js'
 import {editorFileSize} from './editor-file-size.js'
+import {libraryStatus} from '../platform/content.js'
 import {packageSize,transferPackage,terms} from './package-install.js'
 import './editor.css'
 import './packages.css'
@@ -50,10 +52,11 @@ async function openSetup({referenceOnly=false,startup=false}){
     cancel.disabled=true
     status.textContent='Cancelling…'
   }
-  function render({present,installed:models}){
+  function render({present,installed:models},missing){
     const groups=referenceOnly?[]:character.filter(item=>item.outputs.some(key=>!present.includes(key)))
     verified=models
     const addons=extras.filter(item=>!(referenceOnly&&item.key)&&!models.includes(item.id))
+    addons.push(...missing)
     queue=[...groups,...addons]
     coreReady=referenceOnly||!missingCharacter(present).length
     ready=coreReady&&!queue.length
@@ -97,8 +100,20 @@ async function openSetup({referenceOnly=false,startup=false}){
       if(!result.ok||!result.headers.get('content-type')?.includes('application/json'))throw Error('Update the local service to prepare editor files.')
       const data=await result.json()
       if(!Array.isArray(data.installed)||!Array.isArray(data.present))throw Error('Update Companion to prepare editor files.')
-      render(data)
-      status.textContent=''
+      const missing=[]
+      let warning=''
+      if(!referenceOnly)for(const item of libraryItems){
+        if(!item.starter)continue
+        try{
+          const state=await libraryStatus(item,lifetime.signal)
+          if(state==='missing')missing.push(item)
+          if(state==='upgrade')warning='Update Companion for optional Humanoit downloads.'
+          if(state==='offline')warning='Reconnect Companion to check optional downloads.'
+        }catch{warning='Could not check optional content. Try again in Packages.'}
+      }
+      if(lifetime.signal.aborted)return
+      render(data,missing)
+      status.textContent=warning
       return true
     }catch(error){
       if(lifetime.signal.aborted)return

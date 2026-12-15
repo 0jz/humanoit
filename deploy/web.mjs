@@ -34,6 +34,20 @@ export function webServer(download,coffeeOptions,usageOptions){
       if(!['GET','HEAD'].includes(req.method))return res.writeHead(405,{Allow:'GET, HEAD'}).end()
       const path=decodeURIComponent(new URL(req.url,'http://localhost').pathname)
       const key=path==='/'?'index.html':path==='/editor'?'editor.html':path.slice(1)
+      if(key.startsWith('library/')){
+        // Stream only catalogued objects. Keep bucket URLs and credentials private.
+        const item=download?.library?.(key,req.method)
+        if(!item)return res.writeHead(404).end()
+        const upstream=await item.response.catch(()=>null)
+        if(upstream?.status!==200||Number(upstream.headers.get('content-length'))!==item.bytes){
+          await upstream?.body?.cancel()
+          return res.writeHead(502,{'Cache-Control':'no-store'}).end()
+        }
+        res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Length':item.bytes,
+          'Cache-Control':'public, max-age=31536000, immutable','X-Content-Type-Options':'nosniff'})
+        if(req.method==='HEAD')return res.end()
+        return await pipeline(upstream.body,res)
+      }
       if(download&&key===download.key){
         try{
           const location=await download.location(req.method)
