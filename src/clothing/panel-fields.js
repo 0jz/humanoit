@@ -6,7 +6,7 @@ import {setPleats} from './pleated-skirt.js'
 import {attr,button,div,h,info,pressed,readFile,row,section,select,slider,span,toggle,tool} from '../app/ui.js'
 import {defaultRegion,editRegion,maxBandHeight,maxIndentation,packWardrobe} from './wardrobe.js'
 import {materialControls,shaderOptions,stockingFoldSlot} from './shader-settings.js'
-import {damageHold,damageRegions,surfaceFamily} from './definitions.js'
+import {damageHold,damageRegions,surfaceFamily,templates} from './definitions.js'
 import {canUpgradeSheerKnit,upgradeSheerKnit} from './stocking-material.js'
 
 const find=(state,id)=>state?.wardrobe?.items.find(item=>item.id===id)
@@ -197,6 +197,24 @@ export function garmentFields(ctx,item,key,active){
     if(key==='whole'){
       const controls=item.type==='sunveil'?physical:physical.filter(d=>!['friction','selfCollision'].includes(d.key))
       contents.push(group('Drape',fields('physical',controls)))
+    }
+  }else if(templates[item.type]?.slot){
+    const dimensions={
+      ease:item.type==='cargo'?['Ease',-8,36]:['Ease',-5,16],height:[item.type==='knitCrew'?'Front tuck':'Height',0,100],
+      length:item.type==='cargo'?['Length',62,108]:['Length',85,115],scale:['Scale',85,115],tilt:['Tilt',-18,18,1,'°'],
+      clearance:['Clearance',0,5,.1,'mm'],offset:['Offset',0,item.type==='lockChain'?50:14,.5,'mm'],
+      thickness:['Thickness',.5,4,.05,'mm'],roundness:['Pleat depth',0,100],
+      turn:['Rotation',-180,180,1,'°'],stretch:['Stretch',80,120]
+    }
+    const list=Object.keys(region.fit).map(k=>k==='fine'
+      ?{key:k,label:'Fine double strand',type:'boolean',default:false}
+      :field(k,...dimensions[k]))
+    if(list.length)contents.push(group(region.name,fields('fit',list)))
+    if(templates[item.type].fitted&&['whole','body','sleeves'].includes(key)){
+      contents.push(group('Fabric properties',[
+        ...fields('physical',physical),
+        info('NeDO settles the garment after a change. Bake the drape to keep it in this project.')
+      ],key==='body'))
     }
   }else if(item.type==='sandTop'||item.type==='sandShorts'){
     const top=item.type==='sandTop'

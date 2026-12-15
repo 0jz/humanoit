@@ -7,19 +7,17 @@ function treeFor(surface){
   let tree=trees.get(surface)
   const {positions:p,indices:t}=surface
   if(tree?.triangles===t&&tree.positions===p&&tree.count===t.length)return tree
-  const n=t.length/3,order=Uint32Array.from({length:n},(_,i)=>3*i)
+  const n=t.length/3,order=new Uint32Array(n)
+  for(let i=0;i<n;i++)order[i]=3*i
   const left=new Int32Array(2*n+1),right=new Int32Array(2*n+1),bounds=new Float32Array(12*n+6)
   let count=0
   function fit(node,start,end){
     const off=6*node
     let x=Infinity,y=x,z=x,X=-x,Y=-x,Z=-x
     for(let i=start;i<end;i++){
-      const t0=order[i]
-      for(let f=t0;f<t0+3;f++){
-        const a=t[f]*3
-        x=min(x,p[a]);y=min(y,p[a+1]);z=min(z,p[a+2])
-        X=max(X,p[a]);Y=max(Y,p[a+1]);Z=max(Z,p[a+2])
-      }
+      const f=order[i],a=t[f]*3,b=t[f+1]*3,c=t[f+2]*3
+      x=min(x,p[a],p[b],p[c]);y=min(y,p[a+1],p[b+1],p[c+1]);z=min(z,p[a+2],p[b+2],p[c+2])
+      X=max(X,p[a],p[b],p[c]);Y=max(Y,p[a+1],p[b+1],p[c+1]);Z=max(Z,p[a+2],p[b+2],p[c+2])
     }
     bounds[off]=x;bounds[off+1]=y;bounds[off+2]=z
     bounds[off+3]=X;bounds[off+4]=Y;bounds[off+5]=Z
@@ -46,7 +44,7 @@ function treeFor(surface){
     return node
   }
   build(0,n,0)
-  const stack=new Uint32Array(64)
+  const stack=new Uint32Array(64),distances=new Float64Array(64)
   // Several layers can ask for skin contact in the same posed frame.
   // Avoid walking every triangle again when the sampled skin is identical.
   // Compare the values, as the dynamics engine also reuses arrays.
@@ -99,22 +97,26 @@ function treeFor(surface){
   // Barycentric closest point, including the three edge and corner regions.
   function closest(x,y,z,limit,exclude){
     let best=limit*limit,top=1
-    stack[0]=0
+    stack[0]=0;distances[0]=distance(0,x,y,z)
     tree.face=-1
-    while(top){
-      const node=stack[--top]
-      if(distance(node,x,y,z)>=best)continue
-      const a=left[node],b=right[node]
-      if(a>0){
+    // Descend the nearer branch directly. Keep the other bound at full
+    // precision so a shared edge still resolves to the same triangle.
+    search:while(top){
+      let node=stack[--top]
+      if(distances[top]>=best)continue
+      let a=left[node],b=right[node]
+      while(a>0){
         const da=distance(a,x,y,z),db=distance(b,x,y,z)
         if(da<db){
-          if(db<best)stack[top++]=b
-          if(da<best)stack[top++]=a
+          if(da>=best)continue search
+          if(db<best){stack[top]=b;distances[top++]=db}
+          node=a
         }else{
-          if(da<best)stack[top++]=a
-          if(db<best)stack[top++]=b
+          if(db>=best)continue search
+          if(da<best){stack[top]=a;distances[top++]=da}
+          node=b
         }
-        continue
+        a=left[node];b=right[node]
       }
       for(let i=-a;i<b;i++){
         const f=order[i]

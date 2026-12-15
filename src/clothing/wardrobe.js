@@ -1,5 +1,6 @@
 // Serializable design state includes explicit bakes. Live test pins and damage belong
 // to the preview. A missing wardrobe keeps the original Style project intact.
+import {nightDesigns} from './night.js'
 import {normalizeDrape} from './drape.js'
 import {createPattern,normalizePattern} from './pattern.js'
 import {normalizeMaterial,shaderDefaults} from './shader-settings.js'
@@ -75,6 +76,15 @@ function baseRegions(type,design){
     const metal=region('Metal',fabric,{fit:{...design.fit}})
     Object.assign(metal.material,design.finish)
     return {whole:metal}
+  }
+  if(Object.hasOwn(nightDesigns,type)){
+    const {regions}=nightDesigns[type]
+    return Object.fromEntries(Object.entries(regions).map(([id,spec])=>{
+      const part=region(spec.name,spec.fabric,{color:spec.color,fit:{...spec.fit}})
+      if(spec.physical)Object.assign(part.physical,spec.physical)
+      part.material=normalizeMaterial(spec.material,part.material)
+      return [id,part]
+    }))
   }
   if(templates[type].stretchFit){
     const piece=(name,fit={},color=type==='sandTop'?'#d4a57b':'#c99873')=>{

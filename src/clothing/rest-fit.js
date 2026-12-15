@@ -1,10 +1,10 @@
 import {fullFitKey} from './drape.js'
-import {garmentBackend} from './cloth-host.js'
+import {garmentBackend,pulloverOptimizer} from './cloth-host.js'
 
 // Automatic fits are preview data. They never overwrite the authored
 // drape, pins or undo history, even when a local project caches them.
 export const samePose=(a,b)=>a?.length===b.length&&b.every((x,i)=>Math.abs(x-a[i])<1e-5)
-export function restFit({pattern=false}={}){
+export function restFit({pattern=false,pullover=false}={}){
   let key,pose,preview,failure,skipped=false,needed=false
   return {
     choose(saved,next,rotations,size,rest){
@@ -13,6 +13,10 @@ export function restFit({pattern=false}={}){
       if(pattern&&preview){
         const backend=garmentBackend()
         if(backend&&(preview.backend??'metal')!==backend)preview=null
+      }
+      if(pullover&&preview){
+        const optimizer=pulloverOptimizer()
+        if(optimizer&&(preview.optimizer??'cpu')!==optimizer)preview=null
       }
       // Old projects hashed the entire portrait. Upgrade a matching
       // result once, without modifying an explicitly authored drape.

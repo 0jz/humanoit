@@ -3,7 +3,7 @@ import tables from '../../../services/epic-tables.json' with {type:'json'}
 import sources from '../../../services/body-sources.json' with {type:'json'}
 import grooms from '../../../services/epic-grooms.json' with {type:'json'}
 import files from '../../../services/pack-files.json' with {type:'json'}
-import {expectedHash,matchesHash,addonPaths,entries,atlasKey,contactKey} from '../../../services/package-catalog.mjs'
+import {expectedHash,matchesHash,addonPaths,entries,atlasKey,contactKey,textileKeys} from '../../../services/package-catalog.mjs'
 import {parseTable} from '../table.js'
 import {packBodyDetail} from '../body-detail.js'
 import {digest} from './projects.js'
@@ -49,6 +49,8 @@ export async function packResponse(root,path){
     for(const key of [atlasKey,contactKey]){
       try{data[key]=await text(key)}catch{/* Optional geometry and fabric data. */}
     }
+    const present=textileKeys.filter(key=>root.present?.includes(key))
+    if(present.length)data.textiles=present
     return Response.json(data,{headers})
   }
   if(path==='api/humanoit/grooms'){

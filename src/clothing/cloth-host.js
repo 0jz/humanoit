@@ -36,3 +36,28 @@ export function garmentDevice(){
   const backend=garmentBackend()
   return backend==='metal'?'Apple Metal':backend==='cuda'?'NVIDIA CUDA':backend==='cpu'?'CPU':'Automatic'
 }
+
+// The pullover optimizer and pattern solver have separate self-tests. A Mac
+// may have a working pattern interpreter and only a CPU tailored runtime.
+const optimizerPref='humanoit.dev.pulloverOptimizer'
+let optimizer
+export function pulloverOptimizer(){
+  if(web)return companionBackend('cloth')
+  if(optimizer===undefined){
+    optimizer=null
+    try{rememberOptimizer(globalThis.localStorage?.getItem(optimizerPref))}catch{}
+  }
+  return optimizer
+}
+export function rememberOptimizer(device){
+  if(web||device===optimizer||!['metal','cpu'].includes(device))return
+  optimizer=device
+  try{globalThis.localStorage?.setItem(optimizerPref,device)}catch{}
+}
+export function pulloverKey(key,enabled,device=pulloverOptimizer()){
+  if(!enabled)return key
+  if(key&&['metal','cpu'].includes(device))return key+'/pullover-'+device
+}
+export function solvedOptimizer(stats){
+  return stats?.knit?.find(s=>s.optimizer)?.optimizer
+}

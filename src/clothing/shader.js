@@ -1,5 +1,10 @@
+import {nightDesigns} from './night.js'
+import {surfaceProfile} from './night-surface.js'
+import {textileURL} from './textile-pack.js'
+import {installMetal} from './metal.js'
 import * as T from 'three'
 import {stockingDetail} from './stocking-pack.js'
+import {receiveSoftbox} from '../studio/softbox.js'
 import {shaderOptions,materialFields,normalizeMaterial,stockingFoldSlot} from './shader-settings.js'
 import {installFabric,knitShadowShader} from './shader-glsl.js'
 import {bindTwill} from './shader-twill.js'
@@ -135,11 +140,34 @@ function newUniforms(){
   return uniforms
 }
 
+// Bind each map immediately, but let panels using the same redraw callback
+// present their changes together. A panel may disappear before the frame.
+const pendingMaps=new Set()
+let mapFrame=false
+function presentMaps(){
+  mapFrame=false
+  const ready=[...pendingMaps],drawn=new Set()
+  pendingMaps.clear()
+  for(const {state,resource,apply} of ready){
+    if(!resource.listeners.has(apply)||!state.refresh||drawn.has(state.refresh))continue
+    drawn.add(state.refresh)
+    state.refresh()
+  }
+}
+function refreshMap(binding){
+  pendingMaps.add(binding)
+  if(mapFrame)return
+  mapFrame=true
+  if(typeof requestAnimationFrame==='function')requestAnimationFrame(presentMaps)
+  else queueMicrotask(presentMaps)
+}
+
 // A linked pair of stockings typically shares all of its images, as do the
 // in-flight and committed versions of a project while dragging a control.
 function releaseImage(state,key){
   const binding=state.images.get(key)
   if(!binding)return
+  pendingMaps.delete(binding)
   state.images.delete(key)
   const {resource,apply}=binding
   resource.listeners.delete(apply)
@@ -151,6 +179,8 @@ function releaseImage(state,key){
   state.uniforms['g_'+key+'Set'].value=false
 }
 function assignImage(state,key,uri){
+  // A compile-only material needs the map defines, never the image bytes.
+  if(state.precompile)return
   if(uri===state.images.get(key)?.uri)return
   releaseImage(state,key)
   if(!uri||typeof Image==='undefined')return
@@ -176,10 +206,11 @@ function assignImage(state,key,uri){
   const apply=refresh=>{
     state.uniforms['g_'+key].value=resource.texture
     state.uniforms['g_'+key+'Set'].value=true
-    if(refresh)state.refresh?.()
+    if(refresh&&state.refresh)refreshMap(binding)
   }
+  const binding={state,resource,uri,apply}
   resource.listeners.add(apply)
-  state.images.set(key,{resource,uri,apply})
+  state.images.set(key,binding)
   if(resource.ready)apply(false)
 }
 
@@ -250,7 +281,12 @@ export function updateGarmentMaterial(material,input,options={}){
     material.opacity=opacity
     uniforms.g_kind.value=shaderOptions.findIndex(([name])=>name===shader)
     bindTwill(material,uniforms.g_twill,state.pleated&&shader==='woven'||state.couture&&['satin','woven','jersey','velvet'].includes(shader),state.couture)
-    bindWool(material,uniforms.g_woolLoops,shader==='wool')
+    if(state.precompile&&shader==='wool')material.defines.CLOTH_WOOL=1
+    else bindWool(material,uniforms.g_woolLoops,shader==='wool')
+    if(state.swatch){
+      const uri=state.swatch.fabric===shader?textileURL(state.swatch.name):null
+      assignImage(state,'swatch',uri)
+    }
     for(const [key,field] of allFields){
       const value=folds&&key==='wrinkleMap'?stockingFolds:
         weave&&key==='weaveNormalMap'?stockingWeave:settings[key]??field.default
@@ -270,7 +306,14 @@ export function updateGarmentMaterial(material,input,options={}){
   }
   uniforms.g_diagnostic.value=mode
   const settings=state.settings
-  const sheer=['hosiery','silk','lace'].includes(settings.shader)
+  // Keep stocking coverage and pearl shading out of ordinary programs.
+  // The artist can assign either hosiery fabric to any garment.
+  const hosiery=Number(settings.shader==='hosiery'||settings.shader==='silk')
+  if(material.defines.CLOTH_HOSIERY_SURFACE!==hosiery){
+    material.defines.CLOTH_HOSIERY_SURFACE=hosiery
+    material.needsUpdate=true
+  }
+  const sheer=!!hosiery||settings.shader==='lace'
   const translucent=!mode&&(sheer||settings.opacity<1||!!settings.opacityMap)
   const side=settings.twoSided===false?T.FrontSide:T.DoubleSide
   if(material.transparent!==translucent||material.side!==side){
@@ -283,7 +326,8 @@ export function updateGarmentMaterial(material,input,options={}){
 }
 
 export function createGarmentMaterial(input,options={}){
-  const material=new T.MeshStandardMaterial({side:T.DoubleSide})
+  const design=nightDesigns[options.type]
+  const material=design?.materialFor?.(options.region)??new T.MeshStandardMaterial({side:T.DoubleSide})
   material.name=options.region||'Fabric'
   // The covered ankle can be just 0.07 mm below the knit. At long focal
   // lengths both surfaces round to the same depth. Bias only the stocking
@@ -296,10 +340,31 @@ export function createGarmentMaterial(input,options={}){
   material.defaultAttributeValues={tearSupport:[0,0,0],occlusion:[0],ankleRest:[0,0,0],waleStrain:[0],knitMagnitude:[0],strain:[0],contact:[0],lift:[0],damage:[0],foot:[0],footBlend:[-1],edgeDistance:[1],toeClearance:[0],uv:[0,0]}
   const couture=['suntunic','sunveil','sandTop','sandShorts'].includes(options.type)&&!['gold','jewel','snaps'].includes(options.region)
   const interlock=couture&&['sandTop','sandShorts'].includes(options.type)
-  const state={couture,interlock,pleated:!!options.pleated,uniforms:newUniforms(),images:new Map()}
+  const state={couture,interlock,pleated:!!options.pleated,precompile:options.precompile,uniforms:newUniforms(),images:new Map()}
+  const profile=surfaceProfile(options.type,options.region,design)
+  if(profile&&textileURL(profile.name)){
+    state.swatch=profile
+    material.defines.CLOTH_SWATCH=1
+    if(['flannel','crepe','denim','fleece','woven'].includes(profile.name))
+      material.defines.CLOTH_BUNDLES=1
+    Object.assign(state.uniforms,{
+      g_swatch:{value:null},g_swatchSet:{value:false},
+      g_sampleProperties:{value:new T.Vector4(...profile.params)}
+    })
+  }
+  const metal=design?.regions[options.region]?.material?.metalness>.4&&
+    ['hardware','eyelets','snaps'].includes(options.region)&&options.type!=='eyeletBelt'
   owners.set(material,state)
+  if(metal)material.defines.CLOTH_TRIM=1
+  // Three includes define order in the program key. Reserve the slot
+  // before any optional maps so fabric swaps can reuse the same program.
+  material.defines.CLOTH_HOSIERY_SURFACE=0
   material.customProgramCacheKey=()=> 'ultrahuman-fabric-v1'
-  material.onBeforeCompile=shader=>installFabric(shader,state.uniforms,allFields,shaderOptions)
+  material.onBeforeCompile=shader=>{
+    receiveSoftbox(shader)
+    installFabric(shader,state.uniforms,allFields,shaderOptions)
+    if(metal)installMetal(shader)
+  }
   material.addEventListener('dispose',()=>{
     bindTwill(material,state.uniforms.g_twill,false)
     bindWool(material,state.uniforms.g_woolLoops,false)
@@ -307,5 +372,7 @@ export function createGarmentMaterial(input,options={}){
     owners.delete(material)
     state.refresh=null
   })
-  return updateGarmentMaterial(material,input,options)
+  updateGarmentMaterial(material,input,options)
+  design?.finish?.(material,options.region,options)
+  return material
 }

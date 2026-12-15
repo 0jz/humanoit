@@ -4,7 +4,7 @@ import {bindTears} from '../clothing/tear-render.js'
 import {damageRun} from '../clothing/knit-damage.js'
 import {createPatch} from '../dynamics/refine.js'
 
-const byteChannels=['contact','supportA','supportB','fan']
+const byteChannels=['contact','supportA','supportB','fan','layerShadow']
 
 function garmentGroup(items,descriptions){
   const group=new Group()
@@ -132,6 +132,7 @@ export function openPreview(body,model,items,client,info,first){
       preview[key].set(src)
     }
     preview.supportMix=sample.supportMix
+    preview.layerKey=sample.layerKey
     if(motion){
       if(preview.motion?.length!==motion.length)preview.motion=new Float32Array(motion.length)
       preview.motion.set(motion)

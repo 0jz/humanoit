@@ -2,6 +2,7 @@ import * as T from 'three'
 import {keyVector} from '../../studio/rig-light.js'
 import {origin,size} from '../contact.js'
 import {scalpOrigin} from '../scalp-field.js'
+import {fitHeadwear} from '../headwear.js'
 import {N,defaultAccent} from '../curves.js'
 import {transportFrames} from './frames.js'
 import {followCurlAxes,maxFan} from './friction.js'
@@ -110,7 +111,7 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     skinRadius:skin,bodyField:body,detailPath:details.texture,...details.maps}
   const uniforms={}
   for(const [key,value] of Object.entries({...textures,checkScalp:!!scalp,checkBody:!!contact,
-    checkSupport:false,supportMix:0,
+    checkSupport:false,supportMix:0,hairCover:new T.Vector4(),
     skinOrigin:new T.Vector3(...scalpOrigin),fieldOrigin:new T.Vector3(...origin),fieldSize:new T.Vector3(...size),
     power:1,density:1,opticalScale:1,viewportHeight:1,detailCount:detailLimit,detailStride:1,curveDetail:1,
     influence:details.selection?.influence,showLocks:false,
@@ -213,6 +214,7 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     uniforms.checkBody.value=!!live||!!contact&&!playback
   }
   function update(look,dynamic=false){
+    fitHeadwear(uniforms.hairCover.value,look.hairCover)
     playback=dynamic
     // Dynamic already includes moving garment contacts. Applying the
     // stationary torso field as well would pin hair to the initial pose.

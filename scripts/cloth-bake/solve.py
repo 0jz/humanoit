@@ -14,11 +14,12 @@ from scipy.sparse.csgraph import connected_components
 
 from body import Body, mesh
 from fold import neck_grid, separate_fold, close_facing
+from pullover import Pullover, Supports
 from nedo_sim.core import (LearnedOptimizer, NedoSolver, SimConfig, SimControl,
                            build_cloth_model, load_weights)
 
 
-def read_regions(groups, f):
+def read_regions(groups, f, torso='bodice'):
     if not isinstance(groups, list) or not 2 <= len(groups) <= 64:
         raise ValueError('Missing or invalid garment regions')
     regions = {}
@@ -30,7 +31,7 @@ def read_regions(groups, f):
             raise ValueError('Invalid garment index ranges')
         cursor += count
         regions[name] = f[start//3:cursor//3]
-    if cursor != f.size or not {'bodice', 'sleeves'}.issubset(regions):
+    if cursor != f.size or not {torso, 'sleeves'}.issubset(regions):
         raise ValueError('Incomplete garment regions')
     return regions
 
@@ -191,10 +192,12 @@ class TailoredSolver(NedoSolver):
         return gradient
 
 
-def make_solver(rest, faces, zones, grip, pins, physical, knit):
+def make_solver(rest, faces, zones, grip, pins, physical, knit, pullover=None):
     materials = ('bodice', 'sleeves', 'cuffs') if 2 in zones else ('bodice', 'sleeves')
 
-    if 3 in zones:
+    if pullover is not None:
+        materials = pullover.materials
+    elif 3 in zones:
         materials = ('bodice', 'sleeves', 'cuffs', 'neckline')
 
     def values(key, low, high):
@@ -227,16 +230,21 @@ def make_solver(rest, faces, zones, grip, pins, physical, knit):
     sim = TailoredSolver(model, LearnedOptimizer(*load_weights()), cfg)
     if sim._native is None:
         raise RuntimeError('NeDO native CPU extension unavailable. Reinstall the cloth runtime.')
+    if '--metal-optimizer' in sys.argv and (pullover is not None or '--probe' in sys.argv):
+        from apple_optimizer import AppleOptimizer
+        sim._native = AppleOptimizer(sim)
     # Mass-scaled restoring forces model the constraint from the fitted cut
     # and the unmeshed fasteners. Knit has more slack than the lined jacket.
     omega = (18 if knit else 25) + 22 * grip
-    if knit:
+    if pullover is not None:
+        omega = pullover.support()
+    elif knit:
         # The wrist is supported by contact with the arm. The previous
         # 40 rad/s wrist spring suspended the knit around its starting ring.
         omega[zones != 0] = 8
         omega[zones == 3] = 22
     sim.strength = (sim.vertex_mass * omega**2)[:, None]
-    sim.stitches = neckline_constraints(rest, zones) if 3 in zones else None
+    sim.stitches = neckline_constraints(rest, zones) if 'neckline' in materials else None
     sim.target = rest.copy()
     return sim, margin
 
@@ -261,14 +269,16 @@ def advance(sim, state, body, pins, margin):
     state.velocity += correction * (.32/cfg.dt)
 
 
-def settle(rest, faces, zones, grip, body, pins, physical, knit, steps):
-    sim, margin = make_solver(rest, faces, zones, grip, pins, physical, knit)
+def settle(rest, faces, zones, grip, body, pins, physical, knit, steps, pullover=None):
+    sim, margin = make_solver(rest, faces, zones, grip, pins, physical, knit, pullover)
     state = sim.create_state()
     for step in range(1, steps + 1):
         advance(sim, state, body, pins, margin)
         if '--progress' in sys.argv and step % 3 == 0:
             # Transfer and clearance checks still follow the integration.
             print(json.dumps({'progress': step / steps}), file=sys.__stdout__, flush=True)
+    if '--probe' in sys.argv and '--metal-optimizer' in sys.argv and sim._native.calls != steps * sim.config.iterations:
+        raise RuntimeError('NeDO did not execute the requested Metal updates')
     return state.positions - rest, sim.backend_name, margin
 
 
@@ -309,18 +319,37 @@ def finish(p, delta, regions, body, margin, fixed, folded):
     return result
 
 
+def pattern(job, p, f):
+    if job['type'] in ('knitCrew', 'hoodie'):
+        regions = read_regions(job['groups'], f, 'body')
+        pullover = Pullover(job['type'], p, regions)
+        return regions, pullover.proxy(), pullover
+    regions = read_regions(job['groups'], f)
+    return regions, panel_proxy(p, regions, job['type'] == 'sweater'), None
+
+
 def solve(job):
+    result = solve_job(job)
+    if job.get('type') in ('knitCrew', 'hoodie'):
+        stats = result['stats']
+        metal = stats['backend'].startswith('NeDO MLX Metal')
+        stats.update(optimizer='metal' if metal else 'cpu', device='Metal + CPU' if metal else 'CPU')
+    return result
+
+
+def solve_job(job):
     if 'motion' in job:
         from knit_motion import bake_motion
         return bake_motion(job, sys.modules[__name__])
     started = time.perf_counter()
-    if job['type'] not in ('jacket', 'sweater'):
-        raise ValueError('Choose a jacket or sweater')
-    knit = job['type'] == 'sweater'
+    if job['type'] not in ('jacket', 'sweater', 'knitCrew', 'hoodie'):
+        raise ValueError('Choose a jacket, sweater or pullover')
+    knit = job['type'] != 'jacket'
     p, f = mesh(job['positions'], job['indices'])
     body = Body(job['bodyPositions'], job['bodyIndices'])
-    regions = read_regions(job['groups'], f)
-    rest, faces, zones, grip = panel_proxy(p, regions, knit)
+    regions, (rest, faces, zones, grip), pullover = pattern(job, p, f)
+    if pullover is not None and 'supports' in job:
+        body = Supports(body, job['supports'])
     fixed = np.zeros(len(p), bool)
     manual = np.asarray(job['pins'])
     if manual.ndim != 1 or (manual.size and (manual.dtype.kind not in 'iu'
@@ -330,16 +359,27 @@ def solve(job):
     fixed[manual] = True
     pins = np.zeros(len(rest), bool)
     if len(manual):
+        if pullover is not None:
+            fixed = pullover.pins(manual)
         pins[cKDTree(rest).query(p[manual])[1]] = True
     steps = 90 if knit else 36
     delta, backend, margin = settle(rest, faces, zones, grip, body, pins,
-                                    job['physical'], knit, steps)
-    result = finish(p, transfer_knit(p, regions, rest, zones, delta), regions, body, margin, fixed, 3 in zones)
+                                    job['physical'], knit, steps, pullover)
+    if pullover is not None:
+        change = transfer(p, rest, delta)
+    else:
+        change = transfer_knit(p, regions, rest, zones, delta)
+    result = finish(p, change, regions, body, margin, fixed, pullover is None and 3 in zones)
+    if pullover is not None:
+        pullover.preserve_faces(p, result, f, body, margin, fixed, packed=not len(manual))
     # For unpinned garments audit the exact 0.01 mm displacement precision
     # that drape.js stores. A pin can have a different unpulled base.
     if not len(manual):
         result = p + np.rint((result-p)*100000) / np.float32(100000)
-    gap, _, _ = body.closest(result)
+    # Report the actual wearer gap, not the conservative rolling contact
+    # used during integration around pleats.
+    wearer = body.skin if isinstance(body, Supports) else body
+    gap, _, _ = wearer.closest(result)
     crossings = body.crossings(result, f)
     if len(crossings):
         raise ValueError(f'Bake rejected, {len(crossings)} body triangle crossings')
@@ -352,6 +392,8 @@ def solve(job):
                  crossings=len(crossings), minGapMm=float(gap.min()*1000),
                  meanMovementMm=float(movement.mean()), maxMovementMm=float(movement.max()),
                  seconds=round(time.perf_counter()-started, 3))
+    if isinstance(body, Supports) and body.cloth:
+        stats.update(supports=len(body.cloth), supportCrossings=body.support_crossings)
     return dict(positions=result.ravel().tolist(), stats=stats)
 
 
@@ -366,11 +408,11 @@ def probe():
                           body, np.zeros(4, bool), dict(bodice=material, sleeves=material),
                           knit=True, steps=1)
     if not np.isfinite(change).all() or not np.any(change[:, 1] < 0):
-        raise RuntimeError('NeDO CPU self-test failed')
-    return dict(backend='cpu')
+        raise RuntimeError('NeDO cloth self-test failed')
+    return dict(backend='metal' if '--metal-optimizer' in sys.argv else 'cpu')
 
 
 if __name__ == '__main__':
     with contextlib.redirect_stdout(sys.stderr):
-        output = probe() if sys.argv[1:] == ['--probe'] else solve(json.load(sys.stdin))
+        output = probe() if '--probe' in sys.argv else solve(json.load(sys.stdin))
     json.dump(output, sys.stdout, separators=(',', ':'), allow_nan=False)

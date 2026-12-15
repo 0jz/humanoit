@@ -1,9 +1,10 @@
 import {readRuntime} from '../epic/package-reader.js'
 import tables from '../epic/tables.js'
 import {streamSitting} from './sitting-stream.js'
-import {garmentKey,rememberBackend} from '../clothing/cloth-host.js'
+import {garmentKey,rememberBackend,pulloverKey,rememberOptimizer,solvedOptimizer} from '../clothing/cloth-host.js'
 import * as versions from 'virtual:dynamic-version'
 import {prepareSweater,previewSweater} from './preview-sweater.js'
+import {isPullover,usesPulloverGrid} from '../clothing/definitions.js'
 import {faceReference,refitPreviewFace} from './preview-face.js'
 import {loadPreview,savePreview,loadPatternBase,patternBaseKey,previewBodyKey,previewHairKey,faceKey} from './preview-store.js'
 import {fitHairLoop,fitLoopJoin} from '../hair-studio/preview.js'
@@ -19,6 +20,7 @@ const {default:bakeVersion,bodyVersion=bakeVersion}=versions
 async function bake(input){
   if(input.take||input.template==='Sitting')return streamSitting({...input,bakeVersion,bodyVersion})
   rememberBackend(input.garmentBackend)
+  rememberOptimizer(input.pulloverOptimizer)
   // Tabs opened before the toolbar sent a cache policy can still start
   // a new worker. Only reuse frames when the caller explicitly allows it.
   input.rebuild??=true
@@ -45,11 +47,13 @@ async function bake(input){
 
 async function prepare(input,{rawKey,identity,patternKey,fps,count,stride,keys}){
   const {body,groom}=input
-  // The fitted body and hair depend on the device that solved the
-  // pattern. The raw attachments and independent sweater do not.
+  // Pattern attachments include the independent pullover trajectory,
+  // but can be reused when only the pattern solver changes.
+  const pullover=input.items.some(item=>usesPulloverGrid(item.type))
   let loop,key,trackKey
   async function identify(next){
-    if(!next||next===key)return
+    if(!next){key=trackKey=undefined;return}
+    if(next===key)return
     try{
       trackKey=await previewHairKey(input,next)
       key=next
@@ -58,14 +62,14 @@ async function prepare(input,{rawKey,identity,patternKey,fps,count,stride,keys})
       console.warn('Dynamic hair fingerprint failed',error)
     }
   }
-  await identify(patternKey?garmentKey(rawKey):rawKey)
+  await identify(pulloverKey(patternKey?garmentKey(rawKey):rawKey,pullover))
   if(key&&!input.rebuild){
     try{loop=await loadPreview(key,keys,trackKey)}
     catch(error){console.warn('Dynamic preview read failed',error)}
   }
   const bodyCached=!!loop
   if(!loop&&patternKey&&!input.rebuild){
-    try{loop=await loadPatternBase(patternKey,keys,input.items)}
+    try{loop=await loadPatternBase(pulloverKey(patternKey,pullover),keys,input.items)}
     catch(error){console.warn('Could not restore pattern attachments',error)}
     if(loop){
       const {samples,layouts,stats}=loop
@@ -85,8 +89,11 @@ async function prepare(input,{rawKey,identity,patternKey,fps,count,stride,keys})
   if(!loop)loop=await bakeBody(input,fps,stride,keys,identity)
   // Pairing happens only after cache misses. Keep the pre-solve hash:
   // preparing a sweater in the worker can mutate its derived drape.
-  if(patternKey&&!bodyCached)await identify(garmentKey(rawKey,loop.stats.backend))
-  loop.patternKey=patternKey
+  const actual=solvedOptimizer(loop.stats)??null
+  if(!bodyCached&&(patternKey||pullover)){
+    await identify(pulloverKey(patternKey?garmentKey(rawKey,loop.stats.backend):rawKey,pullover,actual))
+  }
+  loop.patternKey=pulloverKey(patternKey,pullover,actual)
   const {samples,layouts,face,restored=false}=loop
   let published=restored&&loop.generation
   const prior=new WeakMap()
@@ -127,7 +134,7 @@ async function prepare(input,{rawKey,identity,patternKey,fps,count,stride,keys})
   // Compact the standard strand path only after publishing its canonical
   // sparse corrections. The decoder reuses this index for the whole loop.
   const contactSlots=groom?.fibers&&!groom.rig?compactContacts(samples,groom.fibers.out.length/3):undefined
-  const decode=previewDecoder({anchor:body.anchor,triangles:body.triangles},samples,layouts,stride)
+  const decode=previewDecoder({anchor:body.anchor,triangles:body.triangles},samples,layouts,stride,undefined,0,input.items)
   self.postMessage({ready:true,restored,bodyCached,stats,count,fps,length:routineLength,layouts,hairKey,contactSlots,gameClip},
     contactSlots?[contactSlots.buffer]:[])
   return data=>{
@@ -153,13 +160,19 @@ async function bakeBody(input,fps,stride,keys,identity){
   tracks.Idle=(await readRuntime('motion/Idle.fmo',{root:base})).buffer
   const workers=[]
   const clothEnd=input.groom?78:99
-  const sweaters=input.items.filter(item=>item.type==='sweater')
+  const sweaters=input.items.filter(item=>isPullover(item.type))
+  // The pullover trajectory has its own warm-up. Applying both that and the
+  // automatic static drape would add gravity twice. Preserve authored fits.
+  for(const item of sweaters){
+    if(usesPulloverGrid(item.type)&&Object.hasOwn(item,'authoredDrape'))item.drape=item.authoredDrape
+  }
+  const settle=sweaters.filter(item=>!usesPulloverGrid(item.type))
   const hasPatterns=input.items.some(item=>item.pattern)
-  const motionStart=sweaters.length?8:0
+  const motionStart=settle.length?8:0
   const motionShare=hasPatterns||sweaters.length?25:clothEnd
   const report=(start,end,i)=>fraction=>self.postMessage({device:'sweater',
-    progress:start+Math.floor((end-start)*(i+fraction)/sweaters.length)})
-  for(const [i,item] of sweaters.entries())await prepareSweater(input,item,report(0,motionStart,i))
+    progress:start+Math.floor((end-start)*(i+fraction)/settle.length)})
+  for(const [i,item] of settle.entries())await prepareSweater(input,item,report(0,motionStart,i))
   let done=0
   function section(i){
     return new Promise((resolve,reject)=>{
@@ -217,7 +230,8 @@ async function bakeBody(input,fps,stride,keys,identity){
     if(knit.length){
       const cached=(!pattern||!!pattern.cached)&&knit.every(s=>s.cached)
       stats={...pattern,knit,cached,garmentCached:!!pattern?.cached,garmentSeconds:pattern?.seconds,
-        device:pattern&&pattern.backend!=='cpu'?pattern.device+' + CPU':'CPU',
+        device:pattern&&pattern.backend!=='cpu'?pattern.device+' + CPU':
+          knit.some(s=>s.optimizer==='metal')?'Metal + CPU':'CPU',
         seconds:cached?0:+((performance.now()-started)/1000).toFixed(2)}
     }
     return {samples,layouts,stats,face:{key:identity,...faceReference(input.model,body)}}

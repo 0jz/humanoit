@@ -48,11 +48,20 @@ The [publisher manifest](../services/character-pins.json) identifies 161 inputs 
 | Lip relief | [Lee Perry-Smith scan](../public/licenses/LipScan.txt) via Computer Graphics Archive. Verify the archive and displacement image, then keep a 512 × 256 height field. Without it, the scan layer is smooth. |
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
+| [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
 | Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |
 | Cloth, speech, optional motion | Cloth setup fetches pinned NeDO dependencies. Speech requires licensed local models and the matching mapping. Keep additional motion libraries and research rigs private. See [native setup](companion.md). |
 | Online generation | Google and Tripo requests send selected inputs to their services. Provider account and usage terms apply. These are separate from local package downloads. |
 
 The [catalog](../services/package-catalog.mjs) describes groups and managed sources. The [file inventory](../services/pack-files.json) pins every prepared path, byte count, group and digest. [Hair inputs](../services/safe-hair-assets.mjs) have their own manifest. The local services expose exact routes only. The browser never supplies a download URL, archive member, shell command or destination. The web worker forwards read requests to the active tab and verifies returned bytes. Its Companion grant stays in the tab. A paired editor is trusted with the listed files and other authorized Companion services. Only use a dedicated origin you trust.
+
+### After Hours textile detail
+
+Open **Settings → Integrations → Packages → External packages → After Hours textile detail** to check this computer. The maps are private outputs of Google Nano Banana from user-supplied material swatches. Only use an authorized local copy. Keep the reference images, maps and previews made with them out of Git, static builds and installers. There is no public download.
+
+With the editor source checkout, run `node scripts/packages.mjs import-textiles /path/to/verified-maps`. The folder must contain `canvas.png`, `crepe.png`, `denim.png`, `flannel.png`, `fleece.png`, `jersey.png`, `leather.png`, `wool.png` and `woven.png` matching the byte counts and SHA-256 digests in [the inventory](../services/pack-files.json). Import checks every file and creates only `Addons/textiles` under the local pack (normally `~/Humanoit/PrivateAssets/Epic`). It refuses to replace an existing set. A Companion using a separate read-only pack can mount the same relative folder.
+
+Save and reopen the workspace after import. Companion serves each verified map only when requested. A missing or invalid map leaves that material’s procedural surface available. Run `npm run packages:check` for a detailed integrity report. On older installations, update Companion to recognize this package.
 
 ## Release review
 
@@ -65,7 +74,11 @@ Run `node scripts/qa/package-sources.mjs` to check the editor package and Python
 
 ## Humanoit Content Library
 
-**Humanoit Starter v1** is included with the editor. Expand it in Packages to see Petite, Neutral and all six clothing presets. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+**Humanoit Starter v2** is included with the editor. Expand it in Packages to see Petite, Neutral and the clothing presets. In **Clothing → Library**, pick a complete look from the [After Hours collection](../src/content/night.js) or add individual garments, shoes and accessories. Wearing a look replaces the clothing stack in a single undoable edit. Six distinct looks share the existing tights and shoes where appropriate. Select Heather’s Slouch knit and adjust **Front tuck** to wear the alternate tuck. New Petite projects still start in Sand. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+
+Hover over an After Hours card or use **Tab** to see a second view. Moving away restores the three-quarter view. The editor prepares the fit and materials while you browse. Only a click or keyboard activation changes the outfit. A new item may show **Fitting…** while the editor fits it to your current body and pose. Automatic cloth settling runs separately.
+
+The [card renderer](../scripts/clothing-cards/render.mjs) photographs the editable patterns on a synthetic dress form with the included materials. It runs without a character or private swatches. From the repository root with Chrome installed, run `node scripts/clothing-cards/render.mjs` for the collection or append IDs such as `boots look-1` for individual cards. Set `CARD_OUTPUT` to a separate directory when reviewing a change.
 
 **Soft Porcelain v1** is the first independent download. Setup shows the extra size and terms before Download. You can also install it individually. A missing skin leaves procedural skin available. Folder users can provide the three matching files under `Addons/skin/porcelain/`. Existing users with a complete character installation skip startup setup. The project bar offers **New content** once per catalog in this browser. Opening Packages dismisses the offer without downloading anything. If **Update Companion** appears, expand **How to update Companion** for the verified installer command. Previously installed files stay in place. The editor checks library support before requesting any new files.
 

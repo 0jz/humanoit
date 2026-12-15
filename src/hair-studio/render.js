@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {origin,size,cell} from './contact.js'
 import {scalpOrigin} from './scalp-field.js'
+import {fitHeadwear,headwearGLSL} from './headwear.js'
 import {keyVector} from '../studio/rig-light.js'
 import {N,stride,children,accentMask,defaultAccent} from './curves.js'
 
@@ -215,6 +216,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   }
   const uniforms={useTaper:{value:!!fibers.widths},offsetMode:{value:0},offsets:{value:emptyOffsets},slotMap:{value:emptySlots},bodyField:{value:volume},fieldOrigin:{value:new T.Vector3(...origin)},fieldSize:{value:new T.Vector3(...size)},skinRadius:{value:skin},skinOrigin:{value:new T.Vector3(...scalpOrigin)},viewportHeight:{value:1},motion:{value:motion},tint:{value:new T.Color()},accent:{value:new T.Color()},finish:{value:new T.Vector4()},sun:{value:new T.Vector3()},power:{value:1}}
   uniforms.moving={value:false}
+  uniforms.hairCover={value:new T.Vector4()}
   if(shared){
     uniforms.centers={value:null}
     uniforms.wide={value:false}
@@ -242,6 +244,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
       uniform highp usampler2D slotMap;
       uniform highp sampler3D bodyField;
       uniform vec3 skinOrigin,fieldOrigin,fieldSize;
+      ${headwearGLSL}
       float gap(vec3 q){return (textureLod(bodyField,q,0.).r*255.-128.)*.0005;}
       vec3 drape(vec3 p){
         #ifdef CLOSE_CROP
@@ -276,7 +279,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         float clearance=mix(.00055,.0028,smoothstep(0.,4.,float(j)));
         if(useTaper)clearance*=min(1.,abs(strand.z));
         float radius=.2*textureLod(skinRadius,uv,0.).r+clearance;
-        return point+r*max(0.,radius/len-1.);
+        return fitToScalp(point,r,len,radius);
       }
       uniform vec4 finish;
       uniform float viewportHeight;
@@ -464,6 +467,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     accent.needsUpdate=true
   }
   function update(look,dynamic=false){
+    fitHeadwear(uniforms.hairCover.value,look.hairCover)
     playback=dynamic
     if(!playback&&wide){
       wide=false

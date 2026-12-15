@@ -1,12 +1,18 @@
 import {localFetch} from '../platform/companion.js'
-import {garmentURL} from './cloth-host.js'
+import {garmentURL,rememberOptimizer} from './cloth-host.js'
+import {usesPulloverGrid} from './definitions.js'
 import {cachedSolve} from './solve-cache.js'
 
 // Both NeDO services emit progress lines followed by one result. Keep
 // ordinary JSON support for clients and services without progress.
 export async function requestBake(url,input,signal,progress,rebuild=false,decode,interactive=true){
   const packet=JSON.stringify(input)
-  return cachedSolve(url,packet,signal,rebuild,()=>send(url,packet,signal,progress,rebuild,interactive),decode)
+  const pullover=url!==garmentURL&&usesPulloverGrid(input.type)
+  return cachedSolve(url,packet,signal,rebuild,()=>send(url,packet,signal,progress,rebuild,interactive),msg=>{
+    const result=decode?decode(msg):msg
+    if(pullover)rememberOptimizer(msg.stats?.optimizer)
+    return result
+  },pullover)
 }
 
 async function send(url,body,signal,progress,rebuild,interactive){

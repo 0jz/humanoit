@@ -1,4 +1,4 @@
-import {surfaceFamily} from '../clothing/definitions.js'
+import {surfaceFamily,isPullover} from '../clothing/definitions.js'
 import {packVersion} from '../platform/host.js'
 import {samePose} from '../clothing/rest-fit.js'
 
@@ -8,7 +8,7 @@ export function previewOutfit({look,wardrobe},fits=[]){
   // Jewelry follows the decoded joints directly. Its placement and finish
   // do not change the cloth solve or require a new body bake.
   const items=(wardrobe?.items.filter(i=>i.visible&&surfaceFamily(i)!=='jewelry')??[]).map(item=>{
-    if(item.type!=='sweater')return item
+    if(!isPullover(item.type))return item
     // Keep the authored input alongside a validated automatic fit. The
     // latter can seed a cold solve but may be absent on immediate reload.
     const fit=fits.find(r=>r.id===item.id)

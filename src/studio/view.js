@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {clamp} from '../math/mesh.js'
+import {footwear} from './floor.js'
 
 const positions={front:[0,0],threeQuarter:[.65,.072],left:[Math.PI*.5,0],back:[Math.PI,0],right:[-Math.PI*.5,0],top:[0,Math.PI/2],bottom:[0,-Math.PI/2]}
 export const views={front:'Front',threeQuarter:'Three-quarter',left:'Left',right:'Right',back:'Back',top:'Top',bottom:'Bottom'}
@@ -110,7 +111,25 @@ export function cameraTools(stage,host){
         const reach=Math.max(Math.hypot(span.x,span.z)+.1,span.y+.1)
         size=Math.max(feet?.32:.28,reach*(feet?1.08:1.1))/Math.min(1,stage.camera.aspect)
         if(crop==='handPair')size=Math.max(span.y+.18,(span.x+.16)*1.1/stage.camera.aspect)
-        if(feet)v.y+=.015
+        if(feet){
+          const shoes=footwear(stage.figure.group,m.preview)
+          if(!shoes.length)v.y+=.015
+          else{
+            // The foot joints exclude both the sole and the boot shaft.
+            // Use the nearest ankle so single-foot crops still work in a pose.
+            const ankle=s=>new T.Vector3().fromArray(m.joints,joint('foot_'+s)*3)
+            const here=ankle(right?'r':'l'),other=ankle(right?'l':'r')
+            for(const shoe of shoes){
+              const a=shoe.attributes.position
+              for(let i=0;i<a.count;i++){
+                p.fromBufferAttribute(a,i)
+                if(includeBoth||p.distanceToSquared(here)<=p.distanceToSquared(other))area.expandByPoint(p)
+              }
+            }
+            area.getCenter(v)
+            size=Math.max(size,area.getSize(p).length()*1.08/Math.min(1,stage.camera.aspect))
+          }
+        }
       }else if(feet){target('foot_l',right?'r_foot':'l_foot',.022);v.z+=.065;size=Math.max(.36,.57/stage.camera.aspect)}
       else {target('hand_l',right?'r_wrist':'l_wrist',-.058);size=Math.max(.38,.34/stage.camera.aspect)}
     }

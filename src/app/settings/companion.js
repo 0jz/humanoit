@@ -78,7 +78,8 @@ export function companionPage(session,change){
     action.lastElementChild.textContent=connected?'Disconnect':'Connect'
     list.replaceChildren(...services.map(([key,title])=>{
       const result=companion.services[key]
-      const label=!result?'Unchecked':result.available?names[result.backend]:'Unavailable'
+      const name=key==='cloth'&&result?.backend==='metal'?'Metal + CPU':names[result?.backend]
+      const label=!result?'Unchecked':result.available?name:'Unavailable'
       return div('setting-row',div('',h('h3','',title),result?.reason&&info(result.reason)),span('',label))
     }))
   }

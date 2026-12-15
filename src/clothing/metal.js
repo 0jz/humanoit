@@ -6,9 +6,13 @@ import {MeshStandardMaterial} from 'three'
 export function createMetal(finish){
   const material=new MeshStandardMaterial({name:'whole'})
   material.customProgramCacheKey=()=>'humanoit-polished-metal'
-  material.onBeforeCompile=shader=>{
+  material.onBeforeCompile=installMetal
+  return updateMetal(material,finish)
+}
+export function installMetal(shader){
     shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
-      vec3 ray = inverseTransformDirection(reflect(-normalize(vViewPosition),normal),viewMatrix);
+      vec3 metalEye = isOrthographic ? vec3(0.,0.,1.) : normalize(vViewPosition);
+      vec3 ray = inverseTransformDirection(reflect(-metalEye,normal),viewMatrix);
       float blur = 0.016 + 0.45 * roughnessFactor * roughnessFactor;
       float studio = 0.014 + 0.23*smoothstep(-0.18,0.54,ray.y);
       studio += 0.13*smoothstep(0.4,0.95,-ray.y);
@@ -18,13 +22,17 @@ export function createMetal(finish){
       panels += 0.58*(1.0-smoothstep(0.14-blur,0.14+blur,abs(ray.y-0.68)));
       panels += 0.38*(1.0-smoothstep(0.12-blur,0.12+blur,abs(ray.z+0.51)));
       panels += 0.93*(1.0-smoothstep(0.047-blur,0.047+blur,abs(ray.y+0.35+ray.z*0.18)));
-      studio = mix(studio+panels,0.23,roughnessFactor);
+      // Fine links reflect a narrower strip of the softbox. Keep the
+      // shadow between glints when a link covers only a few pixels.
+      #ifdef CLOTH_LINKS
+        studio = mix(0.42*studio+1.52*panels,0.18,roughnessFactor);
+      #else
+        studio = mix(studio+panels,0.23,roughnessFactor);
+      #endif
       vec3 silver = outgoingLight + diffuseColor.rgb * studio;
       outgoingLight = mix(outgoingLight, silver / (1.0 + 0.65 * silver), metalnessFactor);
       #include <opaque_fragment>
     `)
-  }
-  return updateMetal(material,finish)
 }
 export function updateMetal(material,{color,metalness,roughness}){
   material.color.set(color)

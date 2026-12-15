@@ -1,4 +1,5 @@
 import {meshPattern} from '../clothing/pattern.js'
+import {isPullover} from '../clothing/definitions.js'
 import {patternSurface,measurePattern} from '../clothing/loose.js'
 import {bodyColliders} from '../clothing/cloth-contact.js'
 import {displayMesh} from '../clothing/loose-surface.js'
@@ -28,7 +29,7 @@ export async function previewCloth({body,items,model,rebuild},samples,layouts,pr
       })
       parts.push({pattern,cloth,display,item,slots,poses})
     }
-    if(item.pattern||item.type==='jacket'||item.type==='sweater')layer++
+    if(item.pattern||item.type==='jacket'||isPullover(item.type))layer++
   }
   if(!parts.length)return
   const frames=samples.map(s=>s.positions[0].subarray(0,body.anchor.length))

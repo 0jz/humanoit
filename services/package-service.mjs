@@ -2,7 +2,7 @@ import {mkdir,mkdtemp,readFile,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validate} from './package-store.mjs'
 import files from './pack-files.json' with {type:'json'}
-import {managed,modelRoute,fileRoute,packageBase,packageRoutes} from './package-catalog.mjs'
+import {managed,modelRoute,fileRoute,packageBase,packageRoutes,textileKeys} from './package-catalog.mjs'
 import {downloadVerified} from './package-download.mjs'
 import {libraryRoute,libraryStatusRoute,manifestRecord} from './content-catalog.mjs'
 import {libraryStore} from './content-store.mjs'
@@ -90,6 +90,11 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
           try{await model(name);return name}catch{return null}
         }))
         const present=new Set(await availableMountedFiles(pack,root,source))
+        // The editor uses this inventory to avoid requesting absent or
+        // corrupted optional maps from Companion. Recheck on actual use.
+        await Promise.all(textileKeys.filter(key=>present.has(key)).map(async key=>{
+          try{await readMountedFile(key,pack,root,source)}catch{present.delete(key)}
+        }))
         for(const name of installed)if(managed[name]?.key)present.add(managed[name].key)
         return json(200,{present:[...present],installed:installed.filter(Boolean)})
       }
