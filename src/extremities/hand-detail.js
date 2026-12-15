@@ -17,11 +17,14 @@ export const handFields=[
   ['blanch','Pale knuckle crests',28,0,150],
   ['veinColor','Vein color',38,0,150],['veinRelief','Vein relief',12,0,150],
   ['veinWidth','Vein width',100,40,160],['veinPattern','Vein layout',50],
+  ['veinSweep','Vein sweep',0,-100],
   ['lightness','Hand lightness',0,-100],['saturation','Hand saturation',0,-100],
   ['cool','Cool undertone',0,-100],['pigment','Pigment variation',35,0,150],
+  ['backWarmth','Back of hand warmth',0,-100,150],
   ['mcpWarmth','Base knuckles',42,-100,150],['pipWarmth','Middle joints',53,-100,150],
   ['dipWarmth','End joints',40,-100,150],['tipWarmth','Fingertips',28,-100,150],
   ['thumbWarmth','Thumb pad warmth',12,-100,150],['thumbLight','Thumb lightness',0,-100],
+  ['thumbContrast','Thumb pad contrast',0,0,125],
   ['webFlush','Thumb web flush',30],['webScatter','Finger web translucency',25,0,125],
   ['cuticleWarmth','Nail folds',24,-100,150],['wrinkles','Joint creases',18],
   ['roughness','Surface roughness',0,-100]
@@ -59,10 +62,12 @@ function bindHand(body,side,d,rest,attrs,raised){
     // The thumb has one interphalangeal joint. Its broad basal pad
     // does not carry the same polished ridge as a bent finger joint.
     const pip=p.pip??0
+    const back=skin*d.backWarmth*.003*p.back
+    const pad=d.thumbContrast*.01*p.thumb*skin
     const joint=Math.max(0,mcp+p.sheen+.08*p.cap)+(.67-.5*p.thumb)*pip+(.35-.08*p.thumb)*(p.dip??0)
     // Stretching over bone thins the apparent capillary layer on the
     // crest. Its pigment is independent of the moving specular highlight.
-    const warmth=.01*(skin*(d.mcpWarmth*(mcp-.28*p.cap)-d.blanch*p.blanch
+    const warmth=back+pad*(p.padColor??0)+.01*(skin*(d.mcpWarmth*(mcp-.28*p.cap)-d.blanch*p.blanch
       +d.webScatter*(1.7*p.webTip-.4*p.cleft)+d.pipWarmth*pip*(1-.66*p.thumb)
       +d.dipWarmth*(p.dip??0)*(1-.48*p.thumb)+d.cuticleWarmth*fold)
       +pigment*(d.tipWarmth*(p.tip??0)+d.thumbWarmth*(p.pulp??0)*p.thumb))
@@ -75,7 +80,8 @@ function bindHand(body,side,d,rest,attrs,raised){
     field.array.set([warmth,pigment*d.pigment*.01,skin*(p.crease??0)*d.wrinkles*.01,
       skin*(joint*d.knuckleSheen*.01-.01*d.roughness)],m)
     const profile=Math.max(tendon*Math.min(1,d.tendon*.02),contour*Math.min(1,d.knuckle*.02))
-    const light=mask*.01*d.lightness+skin*(.002*d.knuckleLight*p.shoulder
+    // Keep midtone value nearly constant as the superficial flush changes.
+    const light=mask*.01*d.lightness+.32*back+pad*(p.padLight??0)+skin*(.002*d.knuckleLight*p.shoulder
       +.0025*d.knuckleContrast*(p.radial-.45*p.shoulder)+.05*p.cap+.08*pip*p.thumb
       +.0046*d.webScatter*p.cleft+.01*d.blanch*(.24*p.peak-.34*p.blanch)
       -.001*d.knuckle*(.32*p.shoulder+1.15*p.outerHead))
@@ -83,8 +89,13 @@ function bindHand(body,side,d,rest,attrs,raised){
     relief.array.set([skin*Math.max(profile*cover,hinge),pigment*d.cool*.01,light,mask*.01*d.saturation],m)
     // The dorsal vein chart ends at the metacarpals. The same channel
     // carries the signed amplitude of the finger hood further along.
-    vein.array.set([p.x,p.y,p.line??0,(dorsal-hinge)*skin],m)
-    style.array.set([.01*d.veinColor*(.7+.3*cover),.01*d.veinWidth,.01*d.veinRelief*cover,.01*d.veinPattern],m)
+    const sweep=.1*d.veinSweep*p.sweep
+    vein.array.set([p.x-sweep,p.y,p.line??0,(dorsal-hinge)*skin],m)
+    // Only the back uses the layout slot. On the thumb shaft it stores
+    // the strength of the thicker dorsal layer, with the opposite sign.
+    const density=pad*(p.padDensity??0)
+    const pattern=density>0&&!dorsal?-density:.01*d.veinPattern
+    style.array.set([.01*d.veinColor*(.7+.3*cover),.01*d.veinWidth,.01*d.veinRelief*cover,pattern],m)
     const wall=skin*(p.wall??0)
     if(wall&&d.webFlush)folds.push({m,light,warmth,wall,rim:skin*p.rim})
     if(skin*crest===0)continue

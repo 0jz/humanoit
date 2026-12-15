@@ -38,6 +38,9 @@ void handVessels(inout SkinSample s,vec2 uv,float side,float pixel,float mask,ve
   if(mask<=0.||settings.x+settings.y<=0.||pixel>=5.)return;
   mask*=smoothstep(-46.,-23.,uv.y)*(1.-smoothstep(55.,75.,uv.y))*(1.-smoothstep(2.,5.,pixel));
   if(mask<=0.)return;
+  // The broad collecting path is visible through a thicker layer over
+  // the metacarpals. The extra attenuation follows the swept vein chart.
+  float cover=footGauss((uv.y-38.)/17.)*footGauss((uv.x-6.)/15.);
   float layoutMix=settings.w-.5;
   float distal=smoothstep(17.,72.,uv.y);
   uv.x-=layoutMix*mix(24.,4.,distal);
@@ -53,6 +56,7 @@ ${handVeinRoutes.map(routeGLSL).join('\n')}
   // flattens. Attenuate reflected light, never add blue to the albedo.
   float crest=.80+.17*sin(.090*uv.y+.074*uv.x+side)+.09*sin(.164*uv.y-.051*uv.x);
   vec3 extinction=mix(vec3(.32,.110,.066),vec3(.285,.146,.117),crest);
+  extinction*=1.+cover*vec3(.40,1.15,.72);
   float absorb=mask*settings.x*field.x*(.55+.5*crest);
   s.pigment*=exp(-extinction*absorb);
   float ridge=mask*settings.y*field.y*crest*crest;

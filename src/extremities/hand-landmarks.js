@@ -90,8 +90,15 @@ function backProfile(x,y,z,rays){
     webTip+=edge
   }
   tendon*=1-.34*smooth(46,74,y)
+  // The metacarpal bed lies between the wrist and the knuckle row. Vary
+  // its flush separately from the hands' overall complexion. Bow the
+  // vascular network as a whole, leaving the wrist and tributaries fixed.
+  const middle=rays[2]
+  const back=dorsal*smooth(-12,24,y)*smooth(70,48,y)*
+    bell((x-middle.x*(.5+.5*clamp(y/middle.y,0,1)))/17)
+  const sweep=bell((y-42)/18)*smooth(0,12,y)*smooth(76,58,y)
   return {mcp,cap,blanch,peak,shoulder,radial,outerHead,sheen,cleft,webTip,
-    tendon,contour,owner,dorsal:dorsal*smooth(84,56,y)}
+    tendon,contour,owner,back,sweep,dorsal:dorsal*smooth(84,56,y)}
 }
 
 // Two sides of the first web. Measure the aperture farther out, between
@@ -152,6 +159,18 @@ function fingerProfile(p,ray){
     profile.pulp=span*.29+cap*(1.4-.65*back)
     profile.thumbEnd=span*(1+.84*cap)
     profile.thumbSide=span*(smooth(-2,5,Math.abs(u))-.8*(1-back))
+    // Across the IP joint the broad tendon faces the nail, while the
+    // softer pad wraps around both flanks. Work in the thumb's own frame
+    // so the transition follows opposition and flexion.
+    const flank=smooth(0,8,Math.abs(u))
+    const pad=bell((height-1.3)/5)*flank
+    const bed=bell((end+20)/25)*smooth(13,0,n)
+    const palm=smooth(3,-4,height),face=smooth(.4,7.4,above)
+    const shaft=smooth(-39,-27,n)*smooth(15,6,n)
+    profile.padLight=bed*(.62*pad-.18*face)+.31*palm*bell((end+9)/17)
+      -.19*face*bell((end-1)/9.5)
+    profile.padColor=palm*bell((end+9)/12)-.21*pad*bell((end+7)/21)
+    profile.padDensity=shaft*smooth(1,6,above)*smooth(10,1,Math.abs(u))
   }
   return profile
 }

@@ -9,6 +9,7 @@ ${handVeinGLSL}
 // Split dense capillary color into the surface tint and the extra
 // attenuation on a grazing path through the flushed tissue.
 float handBloodDepth=0.;
+float thumbDensity=0.;
 void handSkin(inout SkinSample s,vec3 p){
   vec2 uv=vFootVein.xy;
   float pixel=.55*length(fwidth(uv));
@@ -28,7 +29,8 @@ void handSkin(inout SkinSample s,vec3 p){
   float shine=vFootField.w*(1.+.19*fleck);
   s.rough=clamp(s.rough-.124*shine,.16,.96);
   s.oil=clamp(s.oil+.24*shine,0.,.94);
-  handVessels(s,uv,sign(p.x),pixel,vFootVein.w,vFootStyle.xzyw);
+  thumbDensity=max(0.,-vFootStyle.w);
+  handVessels(s,uv,sign(p.x),pixel,vFootVein.w,max(vec4(0.),vFootStyle.xzyw));
   // The coarse mesh raises the whole joint. Resolve the smaller radius
   // of the extensor hood between adjacent vertex rings as a height field.
   // Both slopes converge on the shaft instead of leaving a hard step.

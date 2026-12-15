@@ -1,4 +1,5 @@
 import {MathUtils,SpotLight} from 'three'
+import {clearKeyFlag,keyFlagControls,updateKeyFlag} from './key-flag.js'
 
 // A finite lamp has a changing direction across the subject. Its brightness
 // slider measures incident light at the aim point, independent of distance.
@@ -6,7 +7,8 @@ const number=(x,lo,hi,base)=>Number.isFinite(x)?MathUtils.clamp(x,lo,hi):base
 const color=value=>typeof value==='string'&&/^#[0-9a-f]{6}$/i.test(value)
 const aim=value=>Array.isArray(value)&&value.length===3&&[0,1,2].every(i=>Number.isFinite(value[i]))
 export const keyDiameterLimit=80
-const limits={keyDiameter:[0,keyDiameterLimit],rimPower:[0,200],rimAngle:[-180,180],rimElevation:[-80,80]}
+const limits={keyDiameter:[0,keyDiameterLimit],rimPower:[0,200],rimAngle:[-180,180],rimElevation:[-80,80],
+  ...Object.fromEntries(keyFlagControls.map(({id,min,max})=>[id,[min,max]]))}
 
 export function lightSetting(look,id,fallback){
   const [lo,hi]=limits[id]
@@ -16,8 +18,9 @@ export function lightSetting(look,id,fallback){
 // Imported settings also reach the color picker and the aim controls,
 // which need the same fallback as the renderer for malformed values.
 export function normalizeCloseLights(look){
-  for(const id of ['keyColor','fillColor','rimColor','ambientColor','backdrop'])if(!color(look[id]))delete look[id]
+  for(const id of ['keyColor','keyFlagColor','fillColor','rimColor','ambientColor','backdrop'])if(!color(look[id]))delete look[id]
   for(const id of ['keyTarget','fillTarget'])if(!aim(look[id]))delete look[id]
+  if(look.keyFlag!==true)delete look.keyFlag
   if(look.rimIndependent!==true)delete look.rimIndependent
   if(look.polishStrip!==true)delete look.polishStrip
   for(const id of Object.keys(limits)){
@@ -52,7 +55,10 @@ export function closeLight(scene,source,role='key'){
   function update(settings){
     source.visible=settings[role+'Spot']!==true
     if(source.visible){
-      if(spot)spot.visible=false
+      if(spot){
+        spot.visible=false
+        clearKeyFlag(spot)
+      }
       return
     }
     if(!spot){
@@ -73,6 +79,7 @@ export function closeLight(scene,source,role='key'){
     spot.penumbra=number(settings[role+'Feather'],0,100,12)*.01
     spot.color.copy(source.color)
     spot.intensity=source.intensity*distance*distance
+    if(role==='key')updateKeyFlag(spot,settings,color(settings.keyFlagColor)?settings.keyFlagColor:'#000000')
     if(!spot.castShadow)return
     spot.shadow.intensity=source.shadow.intensity
     // Retain shadow casters in front of the target and the receiving
@@ -88,6 +95,7 @@ export function closeLight(scene,source,role='key'){
   function dispose(){
     if(!spot)return
     scene.remove(spot,spot.target)
+    clearKeyFlag(spot)
     spot.shadow.dispose()
     spot=null
   }

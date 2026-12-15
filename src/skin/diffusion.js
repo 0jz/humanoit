@@ -108,6 +108,10 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   // the deep red of a grazing ray. Only the dense component varies.
   if(handBloodDepth>0.)
     response*=exp(handBlood*handBloodDepth*(1.-smoothstep(.41,.95,t)));
+  // The crest over the thumb joint loses more of a direct lamp than the
+  // soft pad at its sides. Keep ambient light and surface glints intact.
+  if(thumbDensity>0.)
+    response*=exp2(-.71*thumbDensity*smoothstep(.2,.76,t));
   sum.directDiffuse+=lit*response;
   skinEnergy+=lit*(abs(delta)+trans);
 
@@ -171,6 +175,9 @@ export const shadowScatterGLSL=`
   IncidentLight closeKey;
   getSpotLightInfo(spotLights[0],geometryPosition,closeKey);
   vec3 keyEnergy=closeKey.color;
+  #ifdef STUDIO_KEY_FLAG
+    keyEnergy*=studioKeyFlag(lightSpace.xy/max(.00001,lightSpace.w));
+  #endif
   vec3 keyDirection=closeKey.direction;
   #endif
   vec3 shadowPos=lightSpace.xyz/max(.00001,lightSpace.w);

@@ -1,4 +1,5 @@
 import {localLights} from '../studio/rig-light.js'
+import {keyFlagControls} from '../studio/key-flag.js'
 import {eyeKeys} from '../portrait/eye-settings.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {accents} from '../portrait/accents.js'
@@ -14,6 +15,7 @@ const keys=[...new Set([
 ])]
 const lights=['light','lightAngle','keyElevation','keyPower','keyShadow','keyWarmth','fillPower','edgePower','ambientPower','exposure',
   'keySpot','keyTarget','keyDistance','keyDiameter','keyCone','keyFeather','keyColor','ambientColor',
+  'keyFlag','keyFlagColor',...keyFlagControls.map(c=>c.id),
   'rimIndependent','rimAngle','rimElevation','rimPower','rimColor',
   'fillSpot','fillTarget','fillAngle','fillElevation','fillDistance','fillCone','fillFeather','fillColor',
   'polishPower','polishAngle','polishElevation','polishSize','polishStrip',

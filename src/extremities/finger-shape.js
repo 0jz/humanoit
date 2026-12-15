@@ -64,11 +64,13 @@ export function fingerProportions(lines,reach,lengthChange,first,last=0){
 // hinge centers on the fitted mesh: a bone is often off-center by a mm.
 // Project along one continuous coordinate through the resting bend so
 // the two sides of a crease never switch abruptly between bone frames.
-export function fingerSections(positions,piece,adjacency,lines,lateral,reach,shaft,joint,distal=0,bias=0){
-  if(!(shaft||joint||distal||bias)||!piece.length)return null
+export function fingerSections(positions,piece,adjacency,lines,lateral,reach,shaft,joint,distal=0,bias=0,definition=0){
+  const relief=lines.length===3 ? .18*clamp(definition*.01,0,1) : 0
+  if(!(shaft||joint||distal||bias||relief)||!piece.length)return null
   const base=lines[0].origin,last=lines.at(-1),thumb=lines.length===2
   const axis=last.origin.clone().sub(base).addScaledVector(last.v,.3*reach).normalize()
   const side=lateral.clone().addScaledVector(axis,-axis.dot(lateral)).normalize()
+  const dorsal=relief&&axis.clone().cross(side)
   const a=new Vector3(),b=new Vector3()
   const pip=a.subVectors(lines[1].origin,base).dot(axis)
   const dip=a.subVectors(last.origin,base).dot(axis)
@@ -76,7 +78,7 @@ export function fingerSections(positions,piece,adjacency,lines,lateral,reach,sha
   if(!(pip>.001&&(thumb||dip>pip+.001)&&end>dip+.001))return null
   const sections=[]
   function add(z,width,skew=0){
-    sections.push({z,width,skew,lo:Infinity,hi:-Infinity})
+    sections.push({z,width,skew,lo:Infinity,hi:-Infinity,bottom:Infinity,top:-Infinity})
   }
   add(pip*(thumb?.5:.62),shaft)
   add(pip,joint,bias)
@@ -97,6 +99,11 @@ export function fingerSections(positions,piece,adjacency,lines,lateral,reach,sha
         const t=(s.z-z)/(w-z),x=(1-t)*a.dot(side)+t*b.dot(side)
         s.lo=Math.min(s.lo,x)
         s.hi=Math.max(s.hi,x)
+        if(dorsal){
+          const y=(1-t)*a.dot(dorsal)+t*b.dot(dorsal)
+          s.bottom=Math.min(s.bottom,y)
+          s.top=Math.max(s.top,y)
+        }
       }
     }
   }
@@ -104,6 +111,10 @@ export function fingerSections(positions,piece,adjacency,lines,lateral,reach,sha
     if(!(s.hi>s.lo))return null
     s.center=(s.hi+s.lo)*.5
     s.radius=(s.hi-s.lo)*.5
+    if(dorsal){
+      s.mid=(s.top+s.bottom)*.5
+      s.height=(s.top-s.bottom)*.5
+    }
   }
   // Leave the palm, web roots and distal nail surface untouched.
   const start=pip*(thumb?.12:.25)
@@ -120,7 +131,21 @@ export function fingerSections(positions,piece,adjacency,lines,lateral,reach,sha
     const width=lo.width+t*(hi.width-lo.width)
     const skew=lo.skew+t*(hi.skew-lo.skew)
     const radius=lo.radius+t*(hi.radius-lo.radius)
-    const scale=width+skew*clamp(x/radius,-1,1)
+    const u=clamp(x/radius,-1,1)
+    const scale=width+skew*u
     delta.addScaledVector(side,.01*weight*x*scale)
+    if(!dorsal||z>=dip)return
+    // Narrow the diagonal surfaces around the PIP while keeping the
+    // dorsal crown. Carry the side bulge just past the bend so the
+    // middle phalanx tapers smoothly from the joint to its shaft.
+    const height=lo.height+t*(hi.height-lo.height)
+    if(!(height>0))return
+    const y=a.dot(dorsal)-(lo.mid+t*(hi.mid-lo.mid))
+    const v=clamp(y/height,-1,1)
+    const q=(z-pip)/(dip-pip)
+    const f=weight*relief*smooth(.25*pip,.75*pip,z)*smooth(.9,.18,q)
+    const shoulder=.32*Math.exp(-(((q-.25)/.25)**2))
+    delta.addScaledVector(side,f*x*(shoulder-v*v))
+    delta.addScaledVector(dorsal,-f*y*u*u)
   }
 }

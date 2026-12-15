@@ -35,6 +35,7 @@ shape(hands,'Palm','palmLength','Length',-14,16)
 shape(hands,'Palm','palmDepth','Depth',-22,25)
 shape(hands,'Palm','thenar','Thumb pad',-3,5,'mm',.1)
 shape(hands,'Palm','hypothenar','Outer pad',-3,5,'mm',.1)
+shape(hands,'Palm','hypothenarWidth','Outer palm width',-2,3,'mm',.1)
 shape(hands,'Palm','knuckleHeight','Knuckles',-2,3,'mm',.1)
 shape(hands,'Palm','fingerSpacing','Finger spacing',-1.5,4,'mm',.1)
 for(const [i,id] of fingers.entries()){
@@ -123,6 +124,7 @@ for(const [i,id] of [...fingers,...toes].entries()){
     if(i){
       shape(hands,group,id+'DistalJointWidth','DIP width',-16,18)
       shape(hands,group,id+'JointBias','Joint bias toward little finger',-10,10)
+      shape(hands,group,id+'PipDefinition','PIP definition',0,100)
     }
   }else{
     shape(feet,group,id+'ShaftWidth','Shaft width',-18,24)

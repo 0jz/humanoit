@@ -1,5 +1,6 @@
 import {ShaderChunk} from 'three'
 import {keyDiameterLimit} from './close-light.js'
+import {keyFlagReceiver} from './key-flag.js'
 
 // A circular source with diameter D offsets each shadow ray by up to
 // D/2 * (1/blockerDepth - 1/receiverDepth) at the unit projection plane.
@@ -73,7 +74,9 @@ const lighting=`
 
 export function keyDiskReceiver(material){
   const scale={value:0}
-  function update(value){
+  const flag=keyFlagReceiver(material)
+  function update(value,key){
+    flag.update(key)
     if((value>0)!==(scale.value>0)){
       if(value>0)material.defines.USE_KEY_DISK=1
       else delete material.defines.USE_KEY_DISK
@@ -85,10 +88,10 @@ export function keyDiskReceiver(material){
     // Keep the same uniform object on cached programs, including a round
     // trip through a profile that switches off shadow maps.
     shader.uniforms.keyDiskScale=scale
-    if(scale.value<=0)return
-    shader.fragmentShader=shader.fragmentShader
+    if(scale.value>0)shader.fragmentShader=shader.fragmentShader
       .replace(shadowPars,shadowPars+'\n'+disk)
       .replace(begin,lighting)
+    flag.compile(shader)
   }
   return {update,compile}
 }

@@ -68,21 +68,49 @@ test('joint bias redistributes the two half-widths in mirrored frames',()=>{
   }
 })
 
-test('widths follow a rotated hand and skip incomplete cross-sections',()=>{
+test('PIP definition shapes the distal shoulder and diagonal surfaces on both hands',()=>{
+  for(const sign of [-1,1]){
+    const {bind,point}=fixture(sign)
+    const act=bind(0,0,0,0,100)
+    const wall=t=>point(t,.006)
+    const peak=move(act,wall(pip+.25*(dip-pip)))
+    assert.ok(sign*peak.x>sign*move(act,wall(pip)).x)
+    assert.ok(sign*peak.x>sign*move(act,wall(pip+.5*(dip-pip))).x)
+    for(const y of [-.005,.005]){
+      const p=point(pip,.005).setY(y)
+      const delta=move(act,p)
+      assert.ok(sign*delta.x<0&&y*delta.y<0)
+      close(delta.z,0)
+      close(move(act,p,.5).distanceTo(delta.multiplyScalar(.5)),0)
+      close(move(act,point(pip).setY(y)).length(),0)
+    }
+    for(const t of [0,.25*pip,dip,dip+reach])close(move(act,wall(t)).length(),0)
+  }
+  assert.equal(fixture(1,thumb).bind(0,0,0,0,100),null)
+  const values={indexPipDefinition:114,left:{indexPipDefinition:0}}
+  const right=controlsFor(values,'right','shape')
+  assert.equal(right.indexPipDefinition,100)
+  assert.equal(right.middlePipDefinition,0)
+  assert.equal(right.thumbPipDefinition,undefined)
+  assert.equal(controlsFor(values,'left','shape'),null)
+})
+
+test('finger sections follow a resized and rotated hand and skip incomplete cross-sections',()=>{
   const {bind,point,positions,piece,adjacency}=fixture()
+  const scale=.55
   const q=new Quaternion().setFromAxisAngle(v(-1,2,3).normalize(),1.7)
   const rotate=p=>p.clone().applyQuaternion(q)
-  const place=p=>rotate(p).add(v(.32,.5,1.25))
-  const lines=finger.map(l=>line(place(l.origin),rotate(l.v),l.length))
+  const place=p=>rotate(p).multiplyScalar(scale).add(v(.32,.5,1.25))
+  const lines=finger.map(l=>line(place(l.origin),rotate(l.v),l.length*scale))
   const mesh=[]
   for(const i of piece)mesh.push(...place(new Vector3().fromArray(positions,i)).toArray())
-  const args=[-8,5,12,-3]
+  const args=[-8,5,12,-3,75]
   const act=bind(...args)
-  const fit=indices=>fingerSections(mesh,indices,adjacency,lines,rotate(v(0,1)),reach,...args)
+  const fit=indices=>fingerSections(mesh,indices,adjacency,lines,rotate(v(0,1)),reach*scale,...args)
   const transformed=fit(piece)
   for(const t of [.63*pip,pip,.059,dip,dip+.006]){
-    const p=point(t,.005)
-    close(move(transformed,place(p)).distanceTo(rotate(move(act,p))),0)
+    const p=point(t,.005).setY(-.004)
+    close(move(transformed,place(p)).distanceTo(rotate(move(act,p)).multiplyScalar(scale)),0)
   }
   assert.equal(fit(piece.filter(i=>positions[i+2]<.055)),null)
 })

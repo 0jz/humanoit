@@ -51,6 +51,8 @@ function mock(){
     const thumb=jointNames.indexOf('thumb_02'+tag)*3
     jointBase.splice(thumb,3,sign*55,143.2,-4.4)
     vertex('pulp',654,-50,-5,'thumb_03')
+    vertex('thumbHood',626,-49.3,5,'thumb_02')
+    vertex('thumbSide',626,-42,-5,'thumb_02')
     vertex('thumbNail',654,-50,5,'thumb_03',1)
     vertex('thumbWall',568,-46,-32,'thumb_02')
     vertex('indexWall',578.5,-39,-4,'index_01')
@@ -107,6 +109,46 @@ test('a pale knuckle and a translucent finger web never push the deep walls toge
   assert.ok(color.getX(ids.left.innerWeb)>color.getX(ids.right.innerWeb)+.4)
   assert.ok(relief.getZ(ids.left.innerWeb)>relief.getZ(ids.right.innerWeb)+.2)
   hands.dispose()
+})
+
+test('dorsal flush and vein sweep stay off the palm, nail bed and finger joints',()=>{
+  const {body,mesh,attrs,ids}=mock()
+  const settings={left:{backWarmth:100,veinSweep:75},right:{}}
+  const hands=createHandDetail({body,mesh,settings})
+  const {footField:color,footVein:vein}=attrs
+  const {left:l,right:r}=ids
+  assert.ok(color.getX(l.tendon)-color.getX(r.tendon)>.24)
+  assert.ok(vein.getX(l.tendon)<vein.getX(r.tendon)-6)
+  for(const name of ['knuckle','underside','pip','mid','fold']){
+    assert.equal(color.getX(l[name]),color.getX(r[name]))
+    if(name!=='underside')assert.ok(Math.abs(vein.getX(l[name])-vein.getX(r[name]))<.01)
+  }
+  hands.dispose()
+})
+
+test('thumb pad contrast follows the IP joint without moving skin or coloring either nail',()=>{
+  const {body,mesh,attrs,ids,normal}=mock()
+  const {left:l,right:r}=ids
+  const active=createHandDetail({body,mesh,settings:{left:{thumbContrast:100},right:{}}})
+  const {footField:color,footRelief:relief,footStyle:style}=attrs
+  const positions=body.anchor.slice()
+  active.update({positions,normal})
+  assert.ok(style.getW(l.thumbHood)<-.9)
+  assert.ok(style.getW(r.thumbHood)>=0)
+  assert.ok(relief.getZ(l.thumbHood)<relief.getZ(r.thumbHood))
+  assert.ok(relief.getZ(l.thumbSide)>relief.getZ(r.thumbSide))
+  assert.ok(color.getX(l.thumbSide)>color.getX(r.thumbSide))
+  for(const key of ['thumbNail','nail','pip','tendon']){
+    assert.equal(color.getX(l[key]),color.getX(r[key]))
+    assert.equal(relief.getZ(l[key]),relief.getZ(r[key]))
+  }
+  active.dispose()
+  const reset=createHandDetail({body,mesh,settings:{left:{},right:{}}})
+  const neutral=body.anchor.slice()
+  reset.update({positions:neutral,normal})
+  assert.deepEqual(positions,neutral)
+  assert.ok(style.getW(l.thumbHood)>=0)
+  reset.dispose()
 })
 
 test('surface settings apply only to the chosen hand and release just its attribute slots',()=>{

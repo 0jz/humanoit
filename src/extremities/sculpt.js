@@ -114,7 +114,7 @@ function digitFrame(rest,domain,d,controls,adjacency,acrossAxis){
   const proportions=hand&&fingerProportions(lines,maxT,len,c(finger?'PipPosition':'IpPosition'),c('DipPosition'))
   const sections=hand?
     fingerSections(rest.positions,pieces[d],adjacency,lines,lateral,maxT,
-      c('ShaftWidth'),c('JointWidth'),c('DistalJointWidth'),c('JointBias')):
+      c('ShaftWidth'),c('JointWidth'),c('DistalJointWidth'),c('JointBias'),c('PipDefinition')):
     toeSections(rest.positions,pieces[d],adjacency,near,last,tangent,acrossAxis,sign,
       c('ShaftWidth'),c('JointWidth'),c('PulpWidth'),c('PulpBias'),
       {height:c('JointHeight'),shift:c('JointShift'),tilt:c('JointTilt')})
@@ -184,6 +184,10 @@ function handWarp(rest,domain,c){
   const q=new Quaternion().fromArray(rest.rotations,4*domain.root).normalize()
   const axis=unit(q,0,domain.sign),across=unit(q,2,-domain.sign),pad=unit(q,1,domain.sign)
   const length=dot(point(rest.joints,3*domain.bone('middle_01')),axis,wrist)
+  // Scale the outer pad to the little finger's metacarpal and limit
+  // compression on small hands. The wrist and finger roots stay fixed.
+  const span=c.hypothenarWidth&&-dot(point(rest.joints,3*domain.bone('pinky_01')),across,wrist)
+  const width=span>1e-5?clamp(c.hypothenarWidth*.001,-.08*span,.1*span):0
   const web=c.thumbWebDepth&&thumbWeb(point(rest.joints,3*domain.bone('index_01')),
     point(rest.joints,3*domain.bone('thumb_02')),point(rest.joints,3*domain.bone('thumb_03')),
     axis,across,pad,c.thumbWebDepth)
@@ -198,6 +202,12 @@ function handWarp(rest,domain,c){
     delta.addScaledVector(across,u*.01*(c.wristWidth*wristMask+c.palmWidth*palm))
     delta.addScaledVector(pad,v*.01*(c.wristDepth*wristMask+c.palmDepth*depth)+(c.thenar*thenar+c.hypothenar*outer)*.001)
     delta.addScaledVector(axis,c.palmLength*.01*length*smooth(.02,1.0,t))
+    if(mesh&&width){
+      const rim=width*band(t,.12,.54,.54,.73)*smooth(.58,1,-u/span)
+      delta.addScaledVector(across,-rim)
+      // Round the palm-facing edge without lifting the back of the hand.
+      delta.addScaledVector(pad,.7*rim*smooth(-.3,.15,v/span))
+    }
     if(mesh&&web)web(p,delta)
   },axis}
 }

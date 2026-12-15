@@ -2,6 +2,7 @@ import {nixiePicker} from './nixie/picker.jsx'
 import {button,component,div,info,section,toggle} from './ui.js'
 import {defaultRimElevation,moods} from '../studio/rig-light.js'
 import {keyDiameterLimit} from '../studio/close-light.js'
+import {keyFlagControls} from '../studio/key-flag.js'
 
 const source=s=>s.look
 const hex=n=>'#'+n.toString(16).padStart(6,'0')
@@ -19,6 +20,19 @@ export function closeLightPanel(ctx){
     const s=ctx.s.look
     return s[id]??hex((moods[s.light]??moods.nocturne)[lamp][0])
   },(value,phase)=>ctx.edit(s=>s.look[id]=value,phase))
+  const keyFlag=()=>[
+    toggle('Key flag',look.keyFlag===true,on=>ctx.edit(s=>{
+      if(on)s.look.keyFlag=true
+      else delete s.look.keyFlag
+    },'commit',{panel:true})),
+    look.keyFlag===true&&[
+      info('Shade part of the beam with a flag. Depth moves it inward and shift slides it sideways. Sizes use the beam diameter.'),
+      ...keyFlagControls.map(c=>component(ctx,c,source)),
+      nixiePicker(ctx,'Flag filter',()=>ctx.s.look.keyFlagColor??'#000000',
+        (value,phase)=>ctx.edit(s=>s.look.keyFlagColor=value,phase)),
+      info('Black blocks the light. White lets it through. A color filters the light behind the flag.')
+    ]
+  ]
   const spotlight=(role,name)=>{
     const flag=role+'Spot',point=role+'Target'
     const aim=()=>ctx.edit(s=>s.look[point]=target())
@@ -36,7 +50,8 @@ export function closeLightPanel(ctx){
       role==='key'&&control('keyDiameter','Key diameter',0,keyDiameterLimit,0,'mm'),
       role==='key'&&info('A wider key softens cast shadows on skin. Contact stays sharp. Set the diameter to zero for the original shadow.'),
       control(role+'Cone',name+' beam angle',8,144,48,'°',.5),
-      control(role+'Feather',name+' soft edge',0,100,12,'%')
+      control(role+'Feather',name+' soft edge',0,100,12,'%'),
+      role==='key'&&keyFlag()
     ],tint(role+'Color',name+' color',role)]
   }
   const reset=()=>ctx.edit(s=>{
@@ -72,6 +87,7 @@ export function closeLightPanel(ctx){
       if(on)s.look.polishStrip=true
       else delete s.look.polishStrip
     },'commit',{panel:true})),
+    strip&&info('With the key spotlight on, the close strip follows its aim and distance.'),
     control('polishAngle','Reflection angle',-180,180,0,'°',reflectionStep(look.polishAngle)),
     control('polishElevation','Reflection height',-80,80,28,'°',reflectionStep(look.polishElevation)),
     control('polishSize','Reflection size',45,180,100,'%')

@@ -15,11 +15,14 @@ test('turning polish reflections on and off retains toe fold contact',()=>{
   shadeNail(enamel)
   const original=enamel.onBeforeCompile
   for(const power of [0,100,20,0,100,0]){
-    update({polishPower:power},[{enamel}])
+    update({polishPower:power,polishStrip:true,keySpot:true,keyFlag:true,keyTarget:[1,2,3]},[{enamel}])
     const shader=build(enamel)
     assert.equal(shader.vertexShader.split('attribute vec3 nailContact;').length,2)
     assert.match(shader.fragmentShader,/outgoingLight\*=exp\(-vNailContact\)/)
     assert.equal(!!shader.uniforms.polishCards,!!power)
+    assert.ok(!shader.uniforms.polishPlane)
+    assert.doesNotMatch(shader.fragmentShader,/polishPlane/)
+    if(power)assert.equal(shader.uniforms.polishCards.value.length,12)
     if(!power)assert.equal(enamel.onBeforeCompile,original)
   }
   enamel.dispose()
@@ -88,7 +91,7 @@ test('switching the finger strip reuses the program and restores the original la
     const before=values()
     update(strip,plates)
     if(fingers){
-      assert.ok(cards.value[12].w>0)
+      assert.ok(cards.value[12].w>0&&cards.value[15].w>0)
       assert.ok(cards.value[2].w<before[2][3])
       assert.ok(cards.value[5].w<before[5][3])
       update({...strip,polishPower:0},plates)
@@ -102,6 +105,40 @@ test('switching the finger strip reuses the program and restores the original la
     assert.equal(enamel.version,version)
     enamel.dispose()
   }
+})
+
+test('the near strip follows the key aim and distance even with unchanged polish',()=>{
+  const update=enamelLight({fingers:true})
+  const enamel=new MeshPhysicalMaterial(),plates=[{enamel}]
+  const look={polishPower:75,polishStrip:true,keyTarget:[.2,1,.4],keyDistance:50}
+  update(look,plates)
+  const {version}=enamel,shader=build(enamel)
+  const {polishPlane,polishCards}=shader.uniforms
+  const cards=polishCards.value.map(v=>v.toArray())
+  const distant=[0,0,0,0]
+  assert.deepEqual(polishPlane.value.toArray(),distant)
+  look.keySpot=true
+  update(look,plates)
+  assert.deepEqual(polishPlane.value.toArray(),[.2,1,.4,2])
+  look.keyTarget[0]=-.4
+  look.keyFlag=true
+  update(look,plates)
+  assert.deepEqual(polishPlane.value.toArray(),[-.4,1,.4,2])
+  for(const [keyDistance,w] of [[100,1],[-2,4],[600,1/3],[Infinity,100/60]]){
+    update({...look,keyDistance},plates)
+    assert.equal(polishPlane.value.w,w)
+  }
+  assert.deepEqual(polishCards.value.map(v=>v.toArray()),cards)
+  for(const invalid of [{keySpot:false},{polishStrip:false},{polishPower:0},
+    {keyTarget:null},{keyTarget:[1,2]},{keyTarget:[1,Infinity,2]},{keyTarget:new Array(3)}]){
+    update({...look,...invalid},plates)
+    assert.deepEqual(polishPlane.value.toArray(),distant)
+    update(look,plates)
+    assert.deepEqual(polishPlane.value.toArray(),[-.4,1,.4,2])
+  }
+  assert.equal(build(enamel).uniforms.polishPlane,polishPlane)
+  assert.equal(enamel.version,version)
+  enamel.dispose()
 })
 
 test('direction, spread and intensity move the entire finger strip as one studio rig',()=>{

@@ -245,7 +245,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     const other=await createFigure(body)
     if(ticket!==sequence){other.dispose();return}
     other.surface.material.addEventListener('bodytexture',()=>render())
-    other.surface.keyDisk.update(keyDiskScale(light.activeKey,appearance?.keyDiameter))
+    other.surface.keyDisk.update(keyDiskScale(light.activeKey,appearance?.keyDiameter),light.activeKey)
     const shadow=createFloor(renderer,scene)
     const topology=createWire(body,other.mesh)
     other.update(model,{...look,quality:appearance?.quality});shadow.refresh(other.geometry);topology.update(look.shade==='wire')
@@ -279,8 +279,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     wire.update(look.shade==='wire')
     const mood=light.setMood(look.light,look)
     const diskScale=keyDiskScale(light.activeKey,look.keyDiameter)
-    figure.surface.keyDisk.update(diskScale)
-    if(reference)reference.figure.surface.keyDisk.update(diskScale)
+    figure.surface.keyDisk.update(diskScale,light.activeKey)
+    if(reference)reference.figure.surface.keyDisk.update(diskScale,light.activeKey)
     const backdrop=solidBackdrop(look)
     const deep=backdrop?new T.Color(backdrop).getHSL({}).l<.28:mood.deep>.5
     host.parentElement.dataset.tone=deep?'dark':'light'

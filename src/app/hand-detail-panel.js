@@ -21,9 +21,9 @@ export function copyHandSurface(state,from,to){
 const groups=[
   ['Knuckles and tendons',['knuckle','ridge','distalRidge','knuckleSheen','knuckleLight','knuckleContrast','blanch',
     'tendon','tendonFlex','cushion','tendonLight']],
-  ['Skin tone and texture',['lightness','saturation','cool','pigment','mcpWarmth','pipWarmth','dipWarmth','tipWarmth',
-    'cuticleWarmth','thumbWarmth','thumbLight','webFlush','webScatter','wrinkles','roughness']],
-  ['Veins',['veinColor','veinRelief','veinWidth','veinPattern']]
+  ['Skin tone and texture',['lightness','saturation','cool','pigment','backWarmth','mcpWarmth','pipWarmth','dipWarmth','tipWarmth',
+    'cuticleWarmth','thumbWarmth','thumbLight','thumbContrast','webFlush','webScatter','wrinkles','roughness']],
+  ['Veins',['veinColor','veinRelief','veinWidth','veinPattern','veinSweep']]
 ]
 const byId=new Map(handFields.map(c=>[c.id,c]))
 
