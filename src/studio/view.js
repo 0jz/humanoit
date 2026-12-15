@@ -5,12 +5,25 @@ const positions={front:[0,0],threeQuarter:[.65,.072],left:[Math.PI*.5,0],back:[M
 export const views={front:'Front',threeQuarter:'Three-quarter',left:'Left',right:'Right',back:'Back',top:'Top',bottom:'Bottom'}
 export const crops={full:'Full body',far:'Far',head:'Head',eyes:'Eyes',mouth:'Mouth',torso:'Torso',hips:'Hips',handPair:'Both hands',hands:'Hand',legs:'Legs',feet:'Feet'}
 export function readViewpoint(view){
-  const point=a=>Array.isArray(a)&&a.length===3&&a.every(x=>Number.isFinite(x)&&Math.abs(x)<10000)
+  const point=a=>Array.isArray(a)&&a.length===3&&[0,1,2].every(i=>Number.isFinite(a[i])&&Math.abs(a[i])<10000)
   if(!point(view?.position)||!point(view?.target))return null
-  const {position,target,crop,side}=view
-  if(Math.hypot(...position.map((x,i)=>x-target[i]))<1e-5)return null
-  return {position:[...position],target:[...target],crop:Object.hasOwn(crops,crop)?crop:'full',
+  const {position,target,crop,side,up,depth,gate}=view
+  const axis=new T.Vector3().fromArray(position).sub(new T.Vector3().fromArray(target))
+  if(axis.length()<1e-5)return null
+  const saved={position:[...position],target:[...target],crop:Object.hasOwn(crops,crop)?crop:'full',
     side:['left','both','right'].includes(side)?side:'both'}
+  if(point(up)){
+    const vertical=new T.Vector3().fromArray(up)
+    // A zero or parallel up vector cannot determine the camera's roll.
+    if(vertical.length()>1e-5&&Math.abs(vertical.normalize().dot(axis.normalize()))<.99999999
+      &&!vertical.equals(T.Object3D.DEFAULT_UP))saved.up=vertical.toArray()
+  }
+  // Preserve a distance behind the pivot in metres, independent of zoom.
+  if(Number.isFinite(depth)&&depth>0&&depth<=1000){
+    saved.depth=depth
+    if(Number.isFinite(gate)&&gate>=.001&&gate<=1000)saved.gate=gate
+  }
+  return saved
 }
 export function cameraTools(stage,host){
   const {orbit,render}=stage
@@ -41,17 +54,37 @@ export function cameraTools(stage,host){
     token++;cancelAnimationFrame(raf);spin=false
   }
   function save(crop,side){
-    return {position:stage.camera.position.toArray(),target:orbit.target.toArray(),crop,side}
+    const {position,up}=stage.camera
+    const view={position:position.toArray(),target:orbit.target.toArray(),crop,side}
+    if(!up.equals(T.Object3D.DEFAULT_UP))view.up=up.toArray()
+    if(stage.cropDepth>0){
+      view.depth=stage.cropDepth
+      if(stage.cropGate>0)view.gate=stage.cropGate
+    }
+    return view
   }
-  function restore(view){
+  function restore(input){
+    const view=readViewpoint(input)
+    if(!view)return
     stop()
     orbit.target.fromArray(view.target)
     stage.camera.position.fromArray(view.position)
-    orbit.update();render()
+    if(view.up)stage.camera.up.fromArray(view.up)
+    else stage.camera.up.copy(T.Object3D.DEFAULT_UP)
+    stage.setCropDepth(view.depth??0,view.gate)
+    orbit.update()
+    render()
+  }
+  // Orbit, pan and zoom keep a close-up intact. Choosing another camera
+  // composition levels the horizon and restores the lens's full range.
+  function level(){
+    stage.camera.up.copy(T.Object3D.DEFAULT_UP)
+    if(stage.cropDepth)stage.setCropDepth(0)
   }
   function focus(crop='full',angle=null,animated=true,side='both'){
     const m=stage.model,body=stage.figure.body
     if(!m)return
+    level()
     const box=stage.figure.geometry.boundingBox,h=box.max.y
     const width=box.max.x-box.min.x
     const pad=stage.padding()
@@ -154,6 +187,7 @@ export function cameraTools(stage,host){
   }
   function detail(points){
     if(!points?.length)return
+    level()
     const box=new T.Box3().setFromPoints(points.map(p=>new T.Vector3().fromArray(p)))
     box.getCenter(v).add(stage.figure.group.position)
     const size=Math.max(.075,box.getSize(dir).length()*1.6)/Math.min(1,stage.camera.aspect)
@@ -162,6 +196,7 @@ export function cameraTools(stage,host){
   }
   function orient(id,animated=true){
     if(!Object.hasOwn(positions,id))return
+    level()
     const [yaw,pitch]=positions[id]
     move(orbit.target,orbit.getDistance(),yaw,pitch,animated)
   }
@@ -198,6 +233,7 @@ export function cameraTools(stage,host){
     return true
   }
   function name(){
+    if(stage.cropDepth||!stage.camera.up.equals(T.Object3D.DEFAULT_UP))return 'Custom'
     const az=orbit.getAzimuthalAngle(),el=Math.PI/2-orbit.getPolarAngle()
     for(const [k,[a,e]] of Object.entries(positions)){
       if(Math.abs(Math.atan2(Math.sin(a-az),Math.cos(a-az)))<.024&&Math.abs(e-el)<.09)return views[k]

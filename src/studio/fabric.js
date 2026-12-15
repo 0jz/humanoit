@@ -2,9 +2,11 @@ import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {ankleGain} from '../extremities/dorsal-contours.js'
 import {footSkinGLSL,updateFootFinish} from '../extremities/foot-skin.js'
+import {handSkinGLSL} from '../extremities/hand-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
 import {baseColor,baseLayerGLSL,studioTint} from './base-layer.js'
 import {slotSurface,slotSurfaceGLSL} from './slot-surface.js'
+import {keyDiskReceiver} from './key-disk.js'
 import {inheritSource} from './material-slots.js'
 import {createOverrides,overrideGLSL} from './overrides.js'
 import {currentQuality} from './quality.js'
@@ -55,6 +57,7 @@ varying vec3 vForm;
 varying vec3 vPigment;
 varying vec2 vShade;
 ${footSkinGLSL}
+${handSkinGLSL}
 float aaPositive(float x) {
   float blur=max(.00012,fwidth(x)*.55);
   return smoothstep(-blur,blur,x);
@@ -98,6 +101,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  MakeupSample paint=applyMakeup(tissue.pigment,tissue.rough,cavity);
  materialInstance(tissue,paint);
  footSkin(tissue,p);
+ handSkin(tissue,p);
  vec3 skin=tissue.pigment;
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
@@ -240,6 +244,7 @@ export async function createSurface(body,{studio=false}={}){
     varying vec2 vShade;`
   const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein; vFootStyle=footStyle;'
   const shadows=jewelryShadows(material)
+  const keyDisk=keyDiskReceiver(material)
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
@@ -289,11 +294,22 @@ export async function createSurface(body,{studio=false}={}){
       float strain=lipSlopeGain(vForm,dx,dy);
       vec3 stepN=sign(det)*((dFdx(bump)*strain+grad.x)*bx+(dFdy(bump)*strain+grad.y)*by);
       normal=normalize(max(1.e-10,abs(det))*normal-stepN);
+      vec3 broadNormal=normal;
       normal=mapNormal(dx,dy,skinMacroNormal,normal,surface.mapped,skinExposure,surface.cloth*(1.-clayMode));
+      // A stretched, polished joint retains the broader hood and tendon
+      // shape while reducing the imprint of fine registered skin lines.
+      float jointGloss=vForm.y>.45?skinExposure*smoothstep(.04,.94,vFootField.w):0.;
+      if(jointGloss>0.){
+        normal=normalize(mix(normal,broadNormal,.52*jointGloss));
+        skinFilmWidth=mix(skinFilmWidth,min(.30,skinFilmWidth),jointGloss);
+      }
       // Resolve the broader ridges in diffuse lighting as well as in the
       // oil highlight. Keep this local to exposed dorsal skin.
       float dorsal=skinExposure*smoothstep(.02,.6,max(vFootRelief.x,vFootVein.w*vFootStyle.z));
-      if(dorsal>0.)skinMacroNormal=normalize(mix(skinMacroNormal,normal,.62*dorsal));
+      if(dorsal>0.){
+        float response=.62-.09*smoothstep(.02,.6,-vFootVein.w);
+        skinMacroNormal=normalize(mix(skinMacroNormal,normal,response*dorsal));
+      }
       if(atSeal && dot(normal,facet)<.12)
         normal=normalize(normal+(.12-dot(normal,facet))*facet);
       `)
@@ -302,6 +318,7 @@ export async function createSurface(body,{studio=false}={}){
       .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
       ${shadowScatterGLSL}
       // Separate AO normally affects only ambient irradiance.
+      if(handBloodDepth>0.)reflectedLight.indirectDiffuse*=exp(.8*handBlood*handBloodDepth);
       float ambient=mix(1.,surface.occlusion,skinRegion.w*skinExposure);
       // The studio fill and edge lights have no shadow maps. Limit their
       // reach inside the opening and keep bounced light warm at the rim.
@@ -357,6 +374,7 @@ export async function createSurface(body,{studio=false}={}){
       ${skinOutputGLSL}
       #include <opaque_fragment>`)
     shadows.compile(shader)
+    keyDisk.compile(shader)
   }
   function refreshBaseTint(){
     uniforms.baseTint.value.set(baseColor??uniforms.skinColor.value)
@@ -398,5 +416,5 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.detailLevel.value=look.details*.01
     if(tint){pigment.array.set(tint);pigment.needsUpdate=true}
   }
-  return {attributes,uniforms,material,shadows,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
+  return {attributes,uniforms,material,shadows,keyDisk,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
 }

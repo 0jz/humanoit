@@ -3,6 +3,7 @@ import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
 import {applySurveyCorrection} from "../survey/correct.js"
 import {createExtremities} from '../extremities/index.js'
+import {controlsFor} from '../extremities/controls.js'
 import {createRanges,bodyGroups} from './ranges.js'
 import {identityMixer} from './blend.js'
 import {readEpic} from './archive.js'
@@ -96,7 +97,11 @@ export async function loadEpic(options={}){
       anatomy=shapeTorso(data,anatomy,breasts,glutes,native,preview)
       anatomyKey=shapeKey
     }
-    const cache=JSON.stringify([shapeKey,options.digits,options.head,!!options.inspectTeeth])
+    // Match the effective controls read by the rest sculpt, including local
+    // overrides of mirrored values. Gestures and raised nail plates use the
+    // current settings below without invalidating the fitted skin.
+    const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
+    const cache=JSON.stringify([shapeKey,digitShape,options.head,!!options.inspectTeeth])
     if(cache!==key){
       rest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
       if(head&&options.head)rest=head.apply(rest,options.head,!!options.inspectTeeth)

@@ -42,6 +42,8 @@ test('starter IDs and the independently versioned Humanoit library stay consiste
   assert.equal(names.asian,'Petite')
   assert.equal(presets.neutral.label,'Neutral')
   assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
+  assert.deepEqual(starter.hands.map(h=>h.id),['tapered-almond'])
+  assert.ok(starter.hands.every(h=>h.name&&h.identity.version===1))
   assert.ok(starter.feet.every(f=>f.name&&f.identity.version===1))
   const ids=new Set(starter.garments.map(g=>g.id))
   assert.equal(ids.size,6)

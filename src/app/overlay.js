@@ -42,6 +42,8 @@ export function overlay(ctx,root){
   const units=()=>ctx.units==='mm'?10:ctx.units==='in'?1/2.54:1
   function ruler(){
     if(!ctx.ruler||width<375||['head','eyes','mouth'].includes(ctx.crop)||ctx.fullImage)return ''
+    // Keep the body-height scale off the close-up. Digit guides draw separately.
+    if(ctx.isolatedHands&&ctx.stage.cropGate)return ''
     const h=ctx.stage.figure.geometry.boundingBox.max.y
     if(!Number.isFinite(h)||h<.2||h>3.5)return ''
     const bottom=pos(0,0,0),top=pos(0,h,0),factor=units()

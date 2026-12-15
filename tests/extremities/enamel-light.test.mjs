@@ -1,0 +1,114 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {MeshPhysicalMaterial,ShaderLib,Vector3} from 'three'
+import {enamelLight} from '../../src/extremities/enamel-light.js'
+
+function build(material){
+  const shader={uniforms:{},fragmentShader:ShaderLib.physical.fragmentShader}
+  material.onBeforeCompile(shader)
+  return shader
+}
+
+test('polish lighting is optional, shared by a pair and independent between figures',()=>{
+  const plates=Array.from({length:3},()=>({enamel:new MeshPhysicalMaterial()}))
+  const [a,b,c]=plates.map(p=>p.enamel)
+  const update=enamelLight()
+  const pair=plates.slice(0,2)
+  const key=a.customProgramCacheKey()
+  for(const polishPower of [undefined,0,-1,Infinity,'50']){
+    update({polishPower},pair)
+    assert.equal(a.version,0)
+    assert.equal(build(a).fragmentShader,ShaderLib.physical.fragmentShader)
+  }
+  update({polishPower:100},pair)
+  assert.notEqual(a.customProgramCacheKey(),key)
+  const shader=build(a)
+  assert.match(shader.fragmentShader,/clearcoatSpecularIndirect\+=polishRadiance/)
+  assert.match(shader.fragmentShader,/reflectedLight.indirectSpecular\+=polishRadiance/)
+  const u=shader.uniforms.polishCards
+  assert.equal(u,build(b).uniforms.polishCards)
+  const other=enamelLight()
+  other({polishPower:100},[plates[2]])
+  assert.notEqual(u,build(c).uniforms.polishCards)
+  const initial=u.value.map(v=>v.toArray())
+  const version=a.version
+  update({polishPower:50,polishAngle:42},pair)
+  assert.equal(a.version,version)
+  assert.notDeepEqual(u.value[0].toArray(),initial[0])
+  assert.equal(u.value[0].w,initial[0][3]*.5)
+  assert.deepEqual(build(c).uniforms.polishCards.value[0].toArray(),initial[0])
+  update({polishPower:50,exposure:1},pair)
+  assert.deepEqual(u.value.map(v=>v.toArray()),initial)
+  update({},pair)
+  assert.equal(a.customProgramCacheKey(),key)
+  assert.equal(build(b).fragmentShader,ShaderLib.physical.fragmentShader)
+  plates.forEach(p=>p.enamel.dispose())
+})
+
+test('reflection frames stay orthonormal and finite at the slider limits',()=>{
+  const enamel=new MeshPhysicalMaterial(),update=enamelLight()
+  for(const v of [-500,0,500,NaN]){
+    update({polishPower:100,polishAngle:v,polishElevation:v,polishSize:v},[{enamel}])
+    const cards=build(enamel).uniforms.polishCards.value
+    for(let i=0;i<cards.length;i+=3){
+      const [d,u,w]=cards.slice(i,i+3).map(c=>new Vector3().copy(c))
+      for(const vec of [d,u,w])assert.ok(Math.abs(vec.length()-1)<1e-12)
+      assert.ok(d.distanceTo(u.cross(w))<1e-12)
+      for(const c of cards.slice(i,i+3))assert.ok(c.w>0&&Number.isFinite(c.w))
+    }
+  }
+  enamel.dispose()
+})
+
+test('switching the finger strip reuses the program and restores the original lamps exactly',()=>{
+  for(const fingers of [false,true]){
+    const update=enamelLight({fingers})
+    const enamel=new MeshPhysicalMaterial(),plates=[{enamel}]
+    const wide={polishPower:85},strip={...wide,polishStrip:true}
+    update(wide,plates)
+    const {version}=enamel,shader=build(enamel)
+    const cards=shader.uniforms.polishCards
+    const values=()=>cards.value.map(v=>v.toArray())
+    const before=values()
+    update(strip,plates)
+    if(fingers){
+      assert.ok(cards.value[12].w>0)
+      assert.ok(cards.value[2].w<before[2][3])
+      assert.ok(cards.value[5].w<before[5][3])
+      update({...strip,polishPower:0},plates)
+      assert.ok(cards.value.every((v,i)=>i%3||v.w===0))
+    }else assert.deepEqual(values(),before)
+    update(wide,plates)
+    assert.deepEqual(values(),before)
+    update({...wide,polishStrip:'true'},plates)
+    assert.deepEqual(values(),before)
+    assert.equal(build(enamel).uniforms.polishCards,cards)
+    assert.equal(enamel.version,version)
+    enamel.dispose()
+  }
+})
+
+test('direction, spread and intensity move the entire finger strip as one studio rig',()=>{
+  const update=enamelLight({fingers:true})
+  const enamel=new MeshPhysicalMaterial(),plates=[{enamel}]
+  const base={polishStrip:true,polishPower:100,polishAngle:0,polishElevation:0}
+  update(base,plates)
+  const cards=build(enamel).uniforms.polishCards.value
+  const ref=cards.map(c=>c.clone())
+  const rad=v=>Math.PI*v/180
+  for(const [polishAngle,polishElevation,polishSize] of [[-180,-80,45],[24.5,12.5,110],[180,80,180]]){
+    update({...base,polishAngle,polishElevation,polishSize,polishPower:50},plates)
+    const scale=polishSize/100
+    const key=new Vector3().setFromSphericalCoords(1,rad(90-polishElevation),rad(polishAngle))
+    assert.ok(key.distanceTo(cards[0])<1e-12)
+    cards.forEach((card,i)=>{
+      const expected=new Vector3().copy(ref[i])
+        .applyAxisAngle(new Vector3(1,0,0),-rad(polishElevation))
+        .applyAxisAngle(new Vector3(0,1,0),rad(polishAngle))
+      assert.ok(expected.distanceTo(card)<1e-12)
+      const w=i%3?Math.sin(scale*Math.asin(ref[i].w)):.5*ref[i].w/(scale*scale)
+      assert.ok(Math.abs(w-card.w)<1e-12)
+    })
+  }
+  enamel.dispose()
+})

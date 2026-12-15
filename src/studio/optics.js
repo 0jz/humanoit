@@ -11,6 +11,22 @@ export function creatorCamera(native=standardLens){
   const [fov,near,far]=native.defaults
   return {fov,near,far,ortho:false,speed:1}
 }
+// Changing navigation or clipping must not convert a saved vertical lens
+// into a horizontal lens tied to the current inspector width.
+export function patchOptics(state,patch,native){
+  const camera={...state,...patch}
+  if('fov' in patch)delete camera.focal
+  if(camera.far!=null&&('near' in patch||'far' in patch))camera.far=readOptics(camera,1,native).far
+  return camera
+}
+
+// Fit a saved width/height inside the live viewport without moving the
+// camera. The lens at the saved gate controls perspective and zoom.
+export function fitGate(vfov,aspect,gate){
+  if(!(gate>aspect&&aspect>0))return vfov
+  return 2*degrees*Math.atan(Math.tan(vfov/(2*degrees))*gate/aspect)
+}
+
 export function readOptics(state,aspect,native){
   native??=standardLens
   const defaults=creatorCamera(native)

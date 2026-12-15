@@ -65,7 +65,11 @@ Run `node scripts/qa/package-sources.mjs` to check the editor package and Python
 
 ## Humanoit Content Library
 
-**Humanoit Starter v2** is included with the editor. Expand it in Packages to see Petite, Neutral, three foot identities and all six clothing presets. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+**Humanoit Starter v3** is included with the editor. Expand it in Packages to see Petite, Neutral, one hand identity, three foot identities and all six clothing presets. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+
+In **Hands → Shape → Hand identity**, apply Tapered almond to either hand or both. **Include finger pose** also transfers the finger bends, spread and roll. The wrist, arms, lighting and global complexion stay with the current project. **Save current** stores a reusable hand or pair in the browser on this site.
+
+**Open crossed hands study** opens a separate Petite draft with the paired gesture, camera and lighting. Choose a standard view to leave the close-up. The example uses the optional Soft Porcelain skin. The hand controls and nails also work with procedural skin.
 
 In **Feet → Shape → Foot identity**, choose a side or both feet and apply Defined instep, Soft Porcelain or Forefoot contact. Turn off **Include toe pose** to retain the current toe bends and spread. The preset leaves the character’s stance, body, global skin and accessories intact. The foot profile named Soft Porcelain works without the optional skin package. The matching full-body skin is a separate choice in Style → Skin.
 

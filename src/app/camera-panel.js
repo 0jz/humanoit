@@ -1,4 +1,4 @@
-import {creatorCamera,readOptics,standardLens} from '../studio/optics.js'
+import {creatorCamera,patchOptics,readOptics,standardLens} from '../studio/optics.js'
 import {div,span,button,h,attr,fmt,toggle,clamp} from './ui.js'
 import './camera-panel.css'
 export function cameraPanel(ctx,draft,change){
@@ -7,10 +7,7 @@ export function cameraPanel(ctx,draft,change){
   const fields={}
   let current
   function apply(patch){
-    const {fov,near,far,speed,ortho}=current
-    const camera={fov,near,far,speed,ortho,...patch}
-    if(camera.far<=camera.near||camera.far>=100000)camera.far=0
-    change('camera',camera)
+    change('camera',patchOptics(draft.camera,patch,api))
     refresh()
   }
   const presets=div('choose lens-picks')
@@ -42,7 +39,7 @@ export function cameraPanel(ctx,draft,change){
   const ortho=toggle('Orthographic',false,on=>apply({ortho:on}))
   const status=span('camera-status')
   function refresh(){
-    current=readOptics(draft.camera,ctx.stage.camera.aspect,api)
+    current=readOptics(draft.camera,ctx.stage.cropGate||ctx.stage.camera.aspect,api)
     for(const [k,input] of Object.entries(fields))input.value=fmt(current[k],k==='speed'?2:3)
     infinite.querySelector('input').checked=!current.far
     ortho.querySelector('input').checked=current.ortho

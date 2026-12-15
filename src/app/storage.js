@@ -4,6 +4,7 @@ export {listProjects} from './project-library.js'
 import {voiceSlot,checkVoice} from '../motion/voice.js'
 import {restProfile} from '../extremities/rest-profile.js'
 import {checkedFootDetail} from '../extremities/foot-detail.js'
+import {checkedHandDetail} from '../extremities/hand-detail.js'
 import {checkDentalIdentity} from '../head/dental-identity.js'
 import {outfitName} from '../clothing/outfits.js'
 import {samePose} from '../clothing/rest-fit.js'
@@ -27,6 +28,7 @@ import {referenceSlots,validateReference} from './reference-data.js'
 import {checkedMaterialSet,materialFiles} from '../studio/material-slots.js'
 import {textureSlots,legacyTextureSlots} from '../studio/overrides.js'
 import {verifiedQuality} from '../studio/quality.js'
+import {normalizeCloseLights} from '../studio/close-light.js'
 import {readViewpoint} from '../studio/view.js'
 import {validateGroom} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
@@ -239,10 +241,16 @@ export function normalizeProject(input,library){
   }
   if(source.keepRootHeight===true&&s.poseOffsets)s.keepRootHeight=true
   if(s.look.quality)s.look.quality=verifiedQuality(s.look.quality)
+  normalizeCloseLights(s.look)
   if('footDetail' in s.look){
     const detail=checkedFootDetail(s.look.footDetail)
     if(engine==='epic'&&Object.keys(detail).length)s.look.footDetail=detail
     else delete s.look.footDetail
+  }
+  if('handDetail' in s.look){
+    const detail=checkedHandDetail(s.look.handDetail)
+    if(engine==='epic'&&Object.keys(detail).length)s.look.handDetail=detail
+    else delete s.look.handDetail
   }
   for(const key of ['mapFaceStrength','mapBodyStrength'])if(key in s.look)s.look[key]=clamp(Number(s.look[key])||0,0,100)
   if('glutes' in s.detail){

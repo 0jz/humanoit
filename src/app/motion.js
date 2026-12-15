@@ -116,6 +116,16 @@ export function motionPlayback(ctx){
     })
     rendered=-1
   }
+  function present(frame,fit=false){
+    // A moving body can leave the isolated hand crop completely. Fit the
+    // first usable frame, preserving the camera during loading and speech.
+    if(ctx.isolatedHands&&(dynamic||bodyTrack())){
+      ctx.view.stop()
+      ctx.crop='full'
+      fit=true
+    }
+    ctx.stage.update(frame,ctx.s.look,fit)
+  }
   function draw(fit=false){
     if(!enabled||!player||suspended||time===rendered)return
     if(takePlayer){
@@ -130,7 +140,7 @@ export function motionPlayback(ctx){
         if(player.buffering)sync()
         return
       }
-      ctx.stage.update(frame,ctx.s.look,fit)
+      present(frame,fit)
       rendered=time
       countFrame()
       paintStrip();sync()
@@ -147,7 +157,7 @@ export function motionPlayback(ctx){
         })
         return
       }
-      ctx.stage.update(frame,ctx.s.look,fit)
+      present(frame,fit)
       rendered=time
       return
     }
@@ -158,7 +168,7 @@ export function motionPlayback(ctx){
     if(checkpoint)player.physics?.restore(checkpoint.cages)
     const m=player.pose(at,!checkpoint&&!direction)
     const result=ctx.dynamics.active()||ctx.dynamics.hasGarments()?ctx.dynamics.update(m,at,!direction||rendered<0||time<rendered,checkpoint?.contact):m
-    ctx.stage.update(direction?{...result,hairPlayback:true}:result,ctx.s.look,fit)
+    present(direction?{...result,hairPlayback:true}:result,fit)
     rendered=time
     paintStrip()
     sync()
@@ -648,7 +658,7 @@ export function motionPlayback(ctx){
       ctx.eyes.set('off')
     }
     const frame=result.pose(time)
-    if(!suspended)ctx.stage.update(frame,ctx.s.look)
+    if(!suspended)present(frame)
     previous?.dispose?.()
     player=ready=result
     enabled=true;loading=false;rendered=suspended?-1:time

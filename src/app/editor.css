@@ -189,6 +189,8 @@ button.tool[aria-pressed=true],button.secondary[aria-pressed=true],button.chip[a
 .viewport[data-tone=dark]{--hud:#211e1cdd;--hud-outline:#fff2;--hud-text:#faf5ee;--guides:#eee5daae;--ticks:#f8f0e65c}
 .canvas-host,.overlay,.canvas-host canvas,.scrim{position:absolute;inset:0;width:100%;height:100%;display:block;outline:none}
 .canvas-host{z-index:0;touch-action:none}
+.viewport.camera-gate{container-type:size;background:var(--fill)}
+.viewport.camera-gate>.canvas-host{margin:auto;width:min(100%,100cqh * var(--gate));height:min(100%,100cqw / var(--gate))}
 .canvas-host canvas{cursor:grab}
 .canvas-host canvas:active{cursor:grabbing}
 .canvas-host.adding canvas{cursor:crosshair}

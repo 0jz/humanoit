@@ -36,6 +36,17 @@ test('legacy key and ambient powers survive rotating, tilting, then resetting a 
   assert.equal(rig.hemi.intensity,1.31)
 })
 
+test('key shadow strength affects only the shadowed part of the key and resets with the scene',()=>{
+  const rig=makeLight(new T.Scene())
+  const power=()=>[rig.hemi,rig.key,rig.fill,rig.edge,rig.back].map(light=>light.intensity)
+  const original=power()
+  for(const [keyShadow,expected] of [[100,1],[-1,0],[40,.4],[140,1],[NaN,.76],[undefined,.76]]){
+    rig.setMood('nocturne',{keyShadow})
+    assert.equal(rig.key.shadow.intensity,expected)
+    assert.deepEqual(power(),original)
+  }
+})
+
 test('both exposed nostril rims retain skin pigment before lighting',()=>{
   const {anchor}=data,features=featureMasks({anchor,engine:'epic'})
   const visibility=readFileSync(resolveAsset('public/studio/epic.ao'))

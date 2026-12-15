@@ -7,6 +7,40 @@ import {torsoPreview} from '../../src/epic/torso.js'
 
 const body=await rig()
 
+test('finger and toe gestures reuse the fitted digit shape while updating the posed surface and plate settings',()=>{
+  const s=stateFor('asian','epic')
+  s.pose='a'
+  s.digits={indexLength:6,bigtoeWidth:4,left:{},right:{}}
+  const first=calculate(body,s),open=first.positions.slice()
+  s.digits.left.indexPip=38
+  const bent=calculate(body,s),finger=bent.positions.slice()
+  assert.ok(bent.rest===first.rest)
+  assert.notDeepEqual(finger,open)
+  s.digits.right.bigtoeMtp=24
+  const lifted=calculate(body,s),posed=lifted.positions.slice(),normal=lifted.normals.slice()
+  assert.ok(lifted.rest===first.rest)
+  assert.notDeepEqual(posed,finger)
+
+  s.digits={...s.digits,fingerPlates:100,indexNailEdge:2,fingerPlateGloss:10,toePlates:100,toePlateTint:25}
+  const polished=calculate(body,s)
+  assert.ok(polished.rest===first.rest)
+  assert.equal(polished.digits,s.digits)
+  assert.deepEqual(polished.positions,posed)
+  assert.deepEqual(polished.normals,normal)
+
+  // A local zero overrides a mirrored dimension. Nail bed dimensions
+  // still deform the skin, even with a separate raised plate.
+  for(const [side,id,value] of [['left','indexLength',0],['right','bigtoeWidth',0],['left','indexNailLength',10]]){
+    s.digits[side][id]=value
+    const changed=calculate(body,s)
+    assert.notDeepEqual(changed.restPositions,first.restPositions,id)
+    delete s.digits[side][id]
+    const restored=calculate(body,s)
+    assert.deepEqual(restored.positions,posed,id)
+    assert.deepEqual(restored.normals,normal,id)
+  }
+})
+
 test('a body fit measures the combined torso surface once, after both sculpt regions',t=>{
   const project=stateFor('asian','epic')
   project.targets[4]=70

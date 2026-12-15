@@ -1,5 +1,5 @@
 // Plate geometry is opt-in so older projects keep their original nail beds.
-export function addNailControls({shape,feet,toes,labels,digitControls}){
+export function addNailControls({shape,hands,fingers,feet,toes,labels,digitControls}){
   const start=digitControls.length
   shape(feet,'Nails','toePlates','Raised nail plates',0,100,'%',100)
   // A zero amount inherits the project's nail polish. Store sRGB bytes
@@ -20,4 +20,28 @@ export function addNailControls({shape,feet,toes,labels,digitControls}){
     shape(feet,group,id+'NailPolish','Polish intensity',-100,100)
   }
   for(const c of digitControls.slice(start))c.plate=true
+
+  const first=digitControls.length
+  const nail=(id,label,min,max,unit,step)=>shape(hands,'Nails',id,label,min,max,unit,step)
+  nail('fingerPlates','Raised fingernails',0,100,'%',100)
+  nail('fingerPlateEdge','Free edge',0,15,'mm',.1)
+  nail('fingerPlateTaper','Tip taper',0,100)
+  nail('fingerPlateArch','Transverse arch',-60,80)
+  nail('fingerPlateCurve','Lengthwise curve',-70,80)
+  nail('fingerPlateThickness','Plate thickness',-.2,.6,'mm',.05)
+  nail('fingerPlateFold','Cuticle and folds',-100,100)
+  nail('fingerPlateSheer','Tip translucency',0,100)
+  nail('fingerPlateCool','Free edge coolness',-100,100)
+  nail('fingerPlateTint','Local polish',0,100)
+  for(const channel of ['Red','Green','Blue'])
+    nail('fingerPlate'+channel,channel,0,255,'sRGB',1)
+  nail('fingerPlateGloss','Clearcoat gloss',-50,50)
+  for(const [i,id] of fingers.entries()){
+    shape(hands,labels[i],id+'NailRoot','Cuticle reach',-2,3.2,'mm',.1)
+    shape(hands,labels[i],id+'NailShoulder','Plate width adjustment',-20,4)
+    shape(hands,labels[i],id+'NailEdge','Free edge adjustment',-4,4,'mm',.1)
+    shape(hands,labels[i],id+'NailTaper','Nail taper adjustment',-50,50)
+    shape(hands,labels[i],id+'NailTilt','Side-to-side tilt',-12,12,'°',.5)
+  }
+  for(const c of digitControls.slice(first))c.fingerPlate=true
 }

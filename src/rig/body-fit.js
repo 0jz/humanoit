@@ -1,8 +1,24 @@
 import {createPoser} from '../posing/index.js'
 import {createRetargeter} from '../motion/retarget.js'
 import {loadClip} from '../motion/clip.js'
+import {digitAngles} from '../extremities/angles.js'
+import {digitPresets} from '../extremities/controls.js'
 import {HEAD} from '../head/archive.js'
 import {bestFour} from './reduce.js'
+
+const gestures={stride:'fist',squat:'hold',contrapposto:'pinch',reach:'point',relaxed:'fan',t:'open'}
+const idleSamples=5
+const fingerJoint=name=>/^(thumb|index|middle|ring|pinky)_/.test(name)
+
+// The native pose sweeps barely bend the fingers. Reuse their even samples
+// for extension and the final sample for a different gesture on each sweep.
+// Keep wrists, arms and toes on their original trajectories.
+export function fitFingerAngles(id,step){
+  if(step%2)return
+  const key=step===8?gestures[id]:'open'
+  const angles=digitAngles(digitPresets[key].values,undefined,id,step/8)
+  return Object.fromEntries(Object.entries(angles).filter(([name])=>fingerJoint(name)))
+}
 
 // Body motions distinguish two nearby bind joints that appear identical in
 // expression space. Use original retargeting and corrective palettes.
@@ -13,18 +29,19 @@ export async function bodyMotionBasis(b,m,state,progress,load=loadClip){
   const options={clearance:false,correctives:true,detail:state.custom?state.detail:null}
   // Exercise shoulders, legs and spine across six native poses and retain
   // subtle motion from Idle. Copy the palette before the next evaluation.
-  const poses=['stride','squat','contrapposto','reach','relaxed','t']
-  const count=poses.length*8+5
+  const poses=Object.keys(gestures)
+  const count=poses.length*8+idleSamples
   for(const id of poses){
     for(let step=1;step<=8;step++){
-      basis.push(pose(m.rest,id,{...options,amount:step/8}).skinMatrices.slice())
+      const angles=fitFingerAngles(id,step)
+      basis.push(pose(m.rest,id,{...options,amount:step/8,angles}).skinMatrices.slice())
     }
     await progress?.(basis.length/count)
   }
   const convert=createRetargeter(b,m.rest),sample=idle.sampler()
   const channels=new Float64Array(9*b.jointNames.length)
-  for(let i=0;i<5;i++){
-    const keys=sample(idle.length*(i+.23)/5)
+  for(let i=0;i<idleSamples;i++){
+    const keys=sample(idle.length*(i+.23)/idleSamples)
     channels.fill(0)
     convert(keys.rotations,keys.translations,channels)
     basis.push(pose(m.rest,'a',{...options,channels}).skinMatrices.slice())
@@ -36,6 +53,7 @@ export async function bodyMotionBasis(b,m,state,progress,load=loadClip){
 const cap=24
 export function motionMetric(rig,m,basis){
   const column=basis.length*3,width=basis.length*12
+  const fingers=rig.bones.map(b=>fingerJoint(b.name))
   const a=new Float64Array(width*rig.count),s=m.skin
   for(let k=0;k<rig.count;k++){
     for(let t=0;t<basis.length;t++)for(let j=0;j<12;j++)
@@ -60,6 +78,13 @@ export function motionMetric(rig,m,basis){
     for(let i=0;i<n;i++){
       for(let k=0,o=width*parent[row[i][0]],v=i*column;k<column;k++,v++,o+=4)
         diff[v]=x*a[o]+y*a[o+1]+z*a[o+2]+a[o+3]-target[k]
+    }
+    // Balance the large finger excursions against everyday motion. Four
+    // times the squared error gives the five trailing Idle frames weight
+    // comparable to the 24 gesture samples. Skin rows are strongest first.
+    if(idx>=HEAD&&basis.length>=idleSamples&&fingers[row[0][0]]){
+      for(let end=column;end<=n*column;end+=column)
+        for(let k=end-idleSamples*3;k<end;k++)diff[k]*=2
     }
     for(let i=0;i<n;i++)for(let j=0;j<=i;j++){
       let dot=0

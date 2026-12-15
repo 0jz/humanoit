@@ -11,7 +11,11 @@ const keys=[...new Set([
   ...accents.map(c=>c.id),'skin','skinLibrary','skinSource','creatorSkin','creatorFinish','faceMap','lipMap',
   'creatorLashes','creatorDental','creatorMakeup','makeupBase'
 ])]
-const lights=['light','lightAngle','keyElevation','keyPower','keyWarmth','fillPower','edgePower','ambientPower','exposure']
+const lights=['light','lightAngle','keyElevation','keyPower','keyShadow','keyWarmth','fillPower','edgePower','ambientPower','exposure',
+  'keySpot','keyTarget','keyDistance','keyDiameter','keyCone','keyFeather','keyColor','ambientColor',
+  'rimIndependent','rimAngle','rimElevation','rimPower','rimColor',
+  'fillSpot','fillTarget','fillAngle','fillElevation','fillDistance','fillCone','fillFeather','fillColor',
+  'polishPower','polishAngle','polishElevation','polishSize','polishStrip']
 const pick=(source,fields)=>Object.fromEntries(fields.filter(k=>Object.hasOwn(source,k)).map(k=>[k,source[k]]))
 function replace(target,fields,source){
   for(const k of fields){
@@ -26,7 +30,7 @@ export function captureFace(s){
   delete head.expression
   delete head.rawExpression
   if(head.teeth)delete head.teeth.jawOpen
-  return {head,look:structuredClone(pick(s.look,keys)),lighting:pick(s.look,lights)}
+  return {head,look:structuredClone(pick(s.look,keys)),lighting:structuredClone(pick(s.look,lights))}
 }
 export function useFace(s,card,withLight=false){
   const {expression,rawExpression,teeth}=s.head

@@ -70,7 +70,7 @@ export async function createPortraitSampler(ctx,state,data){
     if(closed)return
     closed=true
     target.dispose()
-    light.key.shadow.dispose()
+    light.dispose()
     figure.dispose()
     scene.clear()
     pose=buf=null

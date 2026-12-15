@@ -1,5 +1,7 @@
 import {createFootDetail} from '../extremities/foot-detail.js'
+import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
 import {syncToePlates,disposeToePlates,recolorToePlates} from '../extremities/toe-plates.js'
+import {syncFingerNails,disposeFingerNails,recolorFingerNails} from '../extremities/finger-nails.js'
 import {expand,normals} from '../math/mesh.js'
 import {contactSurface} from './contact-surface.js'
 import {knitNormals} from './base-layer.js'
@@ -138,6 +140,7 @@ export async function createFigure(body) {
     syncMapped()
   }
   let detail,detailKey,detailRest,detailPositions,detailNormals
+  let hands,handKey,handRest
   function update(m,look=studioLook,contactOnly=false){
     const settings=body.engine==='epic'&&look.footDetail
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
@@ -147,13 +150,30 @@ export async function createFigure(body) {
       detailKey=key
       detail=key?createFootDetail({body,mesh:{geometry},rest:detailRest,settings}):null
     }
-    if(detail){
+    const skin=body.engine==='epic'&&look.handDetail
+    const handSettings=skin&&Object.keys(skin).length?JSON.stringify([
+      skin,raisedFingernails(m.digits,'left'),raisedFingernails(m.digits,'right')
+    ]):''
+    if(handKey!==handSettings||handSettings&&handRest!==m.restPositions){
+      hands?.dispose()
+      handRest=m.restPositions
+      handKey=handSettings
+      hands=handSettings?createHandDetail({body,mesh:{geometry},rest:handRest,settings:skin,digits:m.digits}):null
+    }
+    if(hands&&!hands.displaced)hands.update(m)
+    if(detail||hands?.displaced){
       // Keep all sculpt, simulation and undo buffers in their authored state.
       detailPositions??=new Float32Array(m.positions.length)
       detailNormals??=new Float32Array(m.normals.length)
       detailPositions.set(m.positions)
-      detail.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings})
-      if(look.bodyEditing||isDynamicFrame(m))detail.shade(detailPositions,m.normals,detailNormals)
+      detail?.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings})
+      if(hands?.displaced)hands.update({positions:detailPositions,normal:m.normals})
+      if(hands?.displaced){
+        // The hand and foot patches are disjoint. Keep authored normals
+        // on the rest of the body, including simulated contact surfaces.
+        detail?.shade(detailPositions,m.normals,detailNormals)
+        hands.shade(detailPositions,detail?detailNormals:m.normals,detailNormals)
+      }else if(look.bodyEditing||isDynamicFrame(m))detail.shade(detailPositions,m.normals,detailNormals)
       else normals(detailPositions,body.triangles,detailNormals)
       m={...m,positions:detailPositions,normals:detailNormals}
     }
@@ -161,13 +181,14 @@ export async function createFigure(body) {
     surface.shadows.update(group)
     setSurface(m)
     updateBodyBounds(geometry,m,look.bodyEditing)
+    look=materialView(look)
     if(contactOnly&&!first&&!preview){
       syncToePlates({body,mesh,m,look,geometry})
+      syncFingerNails({body,mesh,m,look,geometry})
       syncMapped()
       return
     }
     preview=null
-    look=materialView(look)
     const dressed=look.clothing!==false
     const sculpt=!dressed&&look.shade!=='studio'
     mesh.material=sculpt?clay:surface.material
@@ -181,6 +202,7 @@ export async function createFigure(body) {
     slotUVs=look.creatorMaterials?.enabled===true
     surface.update(look,dirty||first?portrait?.tint:null)
     syncToePlates({body,mesh,m,look,geometry})
+    syncFingerNails({body,mesh,m,look,geometry})
     syncMapped()
     if(skirt){
       skirt.group.visible=dressed&&!!look.skirt&&(!look.bottom||look.bottom==='none')
@@ -193,9 +215,10 @@ export async function createFigure(body) {
     const view=materialView(look)
     surface.updatePolish(view)
     recolorToePlates(mesh,view)
+    recolorFingerNails(mesh,view)
   }
   function dispose(){
-    detail?.dispose();disposeToePlates(mesh)
+    detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }

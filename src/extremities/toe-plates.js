@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {bedResponse,enamelMaps} from './toe-enamel.js'
+import {enamelLight} from './enamel-light.js'
 import {bedTriangles,bedHeight,fitBedRim} from './nail-bed.js'
 import {beds} from './nails.js'
 import {controlsFor,toes} from './controls.js'
@@ -331,6 +332,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
   group.name='Toe nail plates'
   group.userData.footDetail=true
   const plates=[],prior=[]
+  const light=enamelLight()
   const layer=new T.MeshStandardMaterial({name:'Nail folds',roughness:.58,vertexColors:true})
   const sideControls=Object.fromEntries(sides.map(s=>[s,controlsFor(digits,s,'plates')??{}]))
   const clay=look.clothing===false&&look.shade&&look.shade!=='studio'
@@ -381,6 +383,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
   }
   let finish
   function recolor(look,pressure){
+    light(look,plates)
     const skin=look.skinSource==='creator'&&look.creatorSkin?.Skin
     const polish=skin?[skin.ToenailTintColor,skin.ToenailTintIntensity,skin.ToenailMetallic,skin.ToenailRoughness]:[look.nailColor,look.nailTint]
     const {left,right}=look.footDetail??{}

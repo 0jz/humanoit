@@ -4,9 +4,10 @@ import {createFigure,isDynamicFrame} from './figure.js'
 import {studioSeat} from './seat.js'
 import {createFloor} from './floor.js'
 import {makeLight} from './rig-light.js'
+import {keyDiskScale} from './key-disk.js'
 import {studioLook} from './fabric.js'
 import {createWire} from './wire.js'
-import {readOptics} from './optics.js'
+import {fitGate,readOptics} from './optics.js'
 import {qualityPipeline} from './quality-pipeline.js'
 
 // OrbitControls can move the target without emitting change until it has
@@ -30,6 +31,11 @@ export function updateFloorShadow(floor,geometry,frame,last,now){
   if(playback&&last&&now-last<100)return last
   floor.refresh(geometry)
   return playback?now:0
+}
+
+// The viewport, saved thumbnail and opaque captures share the same color.
+export function solidBackdrop(look){
+  return typeof look.backdrop==='string'&&/^#[\da-f]{6}$/i.test(look.backdrop)?look.backdrop:null
 }
 
 export async function createStage(host,body,{panOnDrag=false}={}){
@@ -63,7 +69,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   const seat=studioSeat(body)
   scene.add(figure.group,wire.lines,seat.group)
   let state,appearance,ready=false,reference=null,sequence=0
-  let baseDistance=5,cameraState
+  let baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
+  const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const screenX=new T.Vector3()
   const onRender=new Set(),onUpdate=new Set()
   function spacing(){
@@ -88,40 +95,68 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     camera.right=half*camera.aspect;camera.left=-camera.right
     camera.updateProjectionMatrix()
   }
-  function setProjection(ortho){
+  function setProjection(ortho=false){
     if(!!camera.isOrthographicCamera===ortho)return
     const next=ortho?new T.OrthographicCamera(-1,1,1,-1,-10,80):new T.PerspectiveCamera(camera.fov,camera.aspect,.012,80)
     next.fov=camera.fov;next.aspect=camera.aspect
     next.position.copy(camera.position)
     next.quaternion.copy(camera.quaternion)
+    next.up.copy(camera.up)
     camera=orbit.object=next
     setOptics(cameraState)
   }
   function setLens(mm){
     setOptics({focal:mm})
   }
+  function syncField(){
+    const c=readOptics(cameraState,cropGate||camera.aspect||1,body.native?.camera)
+    camera.fov=fitGate(c.vfov,camera.aspect,cropGate)
+    orbit.minDistance=Math.min(.11,.025/Math.tan(c.vfov*Math.PI/360))
+    orbit.maxDistance=Math.max(15,6/Math.tan(c.vfov*Math.PI/360))
+    return c
+  }
   function setOptics(state){
     cameraState=state
-    const c=readOptics(state,camera.aspect||1,body.native?.camera)
-    const factor=Math.tan(camera.fov*Math.PI/360)/Math.tan(c.vfov*Math.PI/360)
-    camera.fov=c.vfov
+    const previous=camera.fov,c=syncField()
+    const factor=Math.tan(previous*Math.PI/360)/Math.tan(camera.fov*Math.PI/360)
     camera.near=camera.isOrthographicCamera?-10:c.near*.01
     // OrbitControls unprojects the far plane for cursor zoom. Keep it finite
     // in double precision while matching infinite depth at GPU float precision.
-    camera.far=camera.isOrthographicCamera?1000:c.far?c.far*.01:camera.near*1e9
-    orbit.minDistance=Math.min(.11,.025/Math.tan(c.vfov*Math.PI/360))
-    orbit.maxDistance=Math.max(15,6/Math.tan(c.vfov*Math.PI/360))
+    lensFar=camera.isOrthographicCamera?1000:c.far?c.far*.01:camera.near*1e9
+    camera.far=lensFar
     orbit.zoomSpeed=.75*c.speed;orbit.panSpeed=panSpeed*c.speed;orbit.rotateSpeed=.68*c.speed
     camera.updateProjectionMatrix()
     camera.position.sub(orbit.target).multiplyScalar(factor).add(orbit.target)
     baseDistance*=factor
     orbit.update();render()
   }
+  // Opt-in close-up crop. The lens remains unchanged while the back
+  // plane follows the subject through a dolly or orbit.
+  function setCropDepth(depth,gate=0){
+    cropDepth=Number.isFinite(depth)&&depth>0?depth:0
+    const next=cropDepth&&Number.isFinite(gate)&&gate>0?gate:0
+    if(cropGate!==next){
+      cropGate=next
+      layoutGate()
+      syncField()
+      camera.updateProjectionMatrix()
+      if(ready)baseDistance=framing()?.d??baseDistance
+    }
+    syncCrop()
+  }
+  function syncCrop(){
+    const far=cropDepth?Math.max(camera.near+.0001,orbit.getDistance()+cropDepth):lensFar
+    if(camera.far!==far){
+      camera.far=far
+      camera.updateProjectionMatrix()
+    }
+  }
   let preview=null,orbitFrame=0,lastFloor=0
   function render({studioOnly=false}={}){
     if(!ready)return
     if(orbitFrame){cancelAnimationFrame(orbitFrame);orbitFrame=0}
     syncProjection()
+    if(cropDepth)syncCrop()
     camera.updateMatrixWorld()
     if(reference){
       screenX.set(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(spacing())
@@ -150,28 +185,46 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     return {d,other,box,maxHeight,narrow}
   }
   function frame(){
+    setCropDepth(0)
     const bounds=framing()
     if(!bounds)return
     const {d,other,box,maxHeight,narrow}=bounds
+    camera.up.set(0,1,0)
     baseDistance=d
     orbit.target.set(other?0:(box.max.x+box.min.x)*.32,maxHeight*(narrow?.477:.482),0)
     camera.position.set(orbit.target.x,orbit.target.y+d*.048,d)
     orbit.update();render()
   }
+  // Resize the canvas, controls and overlays together. The reference board
+  // has its own cameras and needs the entire viewport for its grid.
+  function layoutGate(){
+    if(!viewport)return
+    const active=!!cropGate&&!preview
+    viewport.classList.toggle('camera-gate',active)
+    if(active)host.style.setProperty('--gate',cropGate)
+    else host.style.removeProperty('--gate')
+    measure()
+  }
+  let lastWidth,lastHeight
+  function measure(){
+    const w=host.clientWidth,h=host.clientHeight
+    const aspect=viewport&&cropGate||w/h
+    if(!w||!h||w===lastWidth&&h===lastHeight&&aspect===camera.aspect)return false
+    lastWidth=w;lastHeight=h
+    renderer.setSize(w,h,!viewport);camera.aspect=aspect
+    return true
+  }
   // The observer also reports the initial size after the requested crop.
   // A duplicate notification must not reset a skin close-up to full body.
-  let lastWidth,lastHeight
   function resize(){
-    const w=host.clientWidth,h=host.clientHeight
-    if(!w||!h||w===lastWidth&&h===lastHeight)return
-    lastWidth=w;lastHeight=h
-    renderer.setSize(w,h);camera.aspect=w/h
-    if(Number.isFinite(cameraState?.fov))camera.fov=readOptics(cameraState,camera.aspect,body.native?.camera).vfov
+    if(!measure())return
+    if(cropGate)syncField()
+    else if(Number.isFinite(cameraState?.fov))camera.fov=readOptics(cameraState,camera.aspect,body.native?.camera).vfov
     camera.updateProjectionMatrix()
     if(ready){
       const next=framing().d
       // Retain the user's pivot, orientation and zoom when docking a panel.
-      if(Math.abs(orbit.getDistance()/baseDistance-1)<.01){
+      if(!cropGate&&Math.abs(orbit.getDistance()/baseDistance-1)<.01){
         camera.position.sub(orbit.target).multiplyScalar(next/baseDistance).add(orbit.target)
       }
       baseDistance=next
@@ -192,6 +245,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     const other=await createFigure(body)
     if(ticket!==sequence){other.dispose();return}
     other.surface.material.addEventListener('bodytexture',()=>render())
+    other.surface.keyDisk.update(keyDiskScale(light.activeKey,appearance?.keyDiameter))
     const shadow=createFloor(renderer,scene)
     const topology=createWire(body,other.mesh)
     other.update(model,{...look,quality:appearance?.quality});shadow.refresh(other.geometry);topology.update(look.shade==='wire')
@@ -224,8 +278,14 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     figure.update(m,look)
     wire.update(look.shade==='wire')
     const mood=light.setMood(look.light,look)
-    host.parentElement.dataset.tone=mood.deep>.5?'dark':'light'
-    host.style.background=mood.bg
+    const diskScale=keyDiskScale(light.activeKey,look.keyDiameter)
+    figure.surface.keyDisk.update(diskScale)
+    if(reference)reference.figure.surface.keyDisk.update(diskScale)
+    const backdrop=solidBackdrop(look)
+    const deep=backdrop?new T.Color(backdrop).getHSL({}).l<.28:mood.deep>.5
+    host.parentElement.dataset.tone=deep?'dark':'light'
+    // As with the mood gradients, leave exported transparent pixels intact.
+    host.style.background=backdrop||mood.bg
     floor.surface.uniforms.deep.value=mood.deep
     if(reference){
       reference.floor.surface.uniforms.deep.value=mood.deep
@@ -257,10 +317,17 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     // wheel events share one pending draw even on an otherwise idle stage.
     if(!orbitFrame)orbitFrame=requestAnimationFrame(()=>{orbitFrame=0;render()})
   })
-  return {renderer,quality,setPreview(draw){preview=draw},get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
+  function setPreview(draw){
+    preview=draw
+    if(cropGate)layoutGate()
+  }
+  return {renderer,quality,setPreview,get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
+    setCropDepth,get cropDepth(){return cropDepth},get cropGate(){return cropGate},
     get floors(){return reference?[floor.floor,reference.floor.floor]:[floor.floor]},
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
-    dispose(){seat.dispose();cancelAnimationFrame(orbitFrame);quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.key.shadow.dispose();renderer.dispose();renderer.domElement.remove()}}
+    dispose(){
+      viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
+      seat.dispose();cancelAnimationFrame(orbitFrame);quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
 }
 
 export function keepFrame(m){

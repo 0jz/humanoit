@@ -1,6 +1,7 @@
 import {portableTangents,shapeNormals} from '../rig/surface.js'
 import {neutralStockings,stockingBinder,visibleGarments,garmentReport,isFittedStocking} from '../rig/garments.js'
 import {bakeDental} from '../portrait/head-material.js'
+import {portableNailFilm} from '../extremities/finger-nail-film.js'
 import * as T from 'three'
 import {applySkin4} from '../math/mesh.js'
 import {exportGeometry,bakeOutfit} from './bake.js'
@@ -79,7 +80,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
   const origin=figure.group,local=new T.Matrix4(),owners=[]
   const head=bones[b.jointNames.indexOf('head')]
   const geometries=[g],baked=[],fabrics=garmentMaterials()
-  let bindSnapshot
+  let bindSnapshot,cuticle
   function addGarment(geometry,mat,owner,name,inactiveMarks=0){
     const mesh=bind(geometry,mat,name,true)
     const {id,type}=owner
@@ -125,11 +126,23 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
     }
     // Rigid nail plates follow the last phalanx in the exported skeleton.
     // Keep their two material groups out of the facial accessory binder.
-    if(obj.userData.toeJoint){
-      const plate=new T.Mesh(geometry,obj.material)
+    const plateJoint=obj.userData.toeJoint??obj.userData.fingerJoint
+    if(plateJoint){
+      const enamel=rigged&&obj.userData.fingerJoint&&portableNailFilm(geometry,obj.material[0])
+      if(enamel){
+        baked.push(enamel)
+        // The studio can show the actual skin beneath the outer fold.
+        // Keep a single opaque cuticle material on the portable rig.
+        if(!cuticle){
+          cuticle=obj.material[1].clone()
+          cuticle.transparent=false
+          baked.push(cuticle)
+        }
+      }
+      const plate=new T.Mesh(geometry,enamel?[enamel,cuticle]:obj.material)
       plate.name=obj.name
       out.add(plate)
-      if(rigged)bones[b.jointNames.indexOf(obj.userData.toeJoint)].attach(plate)
+      if(rigged)bones[b.jointNames.indexOf(plateJoint)].attach(plate)
       return
     }
     const dental=rigged&&bakeDental(stage.renderer,obj.material,resolution)

@@ -2,6 +2,7 @@
 // Prefixes include half-angle, joint-pad and tendon helper bones.
 import {Quaternion,Vector3} from 'three'
 import {clamp,smooth,topology,normals} from '../math/mesh.js'
+import {fingerProportions,fingerSections,thumbWeb} from './finger-shape.js'
 import {toeSections} from './toe-sections.js'
 import {controlsFor,fingers,toes} from './controls.js'
 
@@ -110,8 +111,12 @@ function digitFrame(rest,domain,d,controls,adjacency,acrossAxis){
   const ry=Math.max(.003,(high-low)*.5),rx=Math.max(.003,(right-left)*.5)
   const total=lines.at(-1).start+maxT
   const near=points[0]
-  const sections=hand?null:toeSections(rest.positions,pieces[d],adjacency,near,last,tangent,acrossAxis,sign,
-    c('ShaftWidth'),c('JointWidth'),c('PulpWidth'),c('PulpBias'))
+  const proportions=hand&&fingerProportions(lines,maxT,len,c(finger?'PipPosition':'IpPosition'),c('DipPosition'))
+  const sections=hand?
+    fingerSections(rest.positions,pieces[d],adjacency,lines,lateral,maxT,
+      c('ShaftWidth'),c('JointWidth'),c('DistalJointWidth'),c('JointBias')):
+    toeSections(rest.positions,pieces[d],adjacency,near,last,tangent,acrossAxis,sign,
+      c('ShaftWidth'),c('JointWidth'),c('PulpWidth'),c('PulpBias'))
   const knob=hand?controls.knuckleHeight*.001:0
   const center=new Vector3()
   function apply(p,delta,alpha,across,space,mesh){
@@ -141,6 +146,7 @@ function digitFrame(rest,domain,d,controls,adjacency,acrossAxis){
     if(space||offset)delta.addScaledVector(across,(space+offset)*alpha*smooth(hand?-.045:-.018,.021,progress))
     if(width||taper)delta.addScaledVector(lateral,x*(width-taper*tip)*shapeWeight)
     if(depth)delta.addScaledVector(seg.n,y*depth*shapeWeight)
+    if(proportions)proportions(p,delta,alpha)
     if(mesh&&sections)sections(p,delta,alpha)
     if(!hand&&mesh&&controls.toeJointFullness){
       // Center each small mound over its own joint, well behind the plate.
@@ -177,7 +183,10 @@ function handWarp(rest,domain,c){
   const q=new Quaternion().fromArray(rest.rotations,4*domain.root).normalize()
   const axis=unit(q,0,domain.sign),across=unit(q,2,-domain.sign),pad=unit(q,1,domain.sign)
   const length=dot(point(rest.joints,3*domain.bone('middle_01')),axis,wrist)
-  return {across,apply(p,delta){
+  const web=c.thumbWebDepth&&thumbWeb(point(rest.joints,3*domain.bone('index_01')),
+    point(rest.joints,3*domain.bone('thumb_02')),point(rest.joints,3*domain.bone('thumb_03')),
+    axis,across,pad,c.thumbWebDepth)
+  return {across,apply(p,delta,mesh){
     const t=dot(p,axis,wrist)/length,u=dot(p,across,wrist),v=dot(p,pad,wrist)
     if(t< -1.12)return
     const wristMask=bell(t,-.04,.41)*smooth(-1.12,-.5,t)
@@ -188,6 +197,7 @@ function handWarp(rest,domain,c){
     delta.addScaledVector(across,u*.01*(c.wristWidth*wristMask+c.palmWidth*palm))
     delta.addScaledVector(pad,v*.01*(c.wristDepth*wristMask+c.palmDepth*depth)+(c.thenar*thenar+c.hypothenar*outer)*.001)
     delta.addScaledVector(axis,c.palmLength*.01*length*smooth(.02,1.0,t))
+    if(mesh&&web)web(p,delta)
   },axis}
 }
 

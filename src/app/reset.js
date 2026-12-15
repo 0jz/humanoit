@@ -30,9 +30,9 @@ export function copyDigitValue(digits,to,source,from,id){
   else digits[to][id]=value??0
 }
 
-export function restoreNailPolish(s,base){
+export function restoreNailPolish(s,base,nail='Toenail'){
   if(creatorOn(s.look)){
-    restoreKeys(s.look.creatorSkin.Skin,skinFor(base.look,base.preset).Skin,['ToenailTintColor','ToenailTintIntensity'])
+    restoreKeys(s.look.creatorSkin.Skin,skinFor(base.look,base.preset).Skin,[nail+'TintColor',nail+'TintIntensity'])
   }else restoreKeys(s.look,base.look,['nailColor','nailTint'])
 }
 
@@ -57,6 +57,10 @@ export function restoreTab(s,base,tab,sub,head){
     restoreKeys(s.digits,base.digits,ids)
     for(const side of ['left','right'])restoreKeys(s.digits[side],base.digits[side],ids)
     restoreKeys(s.detail,base.detail,sizes[tab])
+    if(tab==='Hands'){
+      restoreNailPolish(s,base,'Fingernail')
+      restoreKeys(s.look,base.look,['handDetail'])
+    }
     if(tab==='Feet'){
       restoreNailPolish(s,base)
       restoreKeys(s.look,base.look,['footDetail'])

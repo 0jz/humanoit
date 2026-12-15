@@ -103,7 +103,12 @@ void RE_Direct_Dermal(const in IncidentLight light, const in vec3 pos, const in 
   vec3 trans=exp(-depth*vec3(1.,2.45,3.65))*vec3(.86,.46,.32);
   trans*=skinWeight*skinBack.x*back*phase*(1.-smoothstep(19.,31.,thickness))*skinRenderFlags.y;
   vec3 lit=light.color*BRDF_Lambert(mat.diffuseColor);
-  sum.directDiffuse+=lit*(nl+delta+trans);
+  vec3 response=nl+delta+trans;
+  // A direct light on the side of an opened fold should not retain
+  // the deep red of a grazing ray. Only the dense component varies.
+  if(handBloodDepth>0.)
+    response*=exp(handBlood*handBloodDepth*(1.-smoothstep(.41,.95,t)));
+  sum.directDiffuse+=lit*response;
   skinEnergy+=lit*(abs(delta)+trans);
 
   float fuzz=pow(1.-saturate(dot(skinMacroNormal,V)),3.)*(.14+.86*max(t,0.));
@@ -150,18 +155,36 @@ if(skinLight.z>.5 && skinExposure>0.){
 
 // Key shadow diffusion. Project a tangent disk in metres into the light's
 // shadow map, including the change in receiver depth. Modify only the diffuse
-// term. The normal GGX highlights still use Three's original shadow test.
+// term. GGX highlights keep the direct light's geometric visibility.
 export const shadowScatterGLSL=`
-#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0 && !defined(SHADOWMAP_TYPE_VSM)
+#if defined(USE_SHADOWMAP) && !defined(SHADOWMAP_TYPE_VSM) && (NUM_DIR_LIGHT_SHADOWS > 0 || NUM_SPOT_LIGHT_SHADOWS > 0)
+  #if NUM_DIR_LIGHT_SHADOWS > 0
+  #define STUDIO_SHADOW directionalShadowMap[0]
   vec4 lightSpace=vDirectionalShadowCoord[0];
-  vec3 shadowPos=lightSpace.xyz/lightSpace.w;
+  DirectionalLightShadow keyShadow=directionalLightShadows[0];
+  vec3 keyEnergy=directionalLights[0].color;
+  vec3 keyDirection=directionalLights[0].direction;
+  #else
+  #define STUDIO_SHADOW spotShadowMap[0]
+  vec4 lightSpace=vSpotLightCoord[0];
+  SpotLightShadow keyShadow=spotLightShadows[0];
+  IncidentLight closeKey;
+  getSpotLightInfo(spotLights[0],geometryPosition,closeKey);
+  vec3 keyEnergy=closeKey.color;
+  vec3 keyDirection=closeKey.direction;
+  #endif
+  vec3 shadowPos=lightSpace.xyz/max(.00001,lightSpace.w);
   vec3 du=dFdx(shadowPos),dv=dFdy(shadowPos);
-  float keyCos=saturate(dot(skinMacroNormal,directionalLights[0].direction));
+  float keyCos=saturate(dot(skinMacroNormal,keyDirection));
   float strength=skinBack.w*skinWeight*skinSpread.a*keyCos*skinRenderFlags.x;
-  if(receiveShadow && strength>0. && skinSpread.r>0.){
-    DirectionalLightShadow keyShadow=directionalLightShadows[0];
-    float centerShadow=getShadow(directionalShadowMap[0],keyShadow.shadowMapSize,keyShadow.shadowIntensity,
+  if(receiveShadow && strength>0. && skinSpread.r>0. && lightSpace.w>0.){
+    #ifdef CLOSE_KEY_DISK
+    // Reuse the spot visibility already integrated for the direct light.
+    float centerShadow=diskVisibility;
+    #else
+    float centerShadow=getShadow(STUDIO_SHADOW,keyShadow.shadowMapSize,keyShadow.shadowIntensity,
       keyShadow.shadowBias,keyShadow.shadowRadius,lightSpace);
+    #endif
     // Orthonormalize the local axes before applying the world-space radius.
     float proj=dot(dx,dy)/max(dot(dx,dx),1.e-14);
     vec3 sx=du/max(length(dx),1.e-7);
@@ -171,13 +194,14 @@ export const shadowScatterGLSL=`
       float angle=float(tap)*2.399963;
       vec3 offset=(sx*cos(angle)+sy*sin(angle))*(.00062+float(tap)*.00034)*min(3.,skinSpread.r);
       vec3 coord=shadowPos+offset;
-      visibility+=texture2DCompare(directionalShadowMap[0],coord.xy,coord.z+keyShadow.shadowBias);
+      visibility+=texture2DCompare(STUDIO_SHADOW,coord.xy,coord.z+keyShadow.shadowBias);
     }
     float broadShadow=mix(1.,visibility*.125,keyShadow.shadowIntensity);
     vec3 penumbra=(broadShadow-centerShadow)*min(skinSpread.rgb,vec3(1.))*vec3(.66,.18,.07);
-    vec3 change=penumbra*strength*directionalLights[0].color*BRDF_Lambert(material.diffuseColor);
+    vec3 change=penumbra*strength*keyEnergy*BRDF_Lambert(material.diffuseColor);
     reflectedLight.directDiffuse=max(vec3(0.),reflectedLight.directDiffuse+change);
     skinEnergy+=abs(change);
   }
+  #undef STUDIO_SHADOW
 #endif
 `
