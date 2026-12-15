@@ -31,9 +31,13 @@ licenses/SeparableSSS.txt
 licenses/Unreal-Engine.txt
 licenses/index.html
 studio/micro-normal.bin
+thumbs/garments/diamondCuff.webp
+thumbs/garments/railCuff.webp
 thumbs/garments/ribbon.webp
 thumbs/garments/sandShorts.webp
 thumbs/garments/sandTop.webp
+thumbs/garments/silverRing.webp
+thumbs/garments/silverStack.webp
 thumbs/garments/skirt.webp
 thumbs/garments/stocking.webp
 thumbs/garments/sweater.webp

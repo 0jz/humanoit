@@ -761,5 +761,10 @@
     "group": "porcelain",
     "bytes": 7417927,
     "sha256": "f7da09b9c5ec1138fa85721e0c07f57fbebf02ccdf74b8b4b79fceb0bd707be9"
+  },
+  "Addons/accessories/silver-jewelry.json": {
+    "group": "silver-jewelry",
+    "bytes": 3358,
+    "sha256": "295df2a742922c491fb96555f15527630bf6d7ff1e7d5da50934a37b1289f6ce"
   }
 }

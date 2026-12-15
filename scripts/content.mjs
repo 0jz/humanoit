@@ -16,6 +16,10 @@ const dry=flag==='--dry-run'||process.env.npm_config_dry_run==='true'
 const manifest=manifestRecord(item.revision)
 const doc=validate(Buffer.from(contentManifest(item)),manifest)
 async function localInput(key){
+  if(item.bundled&&item.kind==='accessories'){
+    const {includedAccessories}=await import('../src/clothing/definitions.js')
+    return Buffer.from(JSON.stringify(includedAccessories))
+  }
   try{return await readPackFile(key,pack)}
   catch(error){
     if(!source)throw error
@@ -26,6 +30,12 @@ const inputs=await Promise.all(item.keys.map(async(key,index)=>{
   const bytes=mode==='import'?await localInput(key):await store.get(item.revision,index)
   return {record:files[key],bytes:validate(bytes,files[key])}
 }))
+if(item.kind==='accessories'){
+  const {parseAccessories}=await import('../src/content/accessories.js')
+  const pack=parseAccessories(inputs[0].bytes.toString('utf8'))
+  if(inputs.length!==1||pack.id!==id||pack.version!==item.version||pack.title!==item.title)
+    throw Error('Accessory metadata does not match its catalog entry.')
+}
 console.log(item.title+' v'+item.version+' · '+inputs.length+' files · '+item.bytes+' bytes verified')
 if(mode==='publish'&&!item.distributable)throw Error('Redistribution has not been approved.')
 if(dry)console.log('Dry run complete. No changes or network requests.')

@@ -89,7 +89,7 @@ export function inventory(present){
 }
 
 // Only these add-ons can be requested by their legacy asset URLs.
-export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&!/\.(txt|json)$/.test(key))
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')))
   .map(([key])=>[key.slice('Addons/'.length),key]))
 export const atlasKey='Addons/anatomy/atlas.json'
 export const contactKey='Addons/stockings/contact.txt'

@@ -1,3 +1,4 @@
+import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {footSkinGLSL} from '../extremities/foot-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
@@ -226,6 +227,7 @@ export async function createSurface(body,{studio=false}={}){
     varying vec3 vForm,vPigment;
     varying vec2 vShade;`
   const assign='vTileUV=uv; vLipBand=lipBand; vOptics=optics; vFeatures=features; vCut=cut; vForm=form; vPigment=pigment; vShade=shade; vFootRelief=footRelief; vFootField=footField; vFootVein=footVein;'
+  const shadows=jewelryShadows(material)
   material.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
@@ -338,6 +340,7 @@ export async function createSurface(body,{studio=false}={}){
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);
       ${skinOutputGLSL}
       #include <opaque_fragment>`)
+    shadows.compile(shader)
   }
   function refreshBaseTint(){
     uniforms.baseTint.value.set(baseColor??uniforms.skinColor.value)
@@ -376,5 +379,5 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.detailLevel.value=look.details*.01
     if(tint){pigment.array.set(tint);pigment.needsUpdate=true}
   }
-  return {attributes,uniforms,material,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
+  return {attributes,uniforms,material,shadows,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
 }

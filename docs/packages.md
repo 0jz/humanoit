@@ -71,6 +71,24 @@ Run `node scripts/qa/package-sources.mjs` to check the editor package and Python
 
 If a project uses a missing skin, **Style → Skin → Open Packages** takes you to the download. The preview uses procedural skin in the meantime. Finishing the download reapplies the saved selection automatically. A material bake requires the selected maps or an explicit switch to Procedural. Retry a cancelled download to reuse already verified maps.
 
+### Create and share accessories
+
+Open **Clothing → Library → New accessory**. The grid shows the full circumference, with the front at the center and the two outside edges meeting at the back. Choose a finger, toe or ankle and one or both sides.
+
+- **Band** adds a continuous ring at the height you click. Use Undo to remove the initial band for an open cuff.
+- **Path** connects points in order. Finish with **End path** or **Close loop**. Stroke width controls the width in the flat pattern. Thickness controls the depth of the metal in millimeters.
+- **Save to library** creates a local package or adds the design to an existing one and increments its version. Choose a card to wear it, then adjust fit, rotation and finish. **Save variation to library** makes an independent design with the edited settings.
+
+Open **Settings → Integrations → Packages → Accessory packages** to export a collection as `.accessories.json`, import another collection, update it with a higher version, or remove it. Local installations live in this browser on this site. Export a copy before clearing browser storage. The included **Silver jewelry v1** collection can be hidden and restored. The four earlier template IDs still open. Worn pieces carry the design and its original defaults in projects and garment files. Updating or removing a collection leaves them intact.
+
+### Package format and distribution
+
+[Silver jewelry](../src/content/silver-jewelry.json) is a complete source example. [The schema](../src/content/accessories.js) validates both imported collections and embedded project recipes. A `humanoit-accessories-1` collection has a stable ID, a positive integer version, a title and 1–32 designs with IDs unique within the collection. A package can occupy up to 128 KiB. It contains plain data only.
+
+Each design supplies a name, default side, optional digit (omitting it means ankle), fit and finish. Combine full bands with open or closed polyline paths. Coordinates use a mandrel of radius 84. Horizontal distance runs from −84π to 84π and positive vertical distance runs up the axis. Band centers and path vertices use the same coordinates. Optional path lift raises one stroke over another. The editor generates the geometry, follows the skeleton and projects the contact shadow from this pattern. A new attachment region or a different simulation needs an editor implementation.
+
+Local packages need no site or Companion change. For a reviewed catalog release, run `npm run library:accessories -- /path/to/collection.accessories.json`. This validates the file and prints the inventory and catalog entries without installing or uploading anything. Use the exact file bytes at the indicated private pack key. Add the inventory entry to [pack-files.json](../services/pack-files.json) and the catalog entry to [accessory-catalog.json](../services/accessory-catalog.json). Fill in the publisher, license and terms, check ID uniqueness and approve distribution before enabling downloads. Follow the import, verification and release steps below with that package ID. The included silver recipes use the compact normalized export as their pinned file and are excluded from remote publication.
+
 ### Maintaining a release
 
 1. Confirm redistribution rights and update notices. Keep source images outside Git, the website build and installer. For Porcelain place only `color.png`, `gray.png` and `normal.png` in `~/Humanoit/PrivateAssets/Epic/Addons/skin/porcelain/`.

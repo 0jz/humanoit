@@ -1,10 +1,13 @@
+import {surfaceFamily} from '../clothing/definitions.js'
 import {packVersion} from '../platform/host.js'
 import {samePose} from '../clothing/rest-fit.js'
 
 // Show clothing masks the animated group in the viewport. Keep the worn
 // layers in the loop even when the first frame is baked with it hidden.
 export function previewOutfit({look,wardrobe},fits=[]){
-  const items=(wardrobe?.items.filter(i=>i.visible)??[]).map(item=>{
+  // Jewelry follows the decoded joints directly. Its placement and finish
+  // do not change the cloth solve or require a new body bake.
+  const items=(wardrobe?.items.filter(i=>i.visible&&surfaceFamily(i)!=='jewelry')??[]).map(item=>{
     if(item.type!=='sweater')return item
     // Keep the authored input alongside a validated automatic fit. The
     // latter can seed a cold solve but may be absent on immediate reload.

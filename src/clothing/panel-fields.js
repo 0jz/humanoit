@@ -6,7 +6,7 @@ import {setPleats} from './pleated-skirt.js'
 import {attr,button,div,h,info,pressed,readFile,row,section,select,slider,span,toggle,tool} from '../app/ui.js'
 import {defaultRegion,editRegion,maxBandHeight,maxIndentation,packWardrobe} from './wardrobe.js'
 import {materialControls,shaderOptions,stockingFoldSlot} from './shader-settings.js'
-import {damageHold,damageRegions} from './definitions.js'
+import {damageHold,damageRegions,surfaceFamily} from './definitions.js'
 import {canUpgradeSheerKnit,upgradeSheerKnit} from './stocking-material.js'
 
 const find=(state,id)=>state?.wardrobe?.items.find(item=>item.id===id)
@@ -135,6 +135,19 @@ export function garmentFields(ctx,item,key,active){
     }
   })
   const group=(name,content,open=true)=>section(ctx,name,content,open,null,'garment.'+active)
+  if(surfaceFamily(item)==='jewelry'){
+    if(active==='Material')return [group('Metal',fields('material',[
+      {key:'color',type:'color',label:'Tint'},field('roughness','Roughness',0,1,.01,''),
+      field('metalness','Metalness',0,1,.01,'')
+    ]))]
+    const fit=[field('height',item.digit?'Along digit':'Ankle height',0,100),
+      field('scale',item.digit?'Band width':'Cuff height',40,150),
+      field('thickness','Metal thickness',.5,4,.05,'mm'),
+      field('roundness','Roundness',0,100),
+      field('clearance','Clearance',0,5,.01,'mm')]
+    if(!item.digit||item.accessory.design.paths.length)fit.push(field('turn','Rotation',-180,180,1,'°'))
+    return [group('Placement',fields('fit',fit))]
+  }
   const contents=[]
   if(active==='Material'){
     const shader=region.material.shader

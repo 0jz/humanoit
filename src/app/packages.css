@@ -34,3 +34,8 @@
 .content-library .library-heading,.content-library .library-action{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
 .content-library .library-heading .hint{margin:0;text-align:right;max-width:60%}
 .content-library button[hidden]{display:none}
+
+.accessory-packages{margin-top:14px;overflow-wrap:anywhere}
+.accessory-packages>.library-heading{align-items:center;font-size:12px}
+.accessory-packages [role=status]:empty{display:none}
+.accessory-packages .library-action>.split{display:flex;gap:6px}

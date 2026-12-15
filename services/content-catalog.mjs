@@ -1,6 +1,7 @@
 // A revision identifies the exact UTF-8 manifest by byte length and digest.
 // Stable routes let a newer editor request data with an existing Companion.
 import files from './pack-files.json' with {type:'json'}
+import accessories from './accessory-catalog.json' with {type:'json'}
 
 export const libraryProtocol=1
 export const libraryRoute='/api/humanoit/packages/library'
@@ -13,7 +14,8 @@ export const contentItems=[{
   terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
   use:'Color, roughness and bump maps for Style → Skin.',
   keys:['color','gray','normal'].map(name=>'Addons/skin/porcelain/'+name+'.png')
-}].map(item=>Object.freeze({...item,route:libraryRoute,bytes:item.keys.reduce((sum,key)=>sum+files[key].bytes,0)}))
+},...accessories.map(item=>({...item,kind:'accessories',dependencies:['character'],source:contentOrigin}))
+].map(item=>Object.freeze({...item,route:libraryRoute,bytes:item.keys.reduce((sum,key)=>sum+files[key].bytes,0)}))
 export const contentFiles=new Map(contentItems.flatMap(item=>item.keys.map((key,index)=>[key,{item,index}])))
 export const manifestBytes=({id,version},records)=>JSON.stringify({format:'humanoit-content-1',id,version,
   files:records.map(({bytes,sha256})=>({bytes,sha256}))})

@@ -1,6 +1,6 @@
 import {garmentTests} from './garment-tests.js'
 import {confirmResetTests} from './reset-dialog.js'
-import {supportsTool,damageRegions} from './definitions.js'
+import {supportsTool,damageRegions,surfaceFamily} from './definitions.js'
 import {committedBody} from '../app/committed-body.js'
 import {hasClothing} from './visibility.js'
 import {garmentProperties} from './properties.js'
@@ -264,7 +264,7 @@ export function clothingWorkspace(ctx){
       return look
     }
     const layers=[],body=ctx.runtime.root
-    const animated=movingTest()&&frame.preview
+    const animated=!!frame.preview
     const preview=dt>0&&(slidePreview()||localGrip)
     const weightOnly=frame.weightOnly&&!items.some(item=>item.visible&&item.pattern)
     // A band can change the thigh collider without changing any rig
@@ -275,7 +275,7 @@ export function clothingWorkspace(ctx){
       let r=records.get(item.id)
       // Only a tested layer replaces its cached draw. Leave every other
       // garment on the exact motion bake, including its original drape.
-      if(animated&&!animatedMeshes.has(item.id)){
+      if(animated&&!animatedMeshes.has(item.id)&&surfaceFamily(item)!=='jewelry'){
         if(r)r.instance.group.visible=false
         continue
       }
@@ -328,7 +328,7 @@ export function clothingWorkspace(ctx){
       instance.update(frame,item,dt,!publication&&editing()&&overlay!=='none'?overlay:'',layers,
         !publication&&item.pattern&&item.id===highlight?.id?highlight.region:null,
         item.type==='skirt'||item.type==='dress'?bands:null)
-      if(animated)instance.group.children[0].renderOrder=animatedMeshes.get(item.id).renderOrder
+      if(animatedMeshes.has(item.id))instance.group.children[0].renderOrder=animatedMeshes.get(item.id).renderOrder
       if(instance.cloth)layers.push(instance.cloth)
     }
     if(animated)return underLayer(look,items)
@@ -397,6 +397,8 @@ export function clothingWorkspace(ctx){
       resting.stop()
       previewGroup.visible=look.clothing!==false
       if(movingTest())updateGrip(frame,look)
+      else if(ctx.s.wardrobe?.items.some(i=>surfaceFamily(i)==='jewelry')||
+        Array.from(records.values()).some(r=>surfaceFamily(r.item)==='jewelry'))update(frame,look,0)
       return underLayer(look,preview.items)
     }
     const time=ctx.motion.active?ctx.motion.time:null
@@ -474,6 +476,7 @@ export function clothingWorkspace(ctx){
       b.hidden=has?!supportsTool(item,key):['slide','tear','repair'].includes(key)
       b.disabled=!has||!editablePose()||!item.visible&&key!=='select'
     }
+    tools.run.hidden=tools.reset.hidden=surfaceFamily(item)==='jewelry'&&!ctx.motion.clothing&&!running
     tools.pattern.hidden=!item?.pattern
     pressed(tools.pattern,split)
     tools.reset.disabled=!has||!editablePose()||!instances().length
@@ -617,6 +620,7 @@ export function clothingWorkspace(ctx){
     const changed=currentId!==item?.id
     if(changed){
       gestures?.cancel()
+      if(surfaceFamily(item)==='jewelry'&&overlay!=='none'){overlay='none';refresh()}
       if(overlay==='damage'&&!supportsTool(item,'tear'))overlay='none'
       currentId=item?.id
       ui.draftSelection=null

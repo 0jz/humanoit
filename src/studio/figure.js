@@ -133,6 +133,7 @@ export async function createFigure(body) {
     }
   }
   function previewSurface(m){
+    surface.shadows.update(group)
     setSurface(m)
     syncMapped()
   }
@@ -157,6 +158,7 @@ export async function createFigure(body) {
       m={...m,positions:detailPositions,normals:detailNormals}
     }
     current=m
+    surface.shadows.update(group)
     setSurface(m)
     updateBodyBounds(geometry,m,look.bodyEditing)
     if(contactOnly&&!first&&!preview){

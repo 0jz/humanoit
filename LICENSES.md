@@ -21,6 +21,7 @@ Companion includes dependency notices in `mcp/Dependencies.txt`, including the M
 | Package or input | License or notice |
 | --- | --- |
 | Humanoit Starter v1 | Built-in Humanoit preset code for Petite, Neutral and the six clothing presets. Character data and optional third-party fabric maps remain separate. |
+| Silver jewelry v1 | Included procedural accessory recipes and editor previews. The reference photograph and character data are excluded. User-created packages retain their own terms. |
 | Soft Porcelain v1 | Humanoit distributes three generated PNGs with permission confirmed by the contributor. The MIT code license does not cover them. See [content terms](public/licenses/index.html#library). The reference photo is excluded. |
 | Character models, rig data and textures | [Publisher terms](public/licenses/Unreal-Engine.txt) and [OpenRigLogic license](public/licenses/OpenRigLogic.txt) for the corresponding components. |
 | Momentum Human Rig, pose data and studio maps | [Apache 2.0](public/body/LICENSE.txt) and [Meta notice](public/body/NOTICE.txt) |

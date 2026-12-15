@@ -1,4 +1,6 @@
 import {libraryItems} from '../../../services/content-catalog.mjs'
+import {accessorySettings} from './accessories.js'
+import {loadAccessories} from '../../content/accessory-library.js'
 import {starter} from '../../content/starter.js'
 import {currentCompanion} from '../../platform/companion.js'
 import {libraryStatus,librarySupport,markLibrarySeen} from '../../platform/content.js'
@@ -50,10 +52,12 @@ function downloadRow(item,signal,folder){
     try{
       if(folder){
         const found=data?.groups?.[item.id]?.missing.length===0
+        if(found&&item.kind==='accessories')await loadAccessories(item,signal)
         status.textContent=found?'In folder':'Missing in folder'
         return
       }
       const state=await libraryStatus(item,signal)
+      if(state==='installed'&&item.kind==='accessories')await loadAccessories(item,signal)
       if(signal.aborted||generation!==attempt)return
       status.textContent={installed:'Verified',missing:'Optional',upgrade:'Update Companion',offline:'Connect Companion'}[state]
       if(state==='installed')status.className='package-ready'
@@ -74,7 +78,7 @@ export function contentLibrary(signal,folder){
   const rows=libraryItems.map(item=>downloadRow(item,signal,folder))
   const guide=updateGuide(signal)
   const element=div('content-library',h('h3','package-section','Humanoit Content Library'),
-    contents,rows.map(row=>row.element),guide)
+    contents,rows.map(row=>row.element),guide,accessorySettings(signal))
   async function load(data){
     guide.hidden=folder||librarySupport()!=='upgrade'
     if(!folder&&element.isConnected&&!element.closest('[hidden]'))markLibrarySeen()

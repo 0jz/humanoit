@@ -17,7 +17,7 @@ function wardrobeNote({mode,included,omitted}){
   const lines=[]
   if(included.length)lines.push('Included '+names(included)+'.')
   if(omitted.length)lines.push('Omitted '+names(omitted)+'. '+(
-    mode==='multi'?'Multi-weight rigs omit garments.':mode==='neutral'?'Only fitted stockings have neutral binding.':'No visible mesh.'))
+    mode==='multi'?'Multi-weight rigs omit cloth.':mode==='neutral'?'Neutral rigs support jewelry and fitted stockings.':'No visible mesh.'))
   return lines.join(' ')
 }
 export function measurements(ctx){

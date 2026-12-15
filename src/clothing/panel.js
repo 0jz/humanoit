@@ -1,7 +1,10 @@
+import {digitNames,digitLabel} from '../extremities/measure.js'
 import {hasClothing} from './visibility.js'
 import {garmentDevice} from './cloth-host.js'
 import {outfitLibrary,switchTop} from './library.js'
-import {addGarmentPreset,garmentPresets,presetRegions} from './atelier.js'
+import {accessoryPresets,addAccessory,addGarmentPreset,garmentPresets,presetRegions,wearAccessorySet} from './atelier.js'
+import {browserAccessories,installedAccessories} from '../content/accessory-library.js'
+import {accessoryEditor,accessoryThumbnail} from './accessory-editor.js'
 import {attr,button,choose,div,h,icon,info,pressed,readFile,section,select,span,titleRow,tool} from '../app/ui.js'
 import {addGarment,createWardrobe,duplicateGarment,fabrics,moveGarment,removeGarment,
   resetRegion,selectedGarment,setFabric,templates} from './wardrobe.js'
@@ -29,22 +32,40 @@ function imports(ctx){
 
 export function garmentLibrary(ctx){
   const {load,file}=imports(ctx)
-  const add=kind=>ctx.edit(s=>{
-    if(kind==='custom'){
-      addGarment(s.wardrobe??=createWardrobe(),'custom')
-      visible(s)
-    }else addGarmentPreset(s,kind)
+  const add=apply=>ctx.edit(s=>{
+    apply(s)
     ctx.clothing.showOutfit()
   },'commit',{panel:true})
-  const cards=garmentPresets.map(({id,name,type})=>{
-    const image=attr(h('img'),{src:'./thumbs/garments/'+type+'.webp',alt:''})
-    const pick=button('',()=>add(id),'','garment-template','Add '+name)
+  function card(preset){
+    const {id,name,type,accessory}=preset
+    const image=type==='accessory'?accessoryThumbnail(accessory.design):attr(h('img'),{src:'./thumbs/garments/'+type+'.webp',alt:''})
+    const pick=button('',()=>add(s=>accessory?addAccessory(s,preset):addGarmentPreset(s,id)),'','garment-template','Add '+name)
     pick.append(image,span('',name,icon('Plus',14)))
     return attr(pick,{'aria-label':'Add '+name})
+  }
+  function collection(pack){
+    const n=pack.designs.length
+    const all=n>1&&button(n===4?'Add all four':'Add all '+n,()=>add(s=>wearAccessorySet(s,pack)),'Plus','secondary small')
+    return [titleRow(pack.title,all),div('garment-library',accessoryPresets(pack).map(card))]
+  }
+  const remote=div('stack')
+  remote.hidden=true
+  installedAccessories().then(packs=>{
+    if(remote.isConnected&&packs.length){
+      remote.hidden=false
+      remote.append(...packs.flatMap(collection))
+    }
+  })
+  const custom=()=>add(s=>{
+    addGarment(s.wardrobe??=createWardrobe(),'custom')
+    visible(s)
   })
   return div('param-body garment-inspector',div('garment-header stack',
-    titleRow('Add garment',span('hint','Built-in')),div('garment-library',cards),
-    div('garment-sources',load,button('New pattern',()=>add('custom'),'Plus','secondary small')),file,
+    titleRow('Add garment',span('hint','Built-in')),div('garment-library',garmentPresets.filter(p=>!p.accessory).map(card)),
+    div('garment-sources',button('New accessory',()=>accessoryEditor(ctx),'Plus','secondary small'),
+      button('Packages',()=>ctx.preferences('packages'),'Box','secondary small')),
+    browserAccessories().active().map(collection),remote,
+    div('garment-sources',load,button('New pattern',custom,'Plus','secondary small')),file,
     outfitLibrary(ctx)))
 }
 
@@ -62,6 +83,11 @@ function header(ctx,items){
   return box
 }
 
+function targetLabel(item){
+  const hand=digitNames('Hands').includes(item.digit)
+  const label=item.digit?digitLabel(hand?'Hands':'Feet',item.digit):'Ankle'
+  return (item.side==='both'?'L + R':item.side[0].toUpperCase())+' · '+label
+}
 // The stack reads outside to inside. A drag previews the destination only.
 // The actual move is a single undoable edit on release, including on touch.
 function layer(ctx,item,index,items){
@@ -71,7 +97,7 @@ function layer(ctx,item,index,items){
   ctx.watch(()=>{patch.style.backgroundColor=item.regions.whole.material.color})
   const choice=pressed(button('',()=>ctx.clothing.select(item.id,item.region),'','garment-pick',item.name),isActive)
   const fabric=item.regions.whole.zfab?.name||fabrics[item.regions.whole.fabric]?.name
-  const type=span('garment-type',item.side==='both'&&templates[item.type].side?'Linked pair':fabric)
+  const type=span('garment-type',templates[item.type].surface==='jewelry'?targetLabel(item):item.side==='both'&&templates[item.type].side?'Linked pair':fabric)
   choice.append(patch,span('garment-title',item.name),type)
   choice.setAttribute('aria-label',item.name)
   if(!isActive&&damageRegions(item).length){
@@ -172,7 +198,8 @@ function garmentHeader(ctx,item,key){
     ui.draftSelection=null
   }),'garment-remove')
   const pattern=item.pattern?pressed(button('Pattern',()=>ui.togglePattern(),'Columns2','secondary small'),ui.pattern):null
-  const side=!templates[item.type].side?null:select('Wear on',[['both','Both legs'],['left','Left leg'],['right','Right leg']],item.side,
+  const metal=templates[item.type].surface==='jewelry'
+  const side=metal||!templates[item.type].side?null:select('Wear on',[['both','Both legs'],['left','Left leg'],['right','Right leg']],item.side,
     value=>edit(wardrobe=>{selectedGarment(wardrobe).side=value}),'garment-side')
   const region=item.regions[key]
   const list=Object.entries(item.regions).map(([k,r])=>[k,r.name])
@@ -197,7 +224,30 @@ function garmentHeader(ctx,item,key){
   const scope=key==='whole'&&list.length>1?'All regions':region.name
   const header=div('stack garment-controls',
     div('split',name,div('garment-actions',pattern,side,save,duplicate,remove)),
-    regions,div('split',span('garment-title',scope),div('garment-actions garment-fabric',icon('SwatchBook'),preset,load)))
+    !metal&&regions,!metal&&div('split',span('garment-title',scope),div('garment-actions garment-fabric',icon('SwatchBook'),preset,load)))
+  if(metal){
+    const digits=['Hands','Feet'].flatMap(area=>digitNames(area).map(d=>[d,digitLabel(area,d)]))
+    const target=item.digit?select('Finger or toe',digits,item.digit,
+      value=>edit(w=>{selectedGarment(w).digit=value})):span('garment-title','Ankle')
+    const sides=select('Wear on',[['right','Right'],['left','Left'],['both','Both sides']],item.side,
+      value=>edit(w=>{selectedGarment(w).side=value}))
+    const focus=tool('Focus','Frame jewelry',()=>{
+      const hand=digitNames('Hands').includes(item.digit)
+      const crop=hand?(item.side==='both'?'handPair':'hands'):'feet'
+      ctx.side=item.side
+      const layer=ui.instances().find(r=>r.item.id===item.id)
+      if(!layer||item.side==='both'||ctx.dom.references.active)return ctx.focus(crop)
+      ctx.crop=crop
+      ctx.view.focus(crop,item.digit?'surface':'front',false,item.side)
+      const mesh=layer.instance.group.children[0]
+      const {center,radius}=mesh.geometry.boundingSphere
+      const target=center.clone().applyMatrix4(mesh.matrix)
+      const extent=item.digit?radius*1.65:radius
+      ctx.view.detail([-extent,extent].map(dx=>[target.x+dx,target.y,target.z]))
+    })
+    header.append(div('split jewelry-target',target,sides,focus),
+      button('Save variation to library',()=>accessoryEditor(ctx,item),'Copy','link'))
+  }
   if((templates[item.type].fitted||item.pattern)&&item.visible&&ctx.s.look.clothing!==false)header.append(drapeControls(ctx,item))
   if(region.zfab)header.append(info('Physical controls approximate this fabric. The original coefficients are saved with it.'))
   if(item.visible===false)header.append(button('Show '+item.name,()=>edit((wardrobe,s)=>{
@@ -319,7 +369,11 @@ export function clothingPanel(ctx,legacyPanel){
     }))
     const test=eligible.length?damageControls(ctx,item,active):null
     if(test)controls.append(test.root)
-    area.append(controls,...garmentFields(ctx,item,key,active),inspection(ctx,item,key,test))
+    const metal=templates[item.type].surface==='jewelry'
+    const reset=metal?div('garment-inspection',button('Reset jewelry',()=>replaceSettings(ctx,item,w=>{
+      resetRegion(selectedGarment(w),'whole')
+    }),'RotateCcw','link')):inspection(ctx,item,key,test)
+    area.append(controls,...garmentFields(ctx,item,key,active),reset)
   }
   const base=section(ctx,'Imported meshes & fabric',[legacyPanel],false,null,'garment')
   base.classList.add('garment-legacy')

@@ -4,7 +4,9 @@ import {normalizeDrape} from './drape.js'
 import {createPattern,normalizePattern} from './pattern.js'
 import {normalizeMaterial,shaderDefaults} from './shader-settings.js'
 import {normalizeZfab} from './wardrobe-zfab.js'
-import {damageHold,damageRegions,templates} from './definitions.js'
+import {fingers,toes} from '../extremities/controls.js'
+import {blankAccessory,readAccessory} from '../content/accessories.js'
+import {damageHold,damageRegions,templates,includedAccessories,jewelry} from './definitions.js'
 import {normalizeDamageBake,wardrobeVersion} from './damage-record.js'
 
 export {templates}
@@ -32,7 +34,7 @@ export const stockingClearance=fabrics.hosiery.physical.thickness
 const percent=[0,100]
 const ranges={
   physical:{weight:[10,1200],warp:percent,weft:percent,shear:percent,bend:percent,damping:percent,friction:percent,thickness:[.1,15]},
-  fit:{ease:[-50,100],length:[25,250],offset:[0,50],stretch:[25,200],height:percent,tilt:[-18,18],scale:[20,220],turn:[-180,180]},
+  fit:{thickness:[.5,4],roundness:percent,clearance:[0,5],ease:[-50,100],length:[25,250],offset:[0,50],stretch:[25,200],height:percent,tilt:[-18,18],scale:[20,220],turn:[-180,180]},
   contact:{width:[4,80],ratio:[40,150],stiffness:[0,200],depth:[0,15],bulge:percent,grip:percent,recovery:[0,1000]},
   damage:{threshold:[101,500],rate:[.1,50],hold:[damageHold.min,damageHold.max]}
 }
@@ -53,6 +55,7 @@ export const maxIndentation=(type,region)=>
 function numeric(group,key,raw,fallback,type,region){
   if(typeof fallback==='boolean')return typeof raw==='boolean'?raw:fallback
   if(!Number.isFinite(raw))return fallback
+  if(group==='fit'&&key==='scale'&&templates[type]?.surface==='jewelry')return Math.min(150,Math.max(40,raw))
   const [min,max]=ranges[group][key]
   const limit=group==='fit'&&key==='height'?maxBandHeight(type):
     group==='contact'&&key==='depth'?maxIndentation(type,region):max
@@ -66,8 +69,13 @@ function region(name,fabric,{color,opacity,fit={},contact={},damage={}}={}){
     damage:{enabled:false,threshold:150,rate:4,...damage}
   }
 }
-function baseRegions(type){
+function baseRegions(type,design){
   const {fabric,color}=templates[type]
+  if(templates[type].surface==='jewelry'){
+    const metal=region('Metal',fabric,{fit:{...design.fit}})
+    Object.assign(metal.material,design.finish)
+    return {whole:metal}
+  }
   if(templates[type].stretchFit){
     const piece=(name,fit={},color=type==='sandTop'?'#d4a57b':'#c99873')=>{
       const r=region(name,'jersey',{fit,color})
@@ -212,11 +220,22 @@ function copyDamage(item,{damageProfile,damageBake}){
 function buildGarment(type,options,maps){
   if(!read(templates,type))throw Error('Unknown garment type.')
   const template=templates[type]
-  const item={
-    id:safeId(options.id)?options.id:newId(),type,name:safeName(options.name,template.name),
-    visible:options.visible!==false,side:sides.includes(options.side)?options.side:template.side||'both',
-    region:template.side?'band':'whole',regions:baseRegions(type)
+  let accessory
+  if(template.surface==='jewelry'){
+    // Only the original IDs predate embedded recipes.
+    const legacy=read(jewelry,type)
+    accessory=readAccessory(options.accessory??(legacy&&{
+      packageId:includedAccessories.id,version:includedAccessories.version,design:legacy
+    }))
   }
+  const defaults=accessory?.design??template
+  const item={
+    id:safeId(options.id)?options.id:newId(),type,name:safeName(options.name,defaults.name),
+    visible:options.visible!==false,side:sides.includes(options.side)?options.side:defaults.side||'both',
+    region:template.surface==='fitted'?'band':'whole',regions:baseRegions(type,accessory?.design)
+  }
+  if(accessory)item.accessory=accessory
+  if(defaults.digit)item.digit=fingers.includes(options.digit)||toes.includes(options.digit)?options.digit:defaults.digit
   if(safeId(options.preset))item.preset=options.preset
   if(type==='stocking'){
     if(options.fitVersion!=null&&![1,2].includes(options.fitVersion))throw Error('Unsupported stocking fit version.')
@@ -230,7 +249,7 @@ function buildGarment(type,options,maps){
     normalizeRegion(base,source,maps,type,key)
     if(!damageRegions(item).includes(key))base.damage.enabled=false
   }
-  if(!template.side&&!template.stretchFit&&options.drape!=null)item.drape=normalizeDrape(options.drape)
+  if(!accessory&&!template.side&&!template.stretchFit&&options.drape!=null)item.drape=normalizeDrape(options.drape)
   if(template.surface==='loose'){
     item.pattern=options.pattern==null?createPattern(type):normalizePattern(options.pattern,type,true)
     if(item.pattern.kind!==type)throw Error('Pattern does not match its garment type.')
@@ -241,6 +260,7 @@ function buildGarment(type,options,maps){
   return item
 }
 export function createGarment(type,options={}){
+  if(type==='accessory'&&options.accessory===undefined)options={...options,accessory:blankAccessory()}
   return buildGarment(type,options)
 }
 export function syncRegions(item){
@@ -298,11 +318,11 @@ export function duplicateGarment(wardrobe,id=wardrobe.selected){
   return insert(wardrobe,item,i)
 }
 export function resetGarment(wardrobe,id=wardrobe.selected){
-  const i=indexOf(wardrobe,id),{type,name,side,visible}=wardrobe.items[i]
-  return wardrobe.items[i]=createGarment(type,{id,name,side,visible})
+  const i=indexOf(wardrobe,id),{type,name,side,digit,visible,accessory}=wardrobe.items[i]
+  return wardrobe.items[i]=createGarment(type,{id,name,side,digit,visible,accessory})
 }
 function defaultRegions(item){
-  const defaults=baseRegions(item.type)
+  const defaults=baseRegions(item.type,item.accessory?.design)
   // A legacy stocking can be upgraded even if it predates named presets.
   for(const [key,region] of Object.entries(defaults)){
     const knitVersion=item.regions[key]?.material.knitVersion

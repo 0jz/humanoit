@@ -743,6 +743,11 @@ ctx.clothing=clothingWorkspace(ctx)
 ctx.dynamics=dynamics(ctx)
 ctx.motion=motionPlayback(ctx)
 bindRuntime(ctx)
+function refreshAccessories(){
+  if(ctx.tab==='Clothing'&&ctx.sub==='Library')ctx.panel(true)
+}
+window.addEventListener('humanoit-accessories-changed',refreshAccessories)
+window.addEventListener('humanoit-library-installed',refreshAccessories)
 bindDialogs(ctx)
 ctx.files=projectWorkspace(ctx)
 ctx.assistant=editorSession(ctx)
