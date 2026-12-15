@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import {mapSize,unpackFaceMap} from './face-map.js'
 import * as T from 'three'
 import {microGLSL} from './micro.js'
@@ -9,7 +10,7 @@ import {fetchRuntime} from '../epic/package-reader.js'
 
 export async function opticsAttribute(engine,n){
   const res=engine==='epic'?await fetchRuntime('studio/epic.skin'):
-    await fetch((import.meta.env?.BASE_URL||'./')+'studio/'+engine+'.skin')
+    await packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+engine+'.skin')
   const bytes=new Uint8Array(await res.arrayBuffer())
   if(!res.ok||bytes.length!==n*2)throw Error('Skin optics data does not match '+engine+' mesh')
   const data=new Float32Array(n*2)

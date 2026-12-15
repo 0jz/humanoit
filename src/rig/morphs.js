@@ -15,7 +15,7 @@ export function poseRaw(rawControls,channels,amount=1){
   }
   return raw
 }
-export async function fittedShapes(head,settings,progress){
+async function fitBuffer(head,settings,progress){
   const pose=head.previewPose(settings)
   const neutral=pose(new Float32Array(263))
   const buffer=new ArrayBuffer(bytes)
@@ -38,7 +38,17 @@ export async function fittedShapes(head,settings,progress){
     if(!Number.isFinite(peak)||peak>.4||peak<.000001)throw Error('Unstable pose '+entry.name)
     if(progress&&i%4===0)await progress(i+1,poses.length)
   }
+  return buffer
+}
+export async function fittedShapes(head,settings,progress){
+  const buffer=await fitBuffer(head,settings,progress)
   return gzipSync(new Uint8Array(buffer),{level:1,mtime:0})
+}
+function shapeViews(buffer,offset=0){
+  return poses.map(({name},i)=>({name,delta:new Float32Array(buffer,offset+header+i*4*shapeStride,shapeStride)}))
+}
+export async function transientShapes(head,settings,progress){
+  return shapeViews(await fitBuffer(head,settings,progress))
 }
 export function decodeShapes(data){
   const packed=new Uint8Array(data.buffer||data,data.byteOffset||0,data.byteLength)
@@ -46,7 +56,7 @@ export function decodeShapes(data){
   if(packed.length<32||new DataView(packed.buffer,packed.byteOffset).getUint32(packed.length-4,true)!==bytes)bad()
   const bin=gunzipSync(packed,{out:new Uint8Array(bytes)}),v=new DataView(bin.buffer,bin.byteOffset)
   if(bin.byteLength!==bytes||v.getUint32(0)!==tag||v.getUint32(4,true)!==shapeVersion||v.getUint32(8,true)!==poses.length||v.getUint32(12,true)!==shapeStride)bad()
-  const arr=poses.map(({name},i)=>({name,delta:new Float32Array(bin.buffer,bin.byteOffset+header+i*4*shapeStride,shapeStride)}))
+  const arr=shapeViews(bin.buffer,bin.byteOffset)
   for(const x of arr)if(!x.delta.every(v=>Math.abs(v)<.4))bad()
   return arr
 }

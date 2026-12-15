@@ -1,3 +1,4 @@
+import {preference} from '../app/preferences.js'
 import {confirmExport} from '../app/download.js'
 import {createExportNotice,epicExportNotice} from '../epic/export-terms.js'
 import {isEpicGroom} from './epic-grooms.js'
@@ -18,14 +19,30 @@ const confirmResearch=createExportNotice('humanoit.export.safe-hair.v1','Portrai
   <p>Fitted strands can retain source data. Do not redistribute USC-HairSalon data or the reference template.</p>
   <p>By selecting “I agree and download”, I agree to these terms for this and subsequent portrait hair exports in this tab.</p>`)
 
+export function researchHair(groom,asset){
+  return groom?.cut==='custom'&&!!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
+}
+
+// Neutral exports switch even a wireframe viewport back to Studio. Inspect
+// the exported look before building the rig, independent of preview shading.
+export function exportGroom(look,studio,kind){
+  if(kind==='assembly')return look.groom
+  if(kind==='glb'||kind==='obj')return studio?.root.visible?look.groom:null
+  if(!['animation','game','voice'].includes(kind))return null
+  const covered=look.clothing!==false&&look.head&&look.head!=='none'
+  return look.hair==='studio'&&look.showHair!==false&&!covered?look.groom:null
+}
+
 function sourceTerms(groom,asset){
   if(!groom)return
   if(isEpicGroom(groom.cut))return {confirm:confirmExport,notice:epicExportNotice.join('\n').trim()}
-  if(groom.cut==='custom'&&(groom.strandOnly||asset?.strandOnly||asset?.follicleIds))
+  if(researchHair(groom,asset))
     return {confirm:confirmResearch,notice:researchNotice}
 }
 
 export async function confirmHairExport(groom,asset){
+  if(researchHair(groom,asset)&&preference('hideResearchHair'))
+    throw Error('This project uses research-only hair. Remove or replace the hairstyle, or review Settings → Export → Asset use.')
   return sourceTerms(groom,asset)?.confirm()??true
 }
 

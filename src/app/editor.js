@@ -243,11 +243,11 @@ const ctx={
     if(snapshot){ctx.s=snapshot.s;ctx.draw(false,false,true);ctx.panel(true);ctx.repaint()}
     ctx.error(err)
   },
-  async setup(state,{fit=true,restore=false,id,origin,tab,sub,keep=false,newProject=false,fresh=false}={}){
+  async setup(state,{fit=true,restore=false,id,origin,tab,sub,keep=false,newProject=false,fresh=false,assistantSignal}={}){
     ctx.bodyPreview=null;ctx.measurements.cancel()
     if(newProject){
       ctx.resumeDynamic=null
-      if(ctx.assistant.enabled)ctx.assistant.disable('Project changed')
+      if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.disable('Project changed')
     }
     if(newProject||ctx.s?.engine!==state.engine)ctx.inspector.select(null)
     const continuing=ctx.motion.dynamic&&!ctx.motion.clothing&&restore&&state.engine==='epic'&&(!tab||tab==='Body')
@@ -440,7 +440,7 @@ const ctx={
     })
   },
   async downloadProject(state=ctx.snapshot(true)){
-    if(!await confirmHairExport(state.look?.groom))return false
+    if(!await confirmHairExport(state.look?.groom).catch(e=>{ctx.error(e);return false}))return false
     return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
   },
   async importAny(file){

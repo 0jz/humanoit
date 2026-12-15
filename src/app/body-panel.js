@@ -1,3 +1,5 @@
+import {sculptOffsets} from './sculpt-offsets.js'
+export {sculptOffsets}
 import {neckSections} from '../survey/neck.js'
 import {torsoPanel} from './breast-panel.js'
 import {applyPetiteFit} from '../survey/petite-fit.js'
@@ -11,7 +13,7 @@ import {div,span,h,attr,icon,button,tool,select,toggle,choose,info,note,titleRow
 import {localControls} from '../epic/sculpt.js'
 import {surveyReport} from '../survey/index.js'
 import {labelOf} from './storage.js'
-import {designControls} from '../epic/design.js'
+import {designControls,identityBase} from '../epic/design.js'
 
 // Relative to the measured design, with the same bilateral mapping used
 // for studio presets. Keep the edited prior independent of active pins.
@@ -26,11 +28,8 @@ function regionalIdentity(ctx){
     ctx.panel(true)
   })
   const defaults=designControls[key]??{}
-  let seed,original
-  function measured(){
-    if(!seed)seed=native.evaluate(undefined,presets[key]).raw
-    return seed
-  }
+  let original
+  const measured=()=>identityBase(native,presets,key)
   const rows=controls.filter(k=>k.startsWith('local_'+region+'_')).map((k,i)=>{
     const index=rawNames.indexOf(k)
     const read=(s=ctx.s)=>s.sourceRaw?s.sourceRaw[index]-measured()[index]:defaults[k]??0
@@ -146,7 +145,10 @@ export function bodyParams(ctx){
       clear.disabled=n===0
     })
     panel.append(div('section-tools',count,clear,gear))
-    if(!ctx.fixed&&ctx.runtime.athletic)panel.append(muscleControl(ctx))
+    if(!ctx.fixed)panel.append(ctx.runtime.athletic?muscleControl(ctx):section(ctx,'Definition',[
+      info('Muscle definition needs the optional Athletic shape package.'),
+      button('Open Packages',()=>ctx.preferences('packages'),'Package','secondary fill')
+    ]))
     if(ctx.s.preset==='asian'&&!ctx.file&&!ctx.s.detail.sections){
       const apply=button('Apply '+labelOf(ctx.s.preset)+' fit',()=>{
         ctx.gluteTab='shape'
@@ -193,14 +195,6 @@ const groups={
   'Upper body':['head','posture','deltoid','armProfile','forearmProfile','hands'],
   'Torso':['abdomen','taper'],
   'Lower body':['contour','ankles','length','feet','instep']
-}
-export const sculptOffsets={
-  shoulderSpan:['Shoulder breadth',-36,36],shoulderLevel:['Shoulder height',-40,40],neckLift:['Neck height',-22,22],
-  ...Object.fromEntries(neckSections.map(([id,label,max,,min=-max])=>[id,[label,min,max]])),
-  sternalDrop:['Sternum position',-16,16],pelvisLift:['Pelvis height',-24,24],pelvicSpan:['Pelvis breadth',-26,26],
-  calfLength:['Shin length',-40,40],headWidth:['Head breadth',-18,18],headDepth:['Head depth',-18,18],headHeight:['Head height',-18,18],
-  palmDepth:['Palm thickness',-6,6],heelWidth:['Heel breadth',-12,12],ballDepth:['Forefoot depth',-9,9],
-  innerAnkle:['Inner ankle',-8,8],outerAnkle:['Outer ankle',-8,8],forefoot:['Forefoot breadth',-14,14]
 }
 export function customBody(ctx){
   const enabled=ctx.s.custom

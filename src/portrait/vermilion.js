@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 // Shape, pigment, cosmetic coverage and specular response are deliberately
 // independent. Rest-space distances travel with the skin through smiles.
 import * as T from 'three'
@@ -26,7 +27,7 @@ export function lipField(body){
 }
 
 export async function loadLipRelief(){
-  const response=await fetch((import.meta.env?.BASE_URL||'./')+'portrait/lip-scan/height.r8')
+  const response=await packFetch((import.meta.env?.BASE_URL||'./')+'portrait/lip-scan/height.r8')
   if(response.status===404){
     // A neutral height field leaves the lips smooth when no scan was installed.
     return lipTexture(new Uint8Array(512*256).fill(128),T.RedFormat,'Vermilion · No scan')

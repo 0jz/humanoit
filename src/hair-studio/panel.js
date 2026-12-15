@@ -96,6 +96,7 @@ export function hairPanel(ctx,colors){
     }else data=file==='sample'?example():await readWig(file)
     if(!data||!alive())return
     const fit={...fitDefaults,...data.fit}
+    if(data.up)fit.up=data.up
     const checkPlacement=!key&&file!=='sample'&&!data.fit
     await preview({...settings('custom'),pending:true,fit},data,file.name||'Practice bob',data.color,checkPlacement)
   }
@@ -209,32 +210,63 @@ export function hairPanel(ctx,colors){
       'Automatic placement was uncertain. Check Rotate, Size and Lift before growing hair.':
       'Orbit to check the ears and nape. Approve only when the wig fits.')
     if(s.edits.length)msg.textContent+=' A new solve will clear the old brush strokes.'
+    msg.setAttribute('role','status')
+    const bar=attr(h('progress','groom-progress'),{max:100,'aria-label':'Growing hair'})
+    bar.hidden=true
     const run=button('Approve shape & grow hair',async()=>{
       if(run.disabled)return
       const cancel=new AbortController()
-      abort.signal.addEventListener('abort',()=>cancel.abort(),{once:true})
+      const signal=AbortSignal.any([abort.signal,cancel.signal])
       stop.onclick=()=>cancel.abort()
-      run.disabled=true;stop.hidden=false;fit.inert=true
+      run.disabled=run.hidden=fit.inert=true
+      stop.hidden=bar.hidden=false
+      bar.removeAttribute('value')
       msg.textContent='Preparing the hair solver…'
+      function progress(p){
+        bar.value=p
+        msg.textContent='Growing 20,000 strands · '+p+'%'
+      }
       try{
         const {positions,indices,flowMap}=studio.asset
-        const curves=await solve(studio.source.geometry,s.fit,p=>msg.textContent='Solving 20,000 strands · '+p+'%',cancel.signal,flowMap,flowMap?.coverage?studio.scalpRadius:null)
+        const curves=await solve(studio.source.geometry,s.fit,progress,signal,flowMap,flowMap?.coverage?studio.scalpRadius:null)
         if(!alive())return
+        stop.hidden=true
+        bar.value=100
+        msg.textContent='Preparing the preview…'
         const g=finishSolve(s,curves)
         await preview(g,{positions,indices,flowMap,...curves},draft.item.name,draft.color)
-        ctx.notify('Hair ready · '+curves.links.length.toLocaleString()+' strands')
-      }catch(e){if(msg.isConnected)msg.textContent=e.message;else ctx.error(e)}
-      finally{run.disabled=false;stop.hidden=true;fit.inert=false}
+        if(ctx.s===state)ctx.notify('Hair ready · '+curves.links.length.toLocaleString()+' strands')
+      }catch(e){
+        if(alive())msg.textContent=cancel.signal.aborted?'Solve cancelled. Your fit is unchanged.':e.message
+        else if(ctx.s===state&&e.message!=='Solve cancelled')ctx.error(e)
+      }finally{
+        run.disabled=run.hidden=fit.inert=false
+        stop.hidden=bar.hidden=true
+        stop.onclick=null
+      }
     },'Waypoints','primary fill')
     const stop=button('Cancel solve',null,'X','secondary fill');stop.hidden=true
-    const fit=div('stack',toggle('Wire overlay',s.wire,v=>redraw(g=>g.wire=v,'commit')),
+    const up=draft?.data?.up
+    const axis=up&&row('Up axis',select('Wig up axis',[['auto','Auto · '+up.toUpperCase()+' up'],['y','Y up'],['z','Z up']],
+      draft.axis??'auto',value=>redraw(g=>{
+        draft.axis=value
+        const selected=value==='auto'?up:value
+        if(g.fit.up===selected)return
+        g.fit.up=selected
+        // Only replace untouched automatic values. Keep manual adjustments.
+        for(const [key,initial] of Object.entries(draft.data.fit??{})){
+          const previous=g.fit.up===up?fitDefaults[key]:initial
+          if(g.fit[key]===previous)g.fit[key]=g.fit.up===up?initial:fitDefaults[key]
+        }
+      },'commit')))
+    const fit=div('stack',axis,toggle('Wire overlay',s.wire,v=>redraw(g=>g.wire=v,'commit')),
       row('Grooming',select('Grooming',[['follow','Follow mesh'],['raw','Original flow'],['comb','Combed'],['bangs','Combed with bangs']],
         s.fit.follow?'follow':!s.fit.comb?'raw':s.fit.bangs?'bangs':'comb',
         v=>redraw(g=>{g.fit.follow=v==='follow';g.fit.comb=v==='comb'||v==='bangs';g.fit.bangs=v==='bangs'},'commit'))),
       toggle('Smooth long waves',!!s.fit.longLocks,v=>redraw(g=>g.fit.longLocks=v,'commit')),
       row('Parting',select('Parting',['Auto','Center','Left','Right','Whorl'].map((v,i)=>[i,v]),s.fit.parting,v=>redraw(g=>g.fit.parting=+v,'commit'))),
       ...[['Hairline','hairline',-45,55,'°'],['Over chest','drape',-150,150,'mm'],['Chest sweep','sweep',-100,100,'mm'],['Size','scale',40,220,'%'],['Height','height',40,180,'%'],['Depth','depth',40,180,'%'],['Lift','y',-130,130,'mm'],['Forward','z',-150,150,'mm'],['Across','x',-120,120,'mm'],['Rotate','yaw',-180,180,'°'],['Pitch','pitch',-180,180,'°']].map(a=>field(...a,'fit')))
-    area.append(titleRow('Fit the wig'),msg,run,stop,fit)
+    area.append(titleRow('Fit the wig'),msg,bar,run,stop,fit)
     return area
   }
   const status=attr(info(''),{role:'status'})

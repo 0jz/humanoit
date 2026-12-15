@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {footSkinGLSL} from '../extremities/foot-skin.js'
@@ -192,7 +193,7 @@ export async function createSurface(body,{studio=false}={}){
   const pigment=new T.BufferAttribute(new Float32Array(n*3).fill(1),3)
   const ao=new Float32Array(n*2).fill(1)
   const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
-    body.engine==='epic'?fetchRuntime('studio/epic.ao'):fetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
+    body.engine==='epic'?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
     if(bytes.length===ao.length)for(let i=0;i<bytes.length;i++)ao[i]=bytes[i]/255

@@ -1,6 +1,6 @@
 import {timingSafeEqual} from 'node:crypto'
 import {WebSocketServer} from 'ws'
-import {endpoint,port,hello,proof,reply,sign} from '../src/automation/protocol.js'
+import {commands,endpoint,maxInput,maxOutput,port,hello,proof,reply,sign,state} from '../src/automation/protocol.js'
 
 export function editorOrigin(value){
   const url=new URL(value)
@@ -26,7 +26,7 @@ export function createBridge(origin,defaultPort=port){
     if(listener)throw Error('A session is already connected or waiting for this MCP client.')
     return new Promise((resolve,reject)=>{
       const server=listener=new WebSocketServer({
-        host:'127.0.0.1',port:listenPort,path:endpoint,maxPayload:16384,perMessageDeflate:false,
+        host:'127.0.0.1',port:listenPort,path:endpoint,maxPayload:maxOutput,perMessageDeflate:false,
         verifyClient:({req})=>req.headers.origin===origin&&req.headers.host==='127.0.0.1:'+listenPort&&
           req.url===endpoint&&!server.clients.size&&!peer
       })
@@ -48,12 +48,14 @@ export function createBridge(origin,defaultPort=port){
         socket.on('message',async(bytes,binary)=>{
           if(server!==listener)return
           try{
-            if(binary||checking)throw Error()
+            if(binary||checking||(!peer&&bytes.length>4096))throw Error()
             const packet=JSON.parse(bytes.toString())
             if(peer){
               const response=reply.parse(packet)
               if(pending?.id!==response.id)throw Error()
-              pending.finish(response.error?Error(response.error):null,response.result)
+              if(response.progress)pending.progress(response.progress)
+              else if(response.error)pending.finish(Error(response.error))
+              else pending.finish(null,pending.schema.parse(response.result))
             }else if(!expected){
               checking=true
               const {nonce}=hello.parse(packet)
@@ -74,15 +76,24 @@ export function createBridge(origin,defaultPort=port){
       if(signal?.aborted)cancel()
     })
   }
-  function call(name,args,signal){
+  function call(name,args,signal,onProgress){
     if(!peer)throw Error('Enable MCP in Humanoit and call humanoit_pair first.')
     if(pending)throw Error('Wait for the previous editor command.')
-    const id=crypto.randomUUID()
+    if(!Object.hasOwn(commands,name))throw Error('Unknown editor command.')
+    const tool=commands[name],id=crypto.randomUUID()
+    const packet=JSON.stringify({id,name,args:tool.inputSchema.parse(args),api:2})
+    if(Buffer.byteLength(packet)>maxInput)throw Error('Too many arguments. Request a smaller batch.')
     return new Promise((resolve,reject)=>{
       const cancel=()=>close('Command cancelled. Inspect the editor before retrying.')
-      const timer=setTimeout(()=>close('Command timed out. Inspect the editor before retrying.'),12000)
-      pending={id,finish(error,value){
+      const timeout=()=>close('Command timed out. Inspect the editor before retrying.')
+      const timer=setTimeout(timeout,tool.handler?120000:12000)
+      const limit=setTimeout(timeout,15*60_000)
+      pending={id,schema:tool.outputSchema??state,progress(message){
+        timer.refresh()
+        onProgress?.(message)
+      },finish(error,value){
         clearTimeout(timer)
+        clearTimeout(limit)
         signal?.removeEventListener('abort',cancel)
         pending=null
         if(error)reject(error)
@@ -90,7 +101,7 @@ export function createBridge(origin,defaultPort=port){
       }}
       signal?.addEventListener('abort',cancel,{once:true})
       if(signal?.aborted)return cancel()
-      peer.send(JSON.stringify({id,name,args}),error=>{if(error&&pending?.id===id)close()})
+      peer.send(packet,error=>{if(error&&pending?.id===id)close()})
     })
   }
   return {pair,call,close}

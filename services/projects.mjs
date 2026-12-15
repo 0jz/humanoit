@@ -5,7 +5,7 @@ import {homedir} from 'node:os'
 import {join} from 'node:path'
 import {unzipSync} from 'fflate'
 
-import {valid,validate,thumbnail,limit,extensions,problem,conflict} from '../src/platform/project-file.js'
+import {validateGlb,validAsset,valid,validate,thumbnail,limit,extensions,problem,conflict} from '../src/platform/project-file.js'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const version=s=>digest([s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'))
 const metadata=(file,s,hasThumbnail)=>({
@@ -38,7 +38,12 @@ async function list(dir){
 }
 
 async function save(dir,file,expected,bytes){
-  const hasThumbnail=await validate(bytes,digest)
+  const exporting=file.endsWith('.glb')
+  if(exporting){
+    if(expected)throw problem(409,'GLB exports require a new filename.')
+    validateGlb(file,bytes)
+  }
+  const hasThumbnail=!exporting&&await validate(bytes,digest)
   const dest=join(dir,file),tmp=join(dir,'.'+randomUUID()+'.tmp')
   await writeFile(tmp,bytes,{flag:'wx',mode:0o600,flush:true}).catch(async e=>{
     if(e.code!=='EEXIST')await unlink(tmp).catch(()=>{})
@@ -89,7 +94,10 @@ export function projectMiddleware(dir=join(homedir(),'Humanoit','Projects')){
         throw problem(403,'Use the local Humanoit editor.')
       if(url.pathname!=='/')throw problem(404,'Unknown project request.')
       const listing=req.method==='GET'&&file===null&&!preview
-      if(!listing&&!valid(file))throw problem(400,'Choose a valid project filename.')
+      const exporting=req.method==='POST'&&file?.endsWith('.glb')&&validAsset(file)
+      const mesh=req.method==='GET'&&!preview&&url.searchParams.get('mesh')==='1'
+      if(mesh&&!validAsset(file))throw problem(400,'Choose an OBJ or GLB filename.')
+      if(!mesh&&!listing&&!exporting&&!valid(file))throw problem(400,'Choose a valid project filename.')
       await mkdir(dir,{recursive:true,mode:0o700})
       if(!(await lstat(dir)).isDirectory())throw problem(403,'Use a local Projects directory.')
       if(listing)return json({projects:await list(dir)})
@@ -106,7 +114,7 @@ export function projectMiddleware(dir=join(homedir(),'Humanoit','Projects')){
         res.setHeader('Content-Type','application/octet-stream')
         return res.end(bytes)
       }
-      if(req.method!=='POST'||!file.endsWith('.humanoit')||req.headers['content-type']!=='application/octet-stream')
+      if(req.method!=='POST'||!exporting&&!file.endsWith('.humanoit')||req.headers['content-type']!=='application/octet-stream')
         throw problem(400,'Save as a .humanoit project.')
       const chunks=[]
       let size=0

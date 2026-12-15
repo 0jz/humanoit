@@ -1,3 +1,5 @@
+import {preference} from '../app/preferences.js'
+import {researchHair} from './export-terms.js'
 import {listHairstyles,saveHairstyle,removeHairstyle,saveAsset,listRecentHairstyles,removeRecentHairstyle,saveRecentHairstyle} from '../app/storage.js'
 import {attr,h,div,span,info,button,tool,titleRow,pressed,icon} from '../app/ui.js'
 import {decodeAsset} from './import.js'
@@ -63,6 +65,8 @@ export function saveRow(ctx,entry,done){
 export function libraryPanel(ctx,{open,generate,edit,remove,forget}){
   const state=ctx.s,{look,attachments}=state,groom=look.groom
   const area=div('stack'),grid=div('hair-library')
+  const hideResearch=preference('hideResearchHair')
+  const allowed=entry=>!hideResearch||!researchHair(entry.groom)
   const active=look.hair==='studio'&&groom&&!groom.pending
   if(look.hair!=='none'){
     const current=active?(groom.title||attachments.groom?.name||'Current hairstyle'):'Current hairstyle'
@@ -70,6 +74,8 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget}){
     if(active)actions.append(button('Edit hairstyle',edit,'Scissors','secondary'))
     actions.append(button('Remove hair',remove,'X','secondary'))
     area.append(titleRow(current),actions)
+    if(active&&researchHair(groom,ctx.stage.figure.studio.asset))
+      area.append(info('SAFE-Hair · Internal noncommercial research only.'))
     if(active){
       const save=button('Save to library',()=>{
         const editor=saveRow(ctx,{groom,item:attachments.groom,get color(){return look.hairColor}},row=>{
@@ -120,7 +126,7 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget}){
     if(entry.builtIn)image.onerror=()=>image.replaceWith(div('hair-preview',icon('Scissors',22)))
     image.src=thumb
     const selected=active&&(entry.recentId?!groom.libraryId&&groom.recentId===entry.recentId:groom.libraryId===id)
-    const pick=pressed(attr(h('button','hair-card',image,span('',name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
+    const pick=pressed(attr(h('button','hair-card',image,span('',researchHair(entry.groom)?'Research only · '+name:name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
     pick.onclick=()=>applyStyle(ctx,entry)
     const box=div('hair-tile',pick)
     if(entry.recentId)recentOptions(box,entry)
@@ -140,12 +146,12 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget}){
       grid.insertBefore(card({id,name,color,thumb,groom:settings(cut),builtIn:true}),add)
   }).catch(e=>ctx.error(e))
   listHairstyles().then(rows=>{
-    if(grid.isConnected)grid.prepend(...rows.map(card))
+    if(grid.isConnected)grid.prepend(...rows.filter(allowed).map(card))
   }).catch(e=>ctx.error(e))
   listRecentHairstyles(state.hairHistoryId).then(rows=>{
     if(!recent.isConnected||!rows.length)return
-    recentGrid.append(...rows.map(card))
-    recent.hidden=false
+    recentGrid.append(...rows.filter(allowed).map(card))
+    recent.hidden=!recentGrid.childElementCount
   }).catch(e=>ctx.error(e))
   area.append(recent,titleRow('Hairstyles',open),grid,info('Saved hairstyles are available to all projects in this browser.'))
   return area

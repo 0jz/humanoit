@@ -29,13 +29,11 @@ self.addEventListener('message',event=>{
     event.ports[0]?.postMessage(event.source.id)
 })
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
-// Isolate only the solver window and its nested workers. The editor must
-// retain its cross-origin approval popup, including on static hosts.
+// Keep nested workers usable on isolated hosts serving static solver assets.
 async function hairResponse(request){
   const response=await fetch(request)
   if(!response.ok||response.type!=='basic')return response
   const headers=new Headers(response.headers)
-  headers.set('Cross-Origin-Opener-Policy','same-origin')
   headers.set('Cross-Origin-Embedder-Policy','require-corp')
   return new Response(response.body,{status:response.status,headers})
 }
@@ -44,7 +42,7 @@ self.addEventListener('fetch',event=>{
   const url=new URL(request.url)
   const path=url.pathname.slice(1)
   if(url.origin!==location.origin)return
-  if(path.startsWith('hair-solver/')&&['document','worker'].includes(request.destination)){
+  if(path.startsWith('hair-solver/')&&request.destination==='worker'){
     event.respondWith(hairResponse(request))
     return
   }

@@ -1,3 +1,4 @@
+import {assetTerms} from './asset-terms.js'
 import {showAbout} from './about.js'
 import {settingsDialog} from './settings/dialog.js'
 import {legacyDraft,assemblyIncludesProject} from './storage.js'
@@ -174,15 +175,16 @@ export function bindDialogs(ctx){
     },'Settings','secondary')
     const updateSize=()=>size.lastChild.textContent=ctx.resolution+' px'
     size.setAttribute('aria-label','Texture settings')
-    main.append(div('line atlas',span('','Texture size per tile'),size))
+    main.append(div('line atlas',span('','Texture size per tile'),size),assetTerms(ctx))
     save('Editable project','Humanoit file with local assets','FileBox',()=>ctx.downloadProject())
     save('Rigged model','GLB with current pose and visible wardrobe','PersonStanding',send('glb'))
     if(ctx.s.engine==='epic'){
+      save('Game-ready GLB','Neutral A-pose · 52 Mixamo bones · 51 facial shapes','Waypoints',send('game'))
       if(isRigged(ctx.s))save('Animation rig','Neutral GLB with the clips selected in Pose → Rigging','Bone',send('animation'))
       else save('Build animation rig','Join the body and face in Pose → Rigging','Bone',()=>ctx.switchTab('Pose',true,'Rigging'))
     }
     save('Surface model','OBJ mesh with current pose','Box',send('obj'))
-    if(ctx.clothing?.instances().length)main.append(info('Rigged model includes posed garments and materials. OBJ carries geometry only. Four-weight animation rigs include fitted stockings. Multi-weight rigs omit garments. Save the editable project to keep patterns and shader controls.'))
+    if(ctx.clothing?.instances().length)main.append(info('GLB exports include visible clothing with up to four skin weights per vertex. Live cloth stays in Humanoit.'))
     if(ctx.s.engine==='epic'){
       main.append(titleRow('Creator state'))
       save('Body state','Pins, shape and joint offsets · .body','Ruler',send('bodyState'))

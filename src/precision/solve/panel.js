@@ -1,10 +1,11 @@
+import {attachPack} from '../../platform/pack-reader.js'
 import './panel.css'
 import {h,button,div,span,attr,download} from '../../app/ui.js'
 import {anchors} from './surface.js'
 
 export function fitDialog(file,doc,direct,apply){
   if(!file.size||file.size>320e6)throw Error('Choose a head mesh under 320 MB.')
-  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module',name:'Fit facial sliders'})
+  const worker=attachPack(new Worker(new URL('./worker.js',import.meta.url),{type:'module',name:'Fit facial sliders'}))
   const dialog=h('dialog','shape-fit')
   const close=()=>dialog.close()
   dialog.onclose=()=>{worker.terminate();dialog.remove()}

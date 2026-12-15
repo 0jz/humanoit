@@ -1,6 +1,6 @@
 import {mcpPorts} from '../../companion/ports.mjs'
-import {endpoint,port,proof,request,sign} from './protocol.js'
-import {CommandError,runEditorCommand} from './editor.js'
+import {commands,endpoint,maxInput,maxOutput,permission,port,proof,request,sign} from './protocol.js'
+import {clearPendingFit,CommandError,runEditorCommand} from './editor.js'
 
 const duration=5*60_000
 export function editorSession(ctx){
@@ -13,19 +13,77 @@ export function editorSession(ctx){
   function connected(){
     update('Connected · '+(active.access==='control'?'Editor control':'Inspect only'))
   }
-  function setControl(allowed){
+  function openingProject(signal){
+    return !!signal&&!signal.aborted&&active?.job?.name==='humanoit_open_project'&&active.job.abort.signal===signal
+  }
+  function setPermission(scope,allowed){
     if(!active)return
-    active.access=allowed?'control':'inspect'
+    if(scope==='control'){
+      active.access=allowed?'control':'inspect'
+      if(!allowed)active.files=active.capture=false
+    }else if(active.access==='control'&&['files','capture'].includes(scope))active[scope]=allowed
+    else return
+    if(!allowed){
+      if(scope==='control'||scope===permission(active.job?.name))active.job?.abort.abort()
+      if(scope!=='capture')clearPendingFit(ctx)
+    }
     if(active.paired)connected()
     else update(message)
   }
   function disable(reason='Off'){
     const old=active
     active=null
+    old?.job?.abort.abort()
+    clearPendingFit(ctx)
     clearTimeout(old?.expiry)
     clearTimeout(old?.retry)
     old?.socket?.close()
     update(reason)
+  }
+  async function dispatch(session,socket,{id,name,args,api}){
+    const send=fields=>{
+      if(session!==active||socket.readyState!==WebSocket.OPEN)return
+      const packet=JSON.stringify({id,...fields})
+      if(packet.length>maxOutput||packet.length>maxOutput/3&&new TextEncoder().encode(packet).length>maxOutput)
+        socket.send(JSON.stringify({id,error:'Result too large. Request a smaller capture or page.'}))
+      else socket.send(packet)
+    }
+    if(session.job)return send({error:'Wait for the current editor command.'})
+    const abort=new AbortController(),{signal}=abort
+    session.job={name,abort}
+    let timer,stage='Working…'
+    const progress=label=>{
+      if(signal.aborted||session.job?.abort!==abort)return
+      if(label)stage=String(label).slice(0,180)
+      send({progress:stage})
+    }
+    try{
+      if(commands[name].handler){
+        if(!api)throw new CommandError('Update Companion to use this tool.')
+        timer=setInterval(progress,5000)
+      }
+      const result=await runEditorCommand(ctx,session.access,name,args,{files:session.files,capture:session.capture,signal,progress})
+      signal.throwIfAborted()
+      if(openingProject(signal)){
+        clearPendingFit(ctx)
+        session.origin=ctx.origin
+      }
+      // Preserve the original snapshot shape for older Companion builds.
+      if(!api){
+        delete result.busyReason
+        delete result.files
+        delete result.capture
+      }
+      send({result})
+    }catch(e){
+      const error=signal.aborted?'Access revoked. Inspect the editor before retrying.':
+        e instanceof CommandError?e.message.slice(0,180):'Could not run this editor command.'
+      send({error})
+    }finally{
+      clearInterval(timer)
+      session.job=null
+      if(session===active&&ctx.origin!==session.origin)disable('Project changed')
+    }
   }
   function connect(session){
     if(session!==active)return
@@ -49,7 +107,7 @@ export function editorSession(ctx){
       if(session!==active||socket!==session.socket)return
       try{
         if(ctx.origin!==session.origin)return disable('Project changed')
-        if(typeof data!=='string'||data.length>4096)throw Error()
+        if(typeof data!=='string'||data.length>(session.paired?maxInput:4096))throw Error()
         const packet=JSON.parse(data)
         if(!session.paired){
           if(checking||Date.now()>=session.until)throw Error()
@@ -67,30 +125,28 @@ export function editorSession(ctx){
           connected()
           return
         }
-        const {id,name,args}=request.parse(packet)
-        let result
-        try{result=runEditorCommand(ctx,session.access,name,args)}
-        catch(e){
-          socket.send(JSON.stringify({id,error:e instanceof CommandError?e.message:'Could not run this editor command.'}))
-          return
-        }
-        socket.send(JSON.stringify({id,result}))
+        await dispatch(session,socket,request.parse(packet))
       }catch{if(session===active)disable('Pairing or protocol error. Enable again for a new code.')}
     }
   }
-  function enable(control,launcher){
+  function enable(control,launcher,{files=false,capture=false}={}){
     if(active)return
     const code=crypto.randomUUID()
-    active={code,launcher,port:mcpPorts.includes(launcher?.port)?launcher.port:port,access:control?'control':'inspect',origin:ctx.origin,until:Date.now()+duration,
+    active={code,launcher,files:control&&files,capture:control&&capture,port:mcpPorts.includes(launcher?.port)?launcher.port:port,access:control?'control':'inspect',origin:ctx.origin,until:Date.now()+duration,
       expiry:setTimeout(()=>disable('Pairing expired. Enable again for a new code.'),duration)}
     update('Ready to pair · Copy instructions below')
   }
   window.addEventListener('humanoit-companion-disconnected',()=>{
     if(active?.launcher)disable('Companion disconnected')
   })
+  window.addEventListener('humanoit-projects-changed',()=>{
+    if(active?.files)setPermission('files',false)
+  })
   window.addEventListener('pagehide',()=>disable())
   return {
-    enable,disable,setControl,changes,
+    enable,disable,setPermission,openingProject,changes,
+    get files(){return !!active?.files},
+    get capture(){return !!active?.capture},
     get port(){return active?.port},
     get retrying(){return !!active?.retrying&&!active.paired},
     get status(){return message},

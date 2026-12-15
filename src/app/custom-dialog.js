@@ -3,8 +3,8 @@ import {cameraSummary} from '../conform/viewpoints.js'
 import {pointLabel} from '../conform/head-target.js'
 import {Matrix4} from 'three'
 import './custom-mesh.css'
-import {commitConform} from '../conform/apply.js'
-import {readScan} from '../conform/read-scan.js'
+import {commitConform,commitCustomBody} from '../conform/apply.js'
+import {readScan,measureScan} from '../conform/read-scan.js'
 import {buildTarget,registrationDefaults,demoScan,readPins,movePins} from '../conform/custom-target.js'
 import {fitCustom,alignCustomHead,refineCustom,releaseCustomFit,customKeypoints,customDefaults,refinementDefaults,faceDefaults} from '../conform/custom/index.js'
 import {customPreview} from './custom-preview.js'
@@ -18,7 +18,7 @@ const modes=[['scan','Scan'],['aligned','Aligned'],['overlay','Overlay'],['resul
 const steps=[['Input','Input'],['Points','Points'],['Solve','Solve'],['Review','Review']]
 const upAxes=[['y','Y up'],['z','Z up'],['negative','Y down']]
 const heading=[['0','0°'],['90','90°'],['180','180°'],['270','270°']]
-const sizes=[['auto','Automatic'],['m','Metres'],['cm','Centimetres'],['mm','Millimetres']]
+const sizes=[['m','Metres'],['cm','Centimetres'],['mm','Millimetres']]
 const defaults=()=>({
   ...cameraDefaults(),align:registrationDefaults(),file:null,head:null,target:null,fit:null,distances:null,step:'Input',mode:'overlay',
   pins:new Map(),points:false,lines:true,selected:24088,showAll:false,pointSize:1,pinColor:'#61dfec',markerColor:'#ffffff',
@@ -63,7 +63,7 @@ export async function customDialog(ctx,modal,first,example=false){
   const invalidate=preview.invalidate
   dialog.oncancel=e=>{if(s.busy){e.preventDefault();operation?.abort()}}
   dialog.addEventListener('close',()=>{
-    closed=true;operation?.abort();measurement?.terminate()
+    closed=true;operation?.abort();measurement?.abort()
     preview.dispose();releaseCustomFit(b).catch(()=>{})
     s.file=s.head=s.target=s.fit=s.distances=null
   })
@@ -117,7 +117,7 @@ export async function customDialog(ctx,modal,first,example=false){
   }
   function clearFit(){
     s.pending=false;s.fit=null;s.distances=null;s.delta=1
-    measurement?.terminate();measurement=null
+    measurement?.abort();measurement=null
     if(!['scan','overlay','aligned'].includes(s.mode))s.mode='overlay'
   }
   function changed(scope='solve'){
@@ -259,6 +259,8 @@ export async function customDialog(ctx,modal,first,example=false){
       info('Dense GLBs use a simplified working copy. Separate clothing and hair can affect the fit.'),
       button('Use a Creator template instead',()=>{close();ctx.conformMesh()},'Scan','link'))
     const unit=s.file.format==='OBJ'||parts&&s.head?.format==='OBJ'
+    const autoUnits=t&&a.units==='auto'?'Auto · '+({1:'cm',100:'m',0.1:'mm'})[t.objUnit]:'Automatic'
+    const autoAxis=t&&a.up==='auto'?'Auto · '+t.up.toUpperCase()+' up':'Automatic'
     const axes=['X','Y','Z'].map((k,i)=>h('label','scan-axis',span('',k),numeric(k+' offset in cm',a.offset[i],v=>{
       a.offset[i]=v;rebuild()
     },{min:-5000,max:5000})))
@@ -269,8 +271,8 @@ export async function customDialog(ctx,modal,first,example=false){
       !onlyHead()&&(!parts||s.head)&&toggle('Fit the face',s.fitFace,v=>{s.fitFace=v;changed();redraw()}),
       reviewCameraPoints(),
       h('h3','','Registration'),
-      unit&&line('OBJ units',select('OBJ units',sizes,a.units,v=>setA('units',v),'slim')),
-      line('Up axis',select('Up axis',upAxes,a.up,v=>setA('up',v),'slim')),
+      unit&&line('OBJ units',select('OBJ units',[['auto',autoUnits],...sizes],a.units,v=>setA('units',v),'slim')),
+      line('Up axis',select('Up axis',[['auto',autoAxis],...upAxes],a.up,v=>setA('up',v),'slim')),
       line('Turn',select('Turn scan',heading,a.turn,v=>setA('turn',v),'slim')),
       line(parts&&!s.head?'Body height · cm':'Height · cm',div('scan-height',height,tool('RotateCcw','Use file height',()=>setA('height',0)))),
       t&&a.height>0&&span('scan-meta','File height '+fmt(t.nativeHeight,2)+' cm · ×'+fmt(t.cm/t.nativeHeight,4)),
@@ -388,23 +390,17 @@ export async function customDialog(ctx,modal,first,example=false){
     panel.replaceChildren(...next.filter(Boolean));panel.scrollTop=scroll
     update()
   }
-  function measure(){
-    measurement?.terminate()
-    const worker=measurement=new Worker(new URL('../conform/scan-error-worker.js',import.meta.url),{type:'module',name:'Surface distances'})
-    const result=s.fit
-    function done(q){
-      worker.terminate()
-      if(measurement!==worker||closed||result!==s.fit)return
-      measurement=null;s.distances=q
-      if(!q)say('The fit is ready. The independent distance check could not run.',true)
-      else if(!s.pending&&!s.busy)say('Ready for review. '+count(q.above5)+' points are over 5 mm from the scan.')
-      if(tab==='Review')redraw()
-      else update()
-    }
-    worker.onmessage=e=>done(e.data.value)
-    worker.onerror=()=>done(null)
-    const {positionsCm,triangles,head,variant}=s.target
-    worker.postMessage({positionsCm:result.reconstructedPositionsCm,target:{positionsCm,triangles,head,variant}})
+  async function measure(){
+    measurement?.abort()
+    const task=measurement=new AbortController(),result=s.fit
+    let q=null
+    try{q=await measureScan(result.reconstructedPositionsCm,s.target,task.signal)}catch{}
+    if(measurement!==task||closed||result!==s.fit)return
+    measurement=null;s.distances=q
+    if(!q)say('The fit is ready. The independent distance check could not run.',true)
+    else if(!s.pending&&!s.busy)say('Ready for review. '+count(q.above5)+' points are over 5 mm from the scan.')
+    if(tab==='Review')redraw()
+    else update()
   }
   async function run(onlyRefine){
     if(!s.target||onlyRefine&&!s.fit)return
@@ -449,11 +445,7 @@ export async function customDialog(ctx,modal,first,example=false){
         await commitConform(ctx,{head:{customFace:s.fit.face}},{isolate:true},say)
         close();return
       }
-      // A scan containing a head may still be used for a body-only
-      // registration. Omit its face vertices from DNA in that case.
-      const body=s.fit.face?s.fit:{...s.fit,variant:'body'}
-      const part={customFit:body,slot:body.variant}
-      await commitConform(ctx,{[part.slot]:part},{replaceMesh:true,fitCombinedHead:false,joints:'fit',bodyDelta:s.delta},say)
+      await commitCustomBody(ctx,s.fit,s.delta,say)
       close()
     },false)
   }

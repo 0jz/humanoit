@@ -1,3 +1,4 @@
+import {setPackageInventory,packFetch,usePageReader} from '../pack-reader.js'
 import {attr,button,div,h,icon,span} from '../../app/ui.js'
 import {editorFrame,sections} from '../../app/frame.js'
 import {bodyGroups} from '../../epic/ranges.js'
@@ -12,15 +13,26 @@ import '../../app/companion-access.css'
 import './start.css'
 
 async function control(){
-  const sw=navigator.serviceWorker
+  let sw
+  try{sw=navigator.serviceWorker}catch{return null}
+  if(!sw)return null
   const worker=new URL('/pack-worker.js',location.origin)
-  await sw.register(worker,{type:'module',updateViaCache:'none'})
+  const changed=new AbortController()
   const ready=async()=>{
+    const registration=await sw.register(worker,{type:'module',updateViaCache:'none'})
+    if(!registration)return
     await sw.ready
-    if(!sw.controller)await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}))
-    if(sw.controller.scriptURL!==worker.href)throw Error('Unexpected service worker. Use a dedicated editor origin.')
+    if(!sw.controller)await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true,signal:changed.signal}))
   }
-  await Promise.race([ready(),new Promise((_,reject)=>setTimeout(()=>reject(Error('The browser could not start the local file service. Reload to retry.')),12000))])
+  let timer
+  try{
+    await Promise.race([ready(),new Promise(resolve=>{timer=setTimeout(resolve,12000)})])
+  }catch{
+    // Electron and embedded Chromium may expose the API but deny registration.
+  }finally{clearTimeout(timer);changed.abort()}
+  if(sw.controller&&sw.controller.scriptURL!==worker.href)
+    throw Error('Unexpected service worker. Use a dedicated editor origin.')
+  return sw.controller?sw:null
 }
 
 function showFrame(entry){
@@ -75,32 +87,53 @@ async function characterFiles(){
   return present
 }
 
-async function mount(present){
-  const client=await packClientId()
-  await handles(store=>store.put({native:true,name:'Companion',client,present},'pack'),'readwrite')
-  const release=servePack()
+async function mount(present,sw){
+  if(sw){
+    const client=await packClientId()
+    await handles(store=>store.put({native:true,name:'Companion',client,present},'pack'),'readwrite')
+  }
+  const bridge=servePack(sw)
+  let direct
+  function release(){
+    bridge.release()
+    direct?.close()
+  }
   try{
-    const check=await fetch('/api/humanoit/epic-tables',{cache:'no-store'})
+    if(!sw){
+      // Browser policy can disable service workers. Keep the grant in this
+      // tab and reuse the exact same allowlist, hashes and package decoder.
+      const {pagePack}=await import('./page-pack.js')
+      direct=pagePack(present,bridge.read)
+      usePageReader(direct)
+    }
+    const check=await packFetch('/api/humanoit/epic-tables',{cache:'no-store'})
     if(!check.ok||!check.headers.get('content-type')?.includes('application/json'))
       throw Error('Cannot read the character tables. Check Companion and try again.')
-    const idle=await fetch('/motion/Idle.fmo')
+    const bytes=await check.arrayBuffer()
+    if(direct)await direct.prepare(bytes)
+    const idle=await packFetch('/motion/Idle.fmo')
     const clip=idle.ok?await digest(await idle.arrayBuffer()):'unavailable'
-    setPackVersion(await digest(await check.arrayBuffer())+':'+clip)
+    setPackVersion(await digest(bytes)+':'+clip)
+    setPackageInventory(present)
     mountPackages(present,true)
     return release
-  }catch(error){release();throw error}
+  }catch(error){
+    release()
+    usePageReader(null)
+    throw error
+  }
 }
 
 // Only a character workspace needs exclusive access. The project launcher
 // can list local files without starting the service or acquiring this lock.
-function activate(view){
+function activate(view,sw){
   return new Promise((resolve,reject)=>{
     navigator.locks.request(workspaceLock,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another Humanoit tab is using the editor. Close it and try again.')
       const present=await characterFiles()
       if(!present)return resolve(false)
       view.status('Loading character files…')
-      const release=await mount(present)
+      const release=await mount(present,sw)
       window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()},{once:true})
       const hidden=new Promise(done=>window.addEventListener('pagehide',done,{once:true}))
       resolve(true)
@@ -113,11 +146,11 @@ export async function openWebWorkspace(entry){
   const view=showFrame(entry)
   for(;;){
     try{
-      if(!isSecureContext||!navigator.serviceWorker||!navigator.locks)
-        throw Error('Use a secure address or localhost in a browser with service worker support.')
+      if(!isSecureContext||!navigator.locks)
+        throw Error('Use a secure address or localhost in a browser with Web Locks support.')
       view.status('Checking character files…')
-      await control()
-      if(await activate(view)){
+      const sw=await control()
+      if(await activate(view,sw)){
         view.ready()
         return
       }

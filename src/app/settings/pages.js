@@ -135,6 +135,12 @@ export function settingsPages(ctx,session,integrations,changed){
     ]},
     {title:'Viewport',icon:'Monitor',pages:viewportPages(ctx,draft,change)},
     {title:'Export',icon:'Download',pages:[
+      {id:'usage',title:'Asset use',fields:['hideResearchHair'],aliases:'license terms commercial SAFE-Hair research',
+        content:div('',flag('hideResearchHair','Hide research-only hair',
+          'Hide SAFE-Hair fitting and its saved styles. Existing projects keep their hair. Remove or replace it before exporting a model.'),
+          div('setting-row',div('',h('h3','','Commercial projects'),
+            info('Check the rights for character data, clothing and imported assets separately.'),
+            attr(h('a','asset-credits','Licenses and credits'),{href:'./licenses/index.html#exports',target:'_blank',rel:'noopener'}))))},
       {id:'capture',title:'Image capture',fields:['captureSize','transparentPNG'],aliases:'screenshot snapshot',
         content:div('',option('PNG resolution',size('captureSize','PNG resolution',captureSizes),'Size of the longest edge.'),
           flag('transparentPNG','Transparent background','Hide the backdrop and floor in captured images.'))},

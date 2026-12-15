@@ -10,3 +10,13 @@ export function solveDesign(native,presets,key){
   const raw=native.identityControls(base.raw,channels)
   return native.evaluate(raw,{},{initial:raw,solve:false})
 }
+
+// Cache each measured preset for the lifetime of its native model. A slider
+// query or panel refresh must not advance the live fitter's revision.
+const baseCache=new WeakMap()
+export function identityBase(native,presets,key){
+  let byPreset=baseCache.get(native)
+  if(!byPreset)baseCache.set(native,byPreset=new Map())
+  if(!byPreset.has(key))byPreset.set(key,native.evaluate(undefined,presets[key],{inspectOnly:true}).raw)
+  return byPreset.get(key)
+}

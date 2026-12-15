@@ -1,7 +1,8 @@
+import {fetchRuntime} from '../epic/package-reader.js'
 import {applyLashSlot,setSlot,slotUniforms} from '../studio/material-slots.js'
 import {lashColor} from './lash-color.js'
 import * as T from 'three'
-import {headAsset,lashTypes,dentalDefaults,lashDefaults} from './head-properties.js'
+import {lashTypes,dentalDefaults,lashDefaults} from './head-properties.js'
 import epicTables from '../epic/tables.js'
 const files=epicTables['portrait/head-textures.json']
 
@@ -11,7 +12,7 @@ const images=new Map()
 let loading,ready=false
 async function image(id){
   const [h,w]=files[id].shape
-  const response=await fetch(headAsset(id+'.png'))
+  const response=await fetchRuntime('epic/head-material/'+id+'.png')
   if(!response.ok)throw Error('Missing head texture · '+id)
   const blob=await response.blob()
   const img=new Image()

@@ -86,3 +86,17 @@ test('browser store preserves existing files, verifies bundles and detects exter
   await assert.rejects(store.save(file,original,updated.version),{status:409})
   assert(!dir.files.has(file))
 })
+
+test('browser GLB writes preserve existing files and validate before creating',async()=>{
+  const dir=folder(),store=browserProjects(dir,'workspace')
+  const bytes=strToU8('glTF\x02\0\0\0\x18\0\0\0\x04\0\0\0JSON{}  ')
+  await assert.rejects(store.saveGlb('../Design.glb',bytes),{status:400})
+  await assert.rejects(store.saveGlb('Design.glb',bytes.slice(0,20)),{status:400})
+  assert.equal(dir.files.size,0)
+  await assert.rejects(store.saveGlb('Design.glb',bytes,AbortSignal.abort()),{name:'AbortError'})
+  assert.equal(dir.files.size,0)
+  assert.equal((await store.saveGlb('Design.glb',bytes)).file,'Design.glb')
+  await assert.rejects(store.saveGlb('Design.glb',bytes),{status:409})
+  assert.deepEqual(dir.files.get('Design.glb'),bytes)
+  assert.deepEqual(await store.list(),[])
+})

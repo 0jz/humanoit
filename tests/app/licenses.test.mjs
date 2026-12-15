@@ -99,3 +99,21 @@ test('covered downloads require agreement, reuse it for one revision and fail cl
   assert.equal(dialogs.length,3)
   assert.deepEqual(downloads,['view.png','my-preset.json','a.obj','b.glb'])
 })
+
+test('export disclosures describe the selected format and never interpolate project input',async t=>{
+  const {createExportConsent}=await import('../../src/epic/export-terms.js')
+  const prompts=[]
+  const old=Object.getOwnPropertyDescriptor(globalThis,'document')
+  Object.defineProperty(globalThis,'document',{configurable:true,value:{
+    body:{append(){}},createElement(){return {
+      setAttribute(){},remove(){},showModal(){prompts.push(this.innerHTML);queueMicrotask(()=>this.onclose())}
+    }}
+  }})
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'document',old);else delete globalThis.document})
+  const ask=createExportConsent()
+  for(const [key,expected] of [['obj',/OBJ.*topology/],['game',/reduced skeleton/],['maps',/textures/],['<img src=x>',/Character exports/]]){
+    assert.equal(await ask(key),false)
+    assert.match(prompts.at(-1),expected)
+    assert.doesNotMatch(prompts.at(-1),/<img/)
+  }
+})

@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 // Local two-target bake. Albedo survives a glTF export, unlike view-dependent
 // corneal reflections and the dynamic tear line in cornea.js.
 import {eyeAsset,irisNumber,materialConstants as mc,creatorEyesOn} from './creator-eyes.js'
@@ -7,7 +8,7 @@ const sources=new Map(),n=1024*1024
 export const eyeTile=768
 let baker
 async function read(name,length){
-  const response=await fetch(eyeAsset(name+'.bin'))
+  const response=await packFetch(eyeAsset(name+'.bin'))
   if(!response.ok)throw Error('Cannot load the local eye map '+name+'.')
   const bytes=typeof DecompressionStream!=='undefined'&&response.body?
     new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):

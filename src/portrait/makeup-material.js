@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import * as T from 'three'
 import {gunzipSync} from 'fflate'
 import {makeupAsset,maskName,maskList,makeupGroups,makeupTypes,makeupFor,hasMakeup,shiftFoundation} from './makeup.js'
@@ -22,7 +23,7 @@ function prepareMask(id){
   if(loaded.has(id))return
   if(!pending.has(id)){
     const load=async()=>{
-      const response=await fetch(makeupAsset(id+'.bin'))
+      const response=await packFetch(makeupAsset(id+'.bin'))
       if(!response.ok)throw Error('Missing makeup mask · '+id)
       loaded.set(id,await decodeMask(id,new Uint8Array(await response.arrayBuffer())))
     }

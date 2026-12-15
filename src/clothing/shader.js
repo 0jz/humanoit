@@ -1,3 +1,4 @@
+import {packImage} from '../platform/pack-reader.js'
 import * as T from 'three'
 import {stockingDetail} from './stocking-pack.js'
 import {shaderOptions,materialFields,normalizeMaterial,stockingFoldSlot} from './shader-settings.js'
@@ -164,14 +165,17 @@ function assignImage(state,key,uri){
     texture.anisotropy=4
     resource={id,texture,listeners:new Set(),ready:false}
     textures.set(id,resource)
-    image.onload=()=>{
-      if(!resource.listeners.size)return
+    resource.loaded=new Promise(resolve=>{
+      image.onload=()=>resolve(true)
+      image.onerror=()=>resolve(false)
+    }).then(ok=>{
+      if(!ok||!resource.listeners.size)return
       if(uri!==stockingFolds&&uri!==stockingWeave&&(image.naturalWidth>512||image.naturalHeight>512))return
       resource.ready=true
       texture.needsUpdate=true
       for(const listener of resource.listeners)listener(true)
-    }
-    image.src=uri
+    })
+    image.src=uri===stockingFolds||uri===stockingWeave?packImage(uri.slice(1),uri):uri
   }
   const apply=refresh=>{
     state.uniforms['g_'+key].value=resource.texture
@@ -181,6 +185,26 @@ function assignImage(state,key,uri){
   resource.listeners.add(apply)
   state.images.set(key,{resource,uri,apply})
   if(resource.ready)apply(false)
+}
+
+// Export may run in the same tick as a fit or a material change. Wait for
+// the same image objects that drive the shader, including their size checks.
+export async function readyGarmentMaps(group){
+  const pending=new Set()
+  group.traverseVisible(obj=>{
+    if(!obj.isMesh)return
+    for(const material of [].concat(obj.material)){
+      const state=owners.get(material)
+      if(state)for(const {resource} of state.images.values()){
+        if(!resource.ready)pending.add(resource)
+      }
+    }
+  })
+  await Promise.all(Array.from(pending,async resource=>{
+    await resource.loaded
+    if(resource.id==='data:'+stockingFolds||resource.id==='data:'+stockingWeave)return
+    if(!resource.ready)throw Error('A garment texture could not load. Check the material maps before exporting.')
+  }))
 }
 
 function changed(state,input){
