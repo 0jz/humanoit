@@ -131,7 +131,7 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
   const studio=ctx.stage.figure.studio,look=ctx.s.look,s=look.groom
   const cut=s.cut,asset=studio.asset
   const current=()=>!signal?.aborted&&ctx.s.look.groom===s&&s.cut===cut&&studio.asset===asset
-  if(signal?.aborted||!await confirmHairExport(s,asset)||!current())return
+  if(signal?.aborted||!await confirmHairExport(s,asset,studio.assetId)||!current())return
   const name=type==='workspace'?workspaceName(s):slug(ctx.s.name)+'-'+cut
   // Every format below shares the same source check, including editable styles.
   const save=(bytes,suffix,mime)=>current()&&download(bytes,name+suffix,mime,{covered:false})
@@ -158,7 +158,7 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
   }
   const recipe={version:1,color:look.hairColor,groom:s,space:'Humanoit portrait-local meters, Y up',samples:N}
   const files={}
-  includeHairNotice(files,s,asset)
+  includeHairNotice(files,s,asset,studio.assetId)
   if(cut==='custom')files['wig.bin']=new Uint8Array(encodeAsset(asset))
   if(type==='motion'){
     files['guides.f32']=new Uint8Array(bakeMotion(studio.styled,s,studio.colliders,90,studio.scalp,studio.contact).buffer)

@@ -104,3 +104,16 @@ test('reject malformed neck fit values before loading a face or a project',()=>{
     assert.throws(()=>card(s,'Invalid'),/neck fit|Invalid project value/)
   }
 })
+
+test('a package and matching saved faces share a tile without losing either saved ID',()=>{
+  const s=project('asian')
+  const builtIn={...card(s,'Sample'),packageId:'sample'}
+  const saved=card(s,'Sample'),personal=card(s,'Sample')
+  const [entry,...others]=presetCards([builtIn],[saved],[personal])
+  assert.equal(others.length,0)
+  assert.equal(entry.project,saved)
+  assert.equal(entry.personal,personal)
+  assert.equal(entry.row,builtIn)
+  saved.head.neckFit={length:-2,width:0}
+  assert.equal(presetCards([builtIn],[saved],[personal]).length,2)
+})

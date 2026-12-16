@@ -486,10 +486,12 @@ export function checkedFace(row){
     typeof row.thumb!=='string'||row.thumb.length>128000||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(row.thumb)||
     !plain(row.head)||!plain(row.look)||!plain(row.lighting)||typeof row.head.preset!=='string')
     throw Error('Invalid saved face.')
+  return {id:row.id,name:row.name.trim(),thumb:row.thumb,...checkedRecipe(row)}
+}
+export function checkedRecipe(row){
   // Reuse the editor's existing decoders for controls and the fixed-size
   // pigment map. No recursive collections or attachment references.
-  const data=captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
-  return {id:row.id,name:row.name.trim(),thumb:row.thumb,...data}
+  return captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
 }
 export async function listFaces(){
   const rows=await tx('assets','readonly',t=>t.getAll(IDBKeyRange.bound('face:','face:~')))

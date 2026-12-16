@@ -37,7 +37,7 @@ export async function exportAsset(ctx,kind){
   if(ctx.s.engine==='epic'&&kind!=='csv'&&!await confirmExport())return false
   const studio=ctx.stage?.figure?.studio
   if((kind==='assembly'||studio?.root.visible&&['glb','obj','animation'].includes(kind))&&
-      !await confirmHairExport(ctx.s.look.groom,studio?.asset))return false
+      !await confirmHairExport(ctx.s.look.groom,studio?.asset,studio?.assetId))return false
   const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind)) : exportStill(ctx,kind)
   const inspecting=ctx.model?.head?.inspectTeeth||ctx.drawnDentalPose
   try{
@@ -83,7 +83,7 @@ async function exportStill(ctx,kind){
       'preview.png':new Uint8Array(await (await capture(ctx)).arrayBuffer()),
       'character.glb':await glb(ctx.stage,name,ctx.resolution,null,posedOptions)
     }
-    includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset)
+    includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset,ctx.stage.figure.studio?.assetId)
     if(isRigged(s)){
       const {exportAnimation}=await import('../rig/local.js')
       files['animation.glb']=await exportAnimation(ctx,name,animationReport)

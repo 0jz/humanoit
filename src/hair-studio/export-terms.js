@@ -1,3 +1,4 @@
+import {libraryItems} from '../../services/content-catalog.mjs'
 import {confirmExport} from '../app/download.js'
 import {createExportNotice,epicExportNotice} from '../epic/export-terms.js'
 import {isEpicGroom} from './epic-grooms.js'
@@ -18,18 +19,24 @@ const confirmResearch=createExportNotice('humanoit.export.safe-hair.v1','Portrai
   <p>Fitted strands can retain source data. Do not redistribute USC-HairSalon data or the reference template.</p>
   <p>By selecting “I agree and download”, I agree to these terms for this and subsequent portrait hair exports in this tab.</p>`)
 
-function sourceTerms(groom,asset){
+// Strand-only is a storage format. Only a content-addressed asset from
+// the approved catalog can override the default portrait terms.
+const original=new Map(libraryItems.filter(item=>item.kind==='hairstyle'&&item.strandSha256)
+  .map(item=>[item.strandSha256,item.title]))
+function sourceTerms(groom,asset,assetId){
   if(!groom)return
   if(isEpicGroom(groom.cut))return {confirm:confirmExport,notice:epicExportNotice.join('\n').trim()}
+  if(groom.cut==='custom'&&original.has(assetId))
+    return {confirm:()=>true,notice:original.get(assetId)+' · Humanoit Content Library\nhttps://humanoit.dev/licenses/index.html#library'}
   if(groom.cut==='custom'&&(groom.strandOnly||asset?.strandOnly||asset?.follicleIds))
     return {confirm:confirmResearch,notice:researchNotice}
 }
 
-export async function confirmHairExport(groom,asset){
-  return sourceTerms(groom,asset)?.confirm()??true
+export async function confirmHairExport(groom,asset,assetId){
+  return sourceTerms(groom,asset,assetId)?.confirm()??true
 }
 
-export function includeHairNotice(files,groom,asset){
-  const notice=sourceTerms(groom,asset)?.notice
+export function includeHairNotice(files,groom,asset,assetId){
+  const notice=sourceTerms(groom,asset,assetId)?.notice
   if(notice)files['TERMS.txt']=new TextEncoder().encode(notice)
 }

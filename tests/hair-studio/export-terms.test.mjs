@@ -107,3 +107,14 @@ test('notices are independent, specific to each source and remembered across a t
   assert.equal(await reloaded.confirmHairExport(custom(),{follicleIds:Uint32Array.of(0)}),true)
   assert.equal(prompts.length,0)
 })
+
+test('only the approved strand digest identifies original library hair',async()=>{
+  const {includeHairNotice}=await import('../../src/hair-studio/export-terms.js')
+  const {libraryItems}=await import('../../services/content-catalog.mjs')
+  const {strandSha256}=libraryItems.find(item=>item.id==='shadow-blonde')
+  const files={},groom={...custom(),strandOnly:true,title:'Shadow Blonde · Layered Waves',libraryId:'library:shadow-blonde'}
+  includeHairNotice(files,groom,undefined,'0'.repeat(64))
+  assert.match(strFromU8(files['TERMS.txt']),/SAFE-Hair/)
+  includeHairNotice(files,groom,undefined,strandSha256)
+  assert.match(strFromU8(files['TERMS.txt']),/Humanoit Content Library/)
+})

@@ -62,10 +62,14 @@ function equal(a,b){
 // while retaining the two independent IDs for rename and removal.
 export function presetCards(builtins,project,library){
   const cards=builtins.map(row=>({row}))
-  const personal=library.map(row=>({row,personal:row}))
-  cards.push(...personal)
+  const samePackage=(card,row)=>card.row.packageId&&card.row.name===row.name&&matches(card.row,row,true)
+  for(const row of library){
+    const copy=cards.find(c=>!c.personal&&samePackage(c,row))
+    if(copy)copy.personal=row
+    else cards.push({row,personal:row})
+  }
   for(const row of project){
-    const copy=personal.find(c=>!c.project&&equal(c.row.head,row.head)&&equal(c.row.look,row.look)&&equal(c.row.lighting,row.lighting))
+    const copy=cards.find(c=>!c.project&&(c.personal?matches(c.personal,row,true):samePackage(c,row)))
     if(copy)copy.project=row
     else cards.push({row,project:row})
   }

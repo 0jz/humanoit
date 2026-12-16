@@ -762,6 +762,21 @@
     "bytes": 7417927,
     "sha256": "f7da09b9c5ec1138fa85721e0c07f57fbebf02ccdf74b8b4b79fceb0bd707be9"
   },
+  "Addons/faces/sora-05.face": {
+    "group": "sora-05",
+    "bytes": 1306021,
+    "sha256": "43ad0aec4daa8a5bb8655b1cc8e6df6561bc16a2746bcfce24f2e5e8861145e9"
+  },
+  "Addons/hairstyles/shadow-blonde.jpg": {
+    "group": "shadow-blonde",
+    "bytes": 12118,
+    "sha256": "aeb2c7ec4e64f7e3839fb65baaf67c0c2af4b7292be24e8d0325f488c9035761"
+  },
+  "Addons/hairstyles/shadow-blonde.hair": {
+    "group": "shadow-blonde",
+    "bytes": 5553027,
+    "sha256": "75b6fc139b2ba68e9350be9cf3f634e2060e8794e64d955b5c3f4d6e162667cb"
+  },
   "Addons/accessories/silver-jewelry.json": {
     "group": "silver-jewelry",
     "bytes": 3358,

@@ -2,7 +2,8 @@ import {attr,button,choose,div,h,info,pressed,span,titleRow,toggle,tool} from '.
 import {stateFor} from './runtime.js'
 import {presetPreview} from '../epic/package-reader.js'
 import {captureFace,useFace,sameFace,presetCards,selectedFace} from './face-recipe.js'
-import {checkedFace,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
+import {checkedFace,checkedRecipe,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
+import {facePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
 import {createPortraitSampler} from './auto-align/portrait-sampler.js'
 import {cameraDefaults} from './reference-data.js'
 import {hasRegions} from '../head/regions.js'
@@ -36,6 +37,9 @@ async function portrait(ctx,recipe){
     return canvas.toDataURL('image/jpeg',.9)
   }finally{sampler.dispose()}
 }
+// A package contains the recipe alone. Generate the portrait locally with
+// the installed character and keep it only for this editor session.
+const portraits=new Map()
 export function faceLibrary(ctx){
   const list=div('saved-face-grid')
   const rows=ctx.s.faceLibrary||[]
@@ -147,14 +151,33 @@ export function faceLibrary(ctx){
     const selected=selectedFace(ctx.s,cards,ctx.faceLight)
     for(const [i,button] of list.querySelectorAll('.saved-face-pick').entries())pressed(button,i===selected)
   }
-  function fill(library){
-    cards=presetCards(builtins,rows,library)
+  let personal=[]
+  const packages=[],offers=div('stack')
+  function fill(){
+    cards=presetCards([...builtins,...packages],rows,personal)
     list.replaceChildren(...cards.map(tile))
-    light.hidden=!rows.length&&!library.length
+    light.hidden=!rows.length&&!personal.length&&!packages.length
     refresh()
   }
-  fill([])
-  listFaces().then(items=>{if(list.isConnected)fill(items)}).catch(e=>ctx.error(e))
+  fill()
+  listFaces().then(items=>{if(list.isConnected){personal=items;fill()}}).catch(e=>ctx.error(e))
+  for(const item of facePackages)(async()=>{
+    if(!await installed(item)){
+      if(list.isConnected)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
+      return
+    }
+    const bytes=await readLibraryFile(item.keys[0])
+    if(!list.isConnected)return
+    const row={name:item.title,packageId:item.id,...checkedRecipe(faceRecipe(item,bytes))}
+    packages.push(row)
+    row.thumb=portraits.get(item.revision)
+    fill()
+    if(!row.thumb){
+      row.thumb=await portrait(ctx,row)
+      portraits.set(item.revision,row.thumb)
+      if(list.isConnected)fill()
+    }
+  })().catch(e=>{if(list.isConnected)ctx.error(e)})
   ctx.watch(refresh)
   const file=attr(h('input'),{type:'file',accept:projectTypes,'aria-label':'Face source project'})
   file.hidden=true
@@ -172,5 +195,5 @@ export function faceLibrary(ctx){
   const tools=div('saved-face-actions',
     button('Import face',()=>file.click(),'FileUp','link','Copy the active face from another Humanoit project'),
     button('Save current',()=>nameFace(ctx.s,ctx.s.name),'Plus','secondary','Save the current face to this collection'))
-  return div('pad stack saved-faces',titleRow('Face presets',tools),list,light,file)
+  return div('pad stack saved-faces',titleRow('Face presets',tools),list,offers,light,file)
 }

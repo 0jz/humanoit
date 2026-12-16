@@ -14,6 +14,21 @@ export const contentItems=[{
   terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
   use:'Color, roughness and bump maps for Style → Skin.',
   keys:['color','gray','normal'].map(name=>'Addons/skin/porcelain/'+name+'.png')
+},{
+  id:'sora-05',version:1,kind:'face',title:'Sora 05',publisher:'Humanoit',
+  revision:'162-278592f2d8e9c534225df37605fc9c1d24a217d70a363bc8a896c4abd51714dd',
+  dependencies:['character'],starter:true,distributable:true,
+  terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
+  use:'Editable face, complexion, lips and neck fit for Face → Shape → Face presets.',
+  keys:['Addons/faces/sora-05.face']
+},{
+  id:'shadow-blonde',version:1,kind:'hairstyle',title:'Shadow Blonde · Layered Waves',publisher:'Humanoit',
+  revision:'260-36cbfc6e572a9b5df1538591a09d6e774dac82c895196cce42721eb3c70c556c',
+  dependencies:['character'],starter:true,distributable:true,
+  terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
+  use:'Editable layered waves with dark roots for Hair → Hairstyle → Library.',
+  strandSha256:'e4cfa0fa964cc28c4384a9133553e5d188f32d342d74d69f188c04f16e162815',
+  keys:['Addons/hairstyles/shadow-blonde.jpg','Addons/hairstyles/shadow-blonde.hair']
 },...accessories.map(item=>({...item,kind:'accessories',dependencies:['character'],source:contentOrigin}))
 ].map(item=>Object.freeze({...item,route:libraryRoute,bytes:item.keys.reduce((sum,key)=>sum+files[key].bytes,0)}))
 export const contentFiles=new Map(contentItems.flatMap(item=>item.keys.map((key,index)=>[key,{item,index}])))

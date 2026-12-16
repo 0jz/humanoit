@@ -4,6 +4,7 @@ import {validHairstyle,hairstyleLimit} from '../platform/hairstyles.js'
 import {settings,validateGroom} from './curves.js'
 import {installedGrooms} from './epic-grooms.js'
 import {hairThumbnail} from './mannequin.js'
+import {hairPackages,installed,readLibraryFile} from '../content/character-library.js'
 
 async function readHairBytes(name,bytes){
   const {readStyle}=await import('./bake.js')
@@ -151,6 +152,27 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   }
   const add=button('Generate new',generate,'Plus','hair-new')
   grid.append(add)
+  const offers=div('stack')
+  // Only the small mannequin portrait is loaded while browsing. Applying
+  // the cut follows the same editable, project-owned path as a .hair file.
+  for(const item of hairPackages)(async()=>{
+    if(!await installed(item,signal)){
+      if(!signal.aborted)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
+      return
+    }
+    const [preview,archive]=item.keys
+    const bytes=await readLibraryFile(preview,signal)
+    if(signal.aborted)return
+    const thumb=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}))
+    signal.addEventListener('abort',()=>URL.revokeObjectURL(thumb),{once:true})
+    const id='library:'+item.id
+    grid.prepend(card({name:item.title,id,thumb,builtIn:true,async load(){
+      const bytes=await readLibraryFile(archive,signal)
+      if(signal.aborted)return
+      const style=await readHairBytes(item.title+'.hair',bytes)
+      if(!signal.aborted)return {...style,id}
+    }}))
+  })().catch(e=>{if(!signal.aborted)ctx.error(e)})
   installedGrooms().then(rows=>{
     if(!grid.isConnected)return
     for(const {cut,name,color,id,thumb} of rows)
@@ -166,7 +188,7 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   }).catch(e=>ctx.error(e))
   const workspace=div('stack hair-workspace')
   workspace.hidden=true
-  area.append(workspace,recent,titleRow('Hairstyles',open),grid,info('Saved hairstyles are available to all projects in this browser.'))
+  area.append(workspace,recent,titleRow('Hairstyles',open),offers,grid,info('Saved hairstyles are available to all projects in this browser.'))
   workspaceStyles(workspace,card,signal)
   return area
 }

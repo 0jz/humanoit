@@ -446,7 +446,7 @@ const ctx={
     })
   },
   async downloadProject(state=ctx.snapshot(true)){
-    if(!await confirmHairExport(state.look?.groom))return false
+    if(!await confirmHairExport(state.look?.groom,undefined,state.attachments?.groom?.id))return false
     return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
   },
   async importDocument(file){
@@ -766,7 +766,10 @@ function refreshAccessories(){
   if(ctx.tab==='Clothing'&&ctx.sub==='Library')ctx.panel(true)
 }
 window.addEventListener('humanoit-accessories-changed',refreshAccessories)
-window.addEventListener('humanoit-library-installed',refreshAccessories)
+window.addEventListener('humanoit-library-installed',()=>{
+  if(ctx.tab==='Face'||ctx.tab==='Hair')ctx.panel(true)
+  else refreshAccessories()
+})
 bindDialogs(ctx)
 ctx.files=projectWorkspace(ctx)
 ctx.assistant=editorSession(ctx)

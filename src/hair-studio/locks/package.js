@@ -5,7 +5,7 @@ export async function packageHair(ctx,name,onProgress,signal,{target='mobile',an
     throw Error('Choose a game target and animation.')
   const studio=ctx.stage.figure.studio
   const source=studio.view
-  const look={groom:structuredClone(ctx.s.look.groom),hairColor:ctx.s.look.hairColor}
+  const look={assetId:studio.assetId,groom:structuredClone(ctx.s.look.groom),hairColor:ctx.s.look.hairColor}
   const bake=await studio.ensureLocks()
   signal?.throwIfAborted()
   const clip=animation==='shake'?null:await ctx.motion?.gameHairClip?.()
