@@ -49,6 +49,6 @@ export function improvesOutline(before,after,baseline=before){
   // Improve on the preceding pass in aggregate. Compare each view to
   // the original mesh so the two passes can trade gains between them.
   const gains=before.flatMap((v,i)=>v==null?[]:[after[i]-v])
-  return !gains.length||baseline.every((v,i)=>v==null||after[i]>=v-.008)&&
+  return !gains.length||baseline.every((v,i)=>v==null||after[i]>=v-.002)&&
     gains.reduce((a,b)=>a+b,0)>.0005*gains.length
 }

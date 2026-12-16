@@ -68,7 +68,7 @@ export function surfaceRegion(body,i){
 // First entry is the local name. Numbers are Body Params IDs, strings are
 // sculpt offsets. The remaining groups point at their own inspector pages.
 const regions={
-  thigh:['Thigh',11,6,12,7],
+  thigh:['Thigh','thighDepth','seatBlend',11,6,12,7],
   knee:['Knee',12,13,11,6,'calfLength'],
   calf:['Calf',13,'calfLength',12,6],
   ankle:['Ankle',13,'innerAnkle','outerAnkle'],
@@ -77,13 +77,13 @@ const regions={
   forearm:['Forearm',25,16,19,18,'forearmProfile'],
   elbow:['Elbow',18,16,15,25],
   bicep:['Upper arm',17,15,'armProfile',18,29],
-  shoulders:['Shoulders',21,14,'deltoid','shoulderSpan','shoulderLevel','trapezius','shoulderBlade',15],
-  neck_01:['Neck',10,9,24,'neckLift',...neckSections.map(([id])=>id)],
-  back:['Upper back',21,20,'posture','napeSlope','trapezius','neckBack','shoulderBlade',1],
+  shoulders:['Shoulders','shoulderDepth','shoulderRoot',21,14,'deltoid','shoulderSpan','shoulderLevel','trapezius','shoulderBlade',15],
+  neck_01:['Neck','neckBlend',10,9,24,'neckLift',...neckSections.map(([id])=>id)],
+  back:['Upper back','neckBlend','shoulderDepth',21,20,'posture','napeSlope','trapezius','neckBack','shoulderBlade',1],
   chest:['Chest',1,2,3,23],
-  waist:['Waist',4,'taper','abdomen',8,20,3],
+  waist:['Waist','waistDepth','lumbarCurve',4,'taper','abdomen',8,20,3],
   pelvis:['Hips',7,8,'pelvicSpan','pelvisLift',4],
-  gluteus:['Glutes',7,8]
+  gluteus:['Glutes','seatBlend','thighDepth','waistDepth',7,8]
 }
 const details={
   ankle:['ankles','ankleDepth','ankleBone'],foot:['length','feet','instep','archHeight','heelWidth','forefootWidth'],

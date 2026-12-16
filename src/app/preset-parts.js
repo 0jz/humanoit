@@ -3,7 +3,7 @@ import {normalizeProject,labelOf} from './storage.js'
 import {stateFor} from './runtime.js'
 
 const copy=structuredClone
-const bodyFields=['preset','scale','prior','targets','sourceRaw','solved','layers','blend','bodyDelta','parametric','custom','detail','clean']
+const bodyFields=['preset','scale','prior','targets','fitTargets','sourceRaw','solved','layers','blend','bodyDelta','parametric','custom','detail','clean']
 function attachment(dst,src,key){
   if(src.attachments?.[key])dst.attachments[key]=copy(src.attachments[key])
   else delete dst.attachments[key]

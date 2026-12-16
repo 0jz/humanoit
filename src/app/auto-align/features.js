@@ -229,9 +229,9 @@ export function createView(ctx,pair,detection,portrait,scope){
   function score(m){
     return overlap?.(projected(m,project(m)),frame.placement)
   }
-  let spans=[]
+  let spans=[],rejected=[]
   function sample(m){
-    spans=[]
+    spans=[];rejected=[]
     if(!detection.inside)return
     const point=project(m),rows=rowsFor(m,point)
     const {placement}=frame??align(rows)
@@ -249,6 +249,13 @@ export function createView(ctx,pair,detection,portrait,scope){
       if(!edges)continue
       const span=meshSpan(dst[id],xy,body.triangles)
       if(!span||span.width<.024)continue
+      if(body.engine==='epic'&&/^(fore)?arm/.test(id)){
+        const accept=id.startsWith('arm')?['bicep','shoulders','elbow']:['forearm','wrist','elbow']
+        if([span.left,span.right].some(edge=>!accept.some(k=>body.regions[k][edge.a]>.2))){
+          rejected.push(id)
+          continue
+        }
+      }
       const ratio=edges.width*placement.height/span.width
       // Skip merged limbs and major occlusions.
       if(ratio>.65&&ratio<1.42)spans.push({...span,axis,
@@ -320,5 +327,7 @@ export function createView(ctx,pair,detection,portrait,scope){
     return {...frame,point,xy:projected(m,point),inside:detection.inside,...crop}
   }
   const hipFrame=angle==='Side'&&detection.inside?m=>profileFrame(m,detection.hip??{}):null
-  return {key,angle,calibrate,score,sample,measure,hipFrame,profileFrame:detection.profile?profileFrame:null,marks,get camera(){return camera},get spans(){return spans}}
+  return {key,angle,calibrate,score,sample,measure,hipFrame,
+    get rejected(){return rejected},get lens(){return camera??item.camera},
+    frameFor:m=>profileFrame(m,detection.hip??{}),pointFor:projectModel=>project(projectModel),profileFrame:detection.profile?profileFrame:null,marks,get camera(){return camera},get spans(){return spans}}
 }

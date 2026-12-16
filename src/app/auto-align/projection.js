@@ -28,5 +28,15 @@ export function estimateCamera(frame,pivot,score){
       trial(Math.min(.4,inverse),pitch+sign*step*80)
     }
   }
-  if(best>base+.012)return camera
+  // Refine modest off-axis captures only with evidence beyond pixel noise.
+  // Never override an explicitly chosen camera (guarded by the caller).
+  if(best>base+.012){
+    const straight=camera
+    for(const yaw of [-6,-3,3,6]){
+      const candidate={...straight,yaw}
+      const value=score(candidate)-.0005*Math.abs(yaw)
+      if(value>best){camera=candidate;best=value}
+    }
+    return camera
+  }
 }

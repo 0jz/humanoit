@@ -1,3 +1,4 @@
+import {profileField} from './profile.js'
 import { shapeNeck } from './neck.js'
 // Apply optional measurement offsets to the skeleton and skin before posing.
 // Displacements are in millimetres.
@@ -40,7 +41,8 @@ export function applySurveyCorrection(data, rest, detail, remeasure = true) {
   const p = rest.positions.slice(),
     joints = rest.joints.slice()
   const { anchor } = data
-  function move(out, i, ax, ay, armJoint = false) {
+  const profile=profileField(data,rest,config)
+  function move(out, i, ax, ay, armJoint = false, joint = false) {
     const x = out[i] * 1000,
       y = out[i + 1] * 1000,
       z = out[i + 2] * 1000
@@ -69,6 +71,7 @@ export function applySurveyCorrection(data, rest, detail, remeasure = true) {
       : smooth(0.162, 0.246, lateral) * Math.max(smooth(1.1, 1.25, ay), smooth(0.207, 0.303, lateral))
     const yoke = smooth(0.025, 0.179, lateral) * smooth(1.171, 1.401, ay) * smooth(1.515, 1.432, ay)
     const arm = shaft + (1 - shaft) * yoke
+    if(profile)dz+=profile(y,z,arm,lateral,ay,joint)
     dx += sign * 0.5 * shoulderSpan * arm
     let rise = calfLength * smooth(108, 414, y)
     rise += (pelvisLift - calfLength) * smooth(430, 797, y)
@@ -110,7 +113,7 @@ export function applySurveyCorrection(data, rest, detail, remeasure = true) {
   for (let i = 1; i < data.jointNames.length; i++) {
     const name = data.jointNames[i]
     const arm = /^(upperarm|lowerarm|wrist|hand|middle|index|ring|pinky|thumb|elbow)_/.test(name)
-    move(joints, i * 3, rest.joints[i * 3] * anchorScale, rest.joints[i * 3 + 1] * anchorScale, arm)
+    move(joints, i * 3, rest.joints[i * 3] * anchorScale, rest.joints[i * 3 + 1] * anchorScale, arm, true)
   }
   if (!remeasure) return {...rest, positions:p, joints, surveyCorrection:true}
   const n = normals(p, data.triangles),

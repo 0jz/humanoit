@@ -10,11 +10,13 @@ import {solve} from './solve.js'
 import {isRigged} from '../../rig/schema.js'
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
-export async function autoAlign(ctx,pairs,face,scope){
+export async function autoAlign(ctx,pairs,face,scope,onOutline){
   if(ctx.loading||ctx.pending)return
   if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
   if(!pairs.length)return ctx.notify('Add a reference first.')
   const original=ctx.s
+  const inspect=scope==='outline'
+  if(inspect)scope='glutes'
   const facial=['face','shape','eyes','mouth'].includes(scope)
   const local=scope==='hands'||scope==='feet'
   const locked=isRigged(original)
@@ -49,7 +51,12 @@ export async function autoAlign(ctx,pairs,face,scope){
       for(const pair of pairs){
         await progress('Detecting '+pair.angle.toLowerCase()+' landmarks',true)
         const image=pair.layer.querySelector('img')
-        if(!image.src){skip.push(pair.angle+' is still loading');continue}
+        if(!image.src){
+          if(!face&&['both','pose','body','glutes'].includes(scope))
+            return {error:pair.angle+' reference is unavailable. Wait for it to load or replace it before fitting.'}
+          skip.push(pair.angle+' is still loading')
+          continue
+        }
         if(facial&&pair.angle==='Back')continue
         const data=facial&&!face?await detectHead(image,pair.item().flip):await detect(image,face,pair.item().flip)
         if(!face&&pair.angle==='Side'&&['both','pose','body'].includes(scope)&&ctx.body.head&&data.inside){
@@ -66,6 +73,10 @@ export async function autoAlign(ctx,pairs,face,scope){
         views.push(view)
       }
       if(!views.length)return {error:(skip.join(' · ')||'Choose a front or profile photo')+'. Try a clearer crop.'}
+      if(inspect){
+        for(const v of views)v.calibrate(ctx.model)
+        return {inspect:true}
+      }
       let state=ctx.snapshot()
       const modes=scope==='photo'?[]:local?[scope]:facial?locked?[]:['face']:
         ['pose','body'].filter(k=>(scope==='both'||scope===k)&&(k==='pose'||!ctx.fixed&&!locked))
@@ -121,6 +132,10 @@ export async function autoAlign(ctx,pairs,face,scope){
   if(!outcome||original!==ctx.s)return
   if(outcome.unchanged){ctx.notify(outcome.unchanged);return}
   if(outcome.error){ctx.notify(outcome.error,true);return}
+  if(outcome.inspect){
+    onOutline?.(views,results,skip)
+    return {inspected:true}
+  }
   const changed=results.filter(r=>r.changed)
   const body=changed.some(r=>r.mode==='body')
   const {state,placements}=outcome
@@ -134,8 +149,8 @@ export async function autoAlign(ctx,pairs,face,scope){
         s.head=state.head
         if(pitch!=null)s.angles=state.angles
       }
-      if(mode==='body')s.targets=state.targets
-      if(mode==='glutes')s.detail=state.detail
+      if(mode==='body'){s.targets=state.targets;if(state.fitTargets)s.fitTargets=state.fitTargets}
+      if(mode==='glutes'||mode==='profile')s.detail=state.detail
       if(mode==='neck'){s.angles=state.angles;s.detail=state.detail}
       if(mode==='pose'||local){s.pose=state.pose;s.angles=state.angles}
     }
@@ -146,7 +161,7 @@ export async function autoAlign(ctx,pairs,face,scope){
     const pair=pairs.find(p=>p.key===view.key)
     pair.matches=correspondences(view,pair.item(),face||facial)
   }
-  const labels={glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
+  const labels={profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
   const detail=(changed.some(r=>r.mode==='neck')?changed:results).map(({mode,changed})=>labels[mode]+(changed?
     ' · '+changed+(changed===1?' control':' controls'):' unchanged'))
   for(const result of changed)if(result.mode==='face'){
@@ -166,5 +181,7 @@ export async function autoAlign(ctx,pairs,face,scope){
   if(changed.length||placementChanged)detail.push('Undo to restore')
   const message=[views.map(v=>v.angle).join(' + '),...detail,...skip].join(' · ')
   ctx.notify(message)
+  if(!face&&['body','both','glutes','pose'].includes(scope)&&ctx.body.engine==='epic'&&!locked&&!ctx.fixed)
+    onOutline?.(views,results,skip)
   return {views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
 }

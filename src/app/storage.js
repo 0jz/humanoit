@@ -138,6 +138,11 @@ export function normalizeProject(input,library){
   }
   if(engine==='epic'&&plain(source.dynamics))s.dynamics=dynamicsProfile(source.dynamics)
   for(const [k,v] of Object.entries(source))if(k in base||['camera','scale','measurements','customId','rig'].includes(k))s[k]=v
+  if(engine==='epic'&&plain(source.fitTargets)){
+    const entries=Object.entries(source.fitTargets).filter(([id,v])=>/^([0-9]|[12][0-9])$/.test(id)&&
+      Number.isFinite(v)&&source.targets?.[id]===v)
+    if(entries.length)s.fitTargets=Object.fromEntries(entries)
+  }
   if(typeof source.hairHistoryId==='string'&&/^[a-f0-9-]{36}$/.test(source.hairHistoryId))s.hairHistoryId=source.hairHistoryId
   const viewpoint=readViewpoint(source.viewpoint)
   if(viewpoint)s.viewpoint=viewpoint
