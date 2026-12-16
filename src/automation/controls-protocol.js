@@ -15,7 +15,7 @@ const measurement=z.strictObject({
 const landmark=z.strictObject({id,label:text,x:z.number(),y:z.number(),z:z.number()})
 const size=z.number().int().min(64).max(2048)
 const capture={
-  angle:z.enum(['front','threeQuarter','45','left','right','back','top','bottom']),
+  angle:z.enum(['front','threeQuarter','45','left','right','back','top','bottom','triptych']),
   focus:z.enum(['full','far','head','eyes','mouth','torso','hips','handPair','hands','legs','feet']),
   side:z.enum(['left','right','both']),width:size,height:size
 }
@@ -29,8 +29,8 @@ export const commands={
     outputSchema:z.strictObject({total:int,offset:int,controls:z.array(control).max(128)}),readOnly:true
   },
   humanoit_set_controls:{
-    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Body measurements set pins. Sculpt edits enable sculpt. Requires control.',
-    inputSchema:z.strictObject({changes:z.array(change).min(1).max(128)}),
+    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Requires control.',
+    inputSchema:z.strictObject({changes:z.array(change.extend({expected:z.number().optional()})).min(1).max(128)}),
     outputSchema:z.strictObject({applied:z.array(change).max(128)})
   },
   humanoit_measurements:{
@@ -42,7 +42,7 @@ export const commands={
     }),readOnly:true
   },
   humanoit_capture:{
-    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use handPair for both hands. Requires control.',
+    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Requires control and viewport capture permission.',
     inputSchema:z.strictObject({
       angle:capture.angle.default('front'),focus:capture.focus.default('full'),side:capture.side.default('both'),
       width:size.default(1024),height:size.default(1024)

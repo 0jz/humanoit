@@ -110,3 +110,15 @@ test('regional identity reads reuse the measured preset without mutating the liv
   assert.equal(call('list_controls',{ids}).controls[0].value,.5)
   assert.equal(reads,1)
 })
+
+test('stale reads reject the entire batch before any write or undo checkpoint',()=>{
+  const {ctx,call}=editor()
+  const changes=[{id:'face.width',value:12,expected:0},{id:'body.0',value:167,expected:163.5}]
+  ctx.s.targets[0]=165
+  assert.throws(()=>call('set_controls',{changes}),/Slider changed: body\.0/)
+  assert.deepEqual(ctx.s.head.values,{})
+  assert.equal(ctx.undo.length,0)
+  changes[1].expected=165
+  assert.deepEqual(call('set_controls',{changes}).applied,[{id:'face.width',value:12},{id:'body.0',value:167}])
+  assert.equal(ctx.undo.length,1)
+})
