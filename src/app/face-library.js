@@ -1,5 +1,7 @@
 import {attr,button,choose,div,h,info,pressed,span,titleRow,toggle,tool} from './ui.js'
-import {captureFace,useFace,sameFace} from './face-recipe.js'
+import {stateFor} from './runtime.js'
+import {presetPreview} from '../epic/package-reader.js'
+import {captureFace,useFace,sameFace,presetCards,selectedFace} from './face-recipe.js'
 import {checkedFace,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
 import {createPortraitSampler} from './auto-align/portrait-sampler.js'
 import {cameraDefaults} from './reference-data.js'
@@ -35,14 +37,16 @@ async function portrait(ctx,recipe){
   }finally{sampler.dispose()}
 }
 export function faceLibrary(ctx){
-  const local=ctx.faceScope!=='library'
   const list=div('saved-face-grid')
   const rows=ctx.s.faceLibrary||[]
-  const scope=choose('Face collection',[['project','This project','Folder'],['library','My library','Library']],local?'project':'library',id=>{
-    ctx.faceScope=id;ctx.panel(true)
+  // Use the same starter appearance that supplies the Neutral portrait.
+  const defaults=stateFor('asian','epic')
+  const builtins=Object.entries(ctx.body.head.presets).map(([id,face])=>{
+    const recipe=captureFace(defaults)
+    recipe.head.preset=id
+    return {...recipe,name:face.label,thumb:presetPreview('head-'+id)}
   })
   const light=toggle('Include saved lighting',!!ctx.faceLight,v=>{ctx.faceLight=v;ctx.refresh()})
-  const hint=info(local?'Save the project to keep these faces in its file.':'Available to every project in this browser.')
   function projectEdit(items){
     if(items.length>64)throw Error('This project already has 64 faces. Save a face to My library or remove an unused one.')
     ctx.edit(s=>{s.faceLibrary=items},'commit',{panel:true,scene:false})
@@ -53,11 +57,16 @@ export function faceLibrary(ctx){
       projectEdit([row,...next])
     }else{
       await saveFace(row)
-      if(!local&&list.isConnected)ctx.panel(true)
+      if(list.isConnected)ctx.panel(true)
     }
     ctx.notify(inProject?'Added '+row.name+' · Save the project to keep it.':'Saved '+row.name+' to My library.')
   }
-  function nameFace(source,initial,existing){
+  function nameFace(source,initial,existing,local=false){
+    const destination=choose('Save to',[['library','My library','Library'],['project','This project','Folder']],
+      local?'project':'library',id=>{
+        local=id==='project'
+        for(const btn of destination.children)pressed(btn,btn.dataset.id===id)
+      })
     const {main,close}=ctx.modal(existing?'Rename face':'Save face')
     const input=attr(h('input','hair-name'),{'aria-label':'Face name',maxlength:64})
     input.value=initial.slice(0,64)
@@ -74,7 +83,7 @@ export function faceLibrary(ctx){
       }catch(e){ctx.error(e)}
     },'Save','primary')
     input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();save.click()}}
-    main.append(input,info(local?'This project only. Save the project to keep your changes.':'All projects in this browser.'),
+    main.append(input,existing?info(local?'This project only.':'All projects in this browser.'):destination,
       div('modal-bottom',button('Cancel',close,'','secondary'),save))
     input.select()
   }
@@ -86,35 +95,66 @@ export function faceLibrary(ctx){
       await ctx.replace(s,{fit:false,keep:true})
     })
   }
-  const cards=[]
-  function tile(row){
-    const pick=attr(button('',()=>apply(row),'','saved-face-pick',row.name),{'aria-label':'Use face · '+row.name})
-    pick.append(attr(h('img'),{alt:'',src:row.thumb}),span('',row.name))
-    const menu=tool('Ellipsis','Face options · '+row.name,()=>ctx.showMenu(menu,[
-      [local?'Copy to My library':'Copy to this project','Copy',async()=>{
+  function update(row,local,scope){
+    const {main,close}=ctx.modal('Update face preset')
+    const save=button('Update preset',async()=>{
+      close()
+      try{
+        const recipe=captureFace(ctx.s)
+        const thumb=await ctx.task('Rendering face portrait…',()=>portrait(ctx,recipe))
+        if(thumb&&list.isConnected)await put(checkedFace({...row,thumb,...recipe}),local)
+      }catch(e){ctx.error(e)}
+    },'Save','primary')
+    main.append(info('Replace “'+row.name+'” in '+scope+' with the current face?'),
+      div('modal-bottom',button('Cancel',close,'','secondary'),save))
+  }
+  function actions(row,local,paired){
+    const scope=local?'this project':'My library'
+    const suffix=paired?' · '+scope:''
+    return [
+      ...(!paired?[[local?'Copy to My library':'Copy to this project','Copy',async()=>{
         try{await put({...row,id:crypto.randomUUID()},!local)}catch(e){ctx.error(e)}
-      }],
-      ['Rename face','FileText',()=>nameFace(null,row.name,row)],
-      null,
-      ['Remove face','Trash2',async()=>{
-        if(!window.confirm('Remove “'+row.name+'” from '+(local?'this project':'My library')+'? The active face and saved copies will stay unchanged.'))return
+      }]]:[]),
+      ['Update from current face'+suffix,'Save',()=>update(row,local,scope)],
+      ['Rename face'+suffix,'FileText',()=>nameFace(null,row.name,row,local)],
+      ['Remove face'+suffix,'Trash2',async()=>{
+        if(!window.confirm('Remove “'+row.name+'” from '+scope+'? The active face and saved copies will stay unchanged.'))return
         try{
           if(local)projectEdit(rows.filter(x=>x.id!==row.id))
           else{await removeFace(row.id);if(list.isConnected)ctx.panel(true)}
         }catch(e){ctx.error(e)}
       }]
+    ]
+  }
+  let cards=[]
+  function tile({row,project,personal}){
+    const pick=attr(button('',()=>apply(row),'','saved-face-pick',row.name),{'aria-label':'Use face · '+row.name})
+    if(row.thumb){
+      const img=attr(h('img'),{alt:'',src:row.thumb})
+      img.onerror=()=>img.remove()
+      pick.append(img)
+    }
+    pick.append(span('',row.name))
+    if(!project&&!personal)return div('saved-face',pick)
+    const menu=tool('Ellipsis','Face options · '+row.name,()=>ctx.showMenu(menu,[
+      ...(personal?actions(personal,false,!!project):[]),
+      ...(personal&&project?[null]:[]),
+      ...(project?actions(project,true,!!personal):[])
     ]),'saved-face-more')
-    cards.push({row,pick})
     return div('saved-face',pick,menu)
   }
-  const refresh=()=>{for(const {row,pick} of cards)pressed(pick,sameFace(ctx.s,row,ctx.faceLight))}
-  function fill(entries){
-    list.replaceChildren(...entries.map(tile))
-    light.hidden=list.hidden=!entries.length
+  const refresh=()=>{
+    const selected=selectedFace(ctx.s,cards,ctx.faceLight)
+    for(const [i,button] of list.querySelectorAll('.saved-face-pick').entries())pressed(button,i===selected)
+  }
+  function fill(library){
+    cards=presetCards(builtins,rows,library)
+    list.replaceChildren(...cards.map(tile))
+    light.hidden=!rows.length&&!library.length
     refresh()
   }
-  fill(local?rows:[])
-  if(!local)listFaces().then(items=>{if(list.isConnected)fill(items)}).catch(e=>ctx.error(e))
+  fill([])
+  listFaces().then(items=>{if(list.isConnected)fill(items)}).catch(e=>ctx.error(e))
   ctx.watch(refresh)
   const file=attr(h('input'),{type:'file',accept:projectTypes,'aria-label':'Face source project'})
   file.hidden=true
@@ -132,5 +172,5 @@ export function faceLibrary(ctx){
   const tools=div('saved-face-actions',
     button('Import face',()=>file.click(),'FileUp','link','Copy the active face from another Humanoit project'),
     button('Save current',()=>nameFace(ctx.s,ctx.s.name),'Plus','secondary','Save the current face to this collection'))
-  return div('pad stack saved-faces',titleRow('Face library',tools),scope,list,light,hint,file)
+  return div('pad stack saved-faces',titleRow('Face presets',tools),list,light,file)
 }

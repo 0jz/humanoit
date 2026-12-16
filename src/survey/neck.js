@@ -56,3 +56,17 @@ export function shapeNeck(anchor,p,config){
     }
   }
 }
+
+// Face presets can change the head's seat without overwriting the body's
+// landmark offsets. Length is in mm, width in percent of the local span.
+export const neckFitControls=[
+  {id:'length',label:'Neck length',min:-32,max:20,unit:'mm'},
+  {id:'width',label:'Neck width',min:-18,max:18,unit:'%'}
+]
+
+export function checkNeckFit(fit){
+  if(fit===undefined)return
+  if(!fit||typeof fit!=='object'||Array.isArray(fit)||Object.entries(fit).some(([key,v])=>
+    !Number.isFinite(v)||!neckFitControls.some(({id,min,max})=>key===id&&v>=min&&v<=max)))
+    throw Error('Invalid face neck fit')
+}

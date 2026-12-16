@@ -44,7 +44,7 @@ const query=new URLSearchParams(location.search)
 const requestedFile=query.get('project')
 // A file link opens the saved character, even if this tab last showed a
 // preset. Only view options may accompany it, never demo state overrides.
-const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab','tool','motion'].includes(key))):query
+const params=requestedFile?new URLSearchParams([...query].filter(([key])=>['tab','tool','motion','precision'].includes(key))):query
 // Reload linked presets in this tab until Save or Open.
 const preview=!requestedFile&&history.state?.presetPreview
 const validTab=(tab,s)=>['Body','Style','Clothing','Pose'].includes(tab)||s.engine==='epic'&&['Face','Eyes','Hair','Hands','Feet','Dynamics','Animation'].includes(tab)

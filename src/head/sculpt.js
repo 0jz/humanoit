@@ -82,17 +82,24 @@ function compensate(db,state,{vertex},delta){
   return new Vector3(...delta).applyQuaternion(inverse).multiplyScalar(scale*.1).toArray()
 }
 
+export function pinnedVertices(markers,settings){
+  const pins=new Set(),pinned=new Set((settings.pins||[]).map(String))
+  const registry=new Map(markers.map(m=>[m.id,m.vertex]))
+  for(const m of markers){
+    if(pinned.has(m.id)||pinned.has(String(m.vertex))){
+      pins.add(m.vertex)
+      if(settings.symmetry!==false&&registry.has(m.mirror))pins.add(registry.get(m.mirror))
+    }
+  }
+  return pins
+}
+
 export function createSculpt(db,localDelta=compensate){
   const cache=db.patches.map(()=>new Map())
   return function sculpt(state,markers,targets,settings){
     if(!targets.size)return
-    const pins=new Set(),deltas=new Map(),pinned=new Set((settings.pins||[]).map(String))
-    const registry=new Map(markers.map(m=>[m.id,m.vertex]))
+    const pins=pinnedVertices(markers,settings),deltas=new Map()
     for(const m of markers){
-      if(pinned.has(m.id)||pinned.has(String(m.vertex))){
-        pins.add(m.vertex)
-        if(settings.symmetry!==false&&registry.has(m.mirror))pins.add(registry.get(m.mirror))
-      }
       const delta=targets.get(m.vertex)
       if(delta)deltas.set(m.vertex,localDelta(db,state,m,delta,settings))
     }

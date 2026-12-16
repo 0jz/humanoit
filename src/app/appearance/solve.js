@@ -1,3 +1,4 @@
+import {fitLight} from './fit-light.js'
 import {fitCheeks} from './cheeks.js'
 import {fitBrows} from '../auto-align/fit-brows.js'
 import {isRigged} from '../../rig/schema.js'
@@ -124,7 +125,7 @@ export async function solveAppearance(ctx,pair,mode='skin'){
   if(!pair.item())return ctx.notify('Add a front face reference first.',true)
   if(ctx.motion.active||ctx.comparing)return ctx.notify('Stop playback and close Compare first.',true)
   const original=ctx.s
-  if(!['skin','cheeks','brows','all'].includes(mode))throw Error('Unknown appearance layer.')
+  if(!['skin','cheeks','brows','light','all'].includes(mode))throw Error('Unknown appearance layer.')
   if(mode!=='skin'&&(isRigged(original)||!original.head))
     return ctx.notify('Identity locked. Select Skin only to fit colors.',true)
   let cancelled=false
@@ -147,6 +148,7 @@ export async function solveAppearance(ctx,pair,mode='skin'){
         info[key]=result.info
         if(result.info.changed)state=result.state
       }
+      if(mode==='light')await apply('light',fitLight(ctx,state,pair,data,step))
       if(mode==='all'||mode==='cheeks'){
         const {uv}=projection(ctx,pair,data,ctx.fitIdentity(false,state))
         const test=probe(ctx,pair.item(),uv)
@@ -173,8 +175,8 @@ export async function solveAppearance(ctx,pair,mode='skin'){
   const changes=Object.entries(info).filter(([,result])=>result.changed)
   if(changes.length){
     ctx.edit(s=>{
-      if(info.cheeks?.changed||info.brows?.changed)s.head=state.head
-      if(info.skin?.changed||info.brows?.changed)s.look=state.look
+      if(info.cheeks?.changed||info.brows?.changed||info.light?.changed)s.head=state.head
+      if(info.skin?.changed||info.brows?.changed||info.light?.changed)s.look=state.look
     },'commit',{panel:true})
     if(original!==ctx.s)return
     const unchanged=Object.keys(info).filter(k=>!info[k].changed)

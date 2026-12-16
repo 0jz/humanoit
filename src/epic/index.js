@@ -63,7 +63,8 @@ export async function loadEpic(options={}){
     // Release may repeat the last target. Reuse its exact native solve,
     // but rebuild the sculpt and pose without the temporary equilibrium.
     const preview=options.measurementPreview
-    const shapeKey=JSON.stringify([identity,options.detail,options.clean,!!preview])
+    const neckFit=options.head?.neckFit
+    const shapeKey=JSON.stringify([identity,options.detail,options.clean,!!preview,neckFit])
     if(anatomyKey!==shapeKey){
       const {breasts,glutes,...detail}=options.detail??{}
       // A measurement changes the native shape under a fixed sculpt. Keep
@@ -76,7 +77,7 @@ export async function loadEpic(options={}){
         anatomy={...base,positions,joints,surveyCorrection:preview.sculpt.surveyCorrection}
       }else{
         anatomy=refine(base,detail,null,!direct)
-        if(detail.survey)anatomy=applySurveyCorrection(data,anatomy,detail,!direct)
+        if(detail.survey||neckFit)anatomy=applySurveyCorrection(data,anatomy,detail,!direct,neckFit)
         if(direct&&preview.fixedSculpt)preview.sculpt={
           surface:displacement(base.positions,anatomy.positions),
           skeleton:displacement(base.joints,anatomy.joints),

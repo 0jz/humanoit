@@ -1,3 +1,4 @@
+import {pinnedVertices} from './sculpt.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
 import {headFrame as frame} from './projection.js'
@@ -15,6 +16,7 @@ import {enableHandleMath} from './handle-math.js'
 import {makeStrokeTool} from './strokes.js'
 import {ocularFit} from './ocular.js'
 import {precisionLayer,lidClosure} from './precision.js'
+import {smoothingLayer} from './smoothing.js'
 import {createAnatomy} from './anatomy.js'
 import {readHead,HEAD,JOINTS,LEFT,RIGHT,LIDS} from './archive.js'
 import {readLibrary,registerNeutral as storeNeutral,nativeIdentity,importedNeutral} from './library.js'
@@ -133,6 +135,7 @@ export async function loadHead(data,options={}){
   const compress=smileCorrective(db,anchor),blendNeck=neckBlend(anchor)
   const base=toAnchor(anchor,db,db.native)
   const precision=precisionLayer(db,anchor),closeLids=lidClosure(db,anchor)
+  let relax,unfiltered,smoothingKey
   const support=createSupport(db,anchor)
   const sculpt=createAnatomy(db,anchor),jaw=jawFit(db,anchor),orbit=ocularFit(db,anchor)
   let socket,patches
@@ -171,7 +174,7 @@ export async function loadHead(data,options={}){
     return Object.hasOwn(allPresets,id)||!!nativeIdentity(db,id)
   }
   function fit(settings){
-    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,...shape}=settings
+    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,...shape}=settings
     const key=JSON.stringify(shape)
     if(key!==shapeKey){
       const entry=importedNeutral(db,shape)
@@ -181,14 +184,27 @@ export async function loadHead(data,options={}){
     }
     const id=JSON.stringify([key,points,anatomy,hfVariant,hfStrength,hfRegions,hfIterations])
     if(id!==identityKey){
-      imported=importedNeutral(db,shape)
-      // Precision handles are last, so smoothing can never relax a pin.
       const structure=jaw(relief(projected,settings),anatomy)
       const shaped=sculpt(support(structure,anatomy),anatomy)
       socket=orbit(rig.browRest(shaped,anatomy),anatomy)
-      delta=blendNeck(precision(socket.open,points),settings.neckInfluence)
-      if(imported&&delta!==projected)imported.clean=false
+      unfiltered=blendNeck(precision(socket.open,points),settings.neckInfluence)
+      smoothingKey=undefined
       identityKey=id
+    }
+    const finish=JSON.stringify(smoothing??null)
+    if(finish!==smoothingKey){
+      imported=importedNeutral(db,shape)
+      delta=unfiltered
+      if(smoothing){
+        relax??=smoothingLayer(db,anchor,data.triangles)
+        const pins=settings.pins?.length?pinnedVertices(listing.markers(settings),settings):new Set()
+        if(points?.strength!==0)for(const [i,v] of Object.entries(points?.points??{})){
+          if(v?.[0]===0&&v[1]===0&&v[2]===0)pins.add(+i)
+        }
+        delta=relax(delta,smoothing,pins)
+      }
+      if(imported&&delta!==projected)imported.clean=false
+      smoothingKey=finish
     }
     return fitVariants(db,delta,settings,imported)
   }
@@ -294,6 +310,7 @@ export async function loadHead(data,options={}){
   }
   options.onProgress?.(1)
   return {controls,presets,nativePresets,expressions,expressionPresets,teethControls,lashes,rawControls:db.raw,reliefCount:db.reliefCount??0,
+    precisionOffset:precision.offset,
     ...listing,stroke,enableCreator,enablePicking,get picker(){return picker},transformInfo,editRegion,get direct(){return !!db.dmt},mirrorVertex:id=>db.mirror[id],canDetail:id=>id>=0&&id<HEAD&&db.mask[id]>=.9,apply,couple,previewPose,previewState,motionTables,neutral,binding,archiveFace,openFaceState,hasIdentity,registerNeutral,measure:measurements(db)}
 }
 

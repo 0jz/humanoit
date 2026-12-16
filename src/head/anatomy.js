@@ -44,6 +44,7 @@ const shapes={
     ['throatPlane','Upper neck depth',[36,-117,44,24,17,18,0,0,5.2]],
     ['chinFloor','Chin underside fullness',[13,-111,83,22,10,18,0,-3.6,0]],
     ['upperNeck','Upper neck width',[42,-110,41,19,22,24,5,0,0]],
+    ['neckTaper','Neck taper below jaw'],
     ['neckJunction','Jaw to neck transition',[42,-104,46,17,19,24,-4,1,-1],[28,-111,61,17,16,16,-1,3,-1]],
     ['chinFold','Lip to chin transition',[0,-78,119,19,6,11,0,1.1,-1.5],[0,-88,119,20,9,13,0,0,1.9]],
     ['ramusHeight','Ramus contour height',[57,-72,47,19,23,26,0,-4.8,0]],
@@ -63,6 +64,7 @@ const shapes={
     ['apple','Front cheek volume',[33,-25,110,20,19,23,.5,0,4.5]],
     ['hollow','Cheek hollow',[51,-49,91,20,23,24,-3,0,-3.6]],
     ['lowerPad','Lower cheek volume',[40,-65,103,22,19,20,2.5,0,3.4]],
+    ['cheekCurve','Cheek to chin curvature'],
     ['smileLine','Smile fold',[24,-46,116,6,11,13,0,0,-1.4],[29,-55,110,6,11,13,0,0,-1.3]],
     ['dimple','Dimple depth',[31,-61,109,6,7,12,0,0,-2.1]]
   ],
@@ -127,7 +129,7 @@ anatomy.Brows.unshift(...[
 ].map(([id,label])=>({id,label})))
 anatomy.Brows.push(...[
   ['hairStart','Inner end spacing'],['hairEnd','Tail length'],['hairApex','Arch position'],
-  ['hairHead','Inner end height'],['hairPeak','Arch lift'],['hairBend','Arch sharpness'],['hairTail','Hair tail drop'],
+  ['hairHead','Inner end height'],['hairDip','Inner brow slope'],['hairPeak','Arch lift'],['hairBend','Arch sharpness'],['hairTail','Hair tail drop'],
   ['hairInnerWidth','Inner thickness'],['hairMidWidth','Arch thickness'],['hairOuterWidth','Tail thickness'],
   ['hairBodyY','Body height'],['hairBrush','Upright growth'],['hairTuft','Clumping'],
   ['hairGauge','Strand thickness'],['hairFan','Tail spread'],['hairSpread','Follicle spread']
@@ -150,6 +152,21 @@ export function createAnatomy(db,anchor){
     for(let i=0;i<HEAD;i++){
       if(db.mask[i]<=0)continue
       const j=3*i,X=anchor[j]*1000,x=Math.abs(X),y=anchor[j+1]*1000-1600,z=anchor[j+2]*1000
+      // The neck spans the front and back of the template. Give it
+      // its own falloff below the jaw and fade out before the collar seam.
+      if(id==='neckTaper'){
+        const side=ease((x-12)/30)*ease((87-x)/20)*ease((43-z)/24)*ease((z+60)/40)
+        const upper=ease((-46-y)/32)*ease((y+112)/30)
+        const base=ease((-105-y)/16)*ease((y+160)/35)
+        const width=X*side*(.105*base-.12*upper)
+        if(width){
+          // The head-to-body mask attenuates the nape more than the
+          // upper neck. Limit compensation near the welded boundary.
+          v.set(width,0,0).applyMatrix3(inv).multiplyScalar(.001/Math.max(.32,db.mask[i]))
+          values.push(j+3*JOINTS,ease((X+9)/18),v.x,v.y,v.z)
+        }
+        continue
+      }
       if(z<0||y< -155||y>130)continue
       // Protect eyelids, mouth interior at depth, the ears and neck seam.
       const socket=ease((((x-32)/22)**2+((y-8)/14)**2+((z-106)/18)**2-1)*.8)
@@ -157,6 +174,15 @@ export function createAnatomy(db,anchor){
       const mask=guard*ease((z-8)/30)*ease((y+147)/27)
       if(!mask)continue
       v.set(0,0,0)
+      // Round the diagonal turn beside the chin. Move material from
+      // the ridge to its flanks, keeping the mouth and jaw edge fixed.
+      if(id==='cheekCurve'){
+        const d=(x-35-.58*(y+79))/9
+        const w=ease((x-20)/10)*ease((59-x)/13)*ease((z-81)/16)*
+          ease((-y-43)/22)*ease((y+104)/17)
+        const bend=w*(2*d*d-1)*Math.exp(-d*d)
+        v.set(.38*bend,-.16*bend,.86*bend)
+      }
       if(profile){
         const section=lipSection(anchor,x,y,z)
         if(!section)continue

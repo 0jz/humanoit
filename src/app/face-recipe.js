@@ -46,7 +46,9 @@ export function useFace(s,card,withLight=false){
 }
 export function sameFace(s,card,withLight=false){
   if(s.attachments?.face)return false
-  const a=captureFace(s)
+  return matches(captureFace(s),card,withLight)
+}
+function matches(a,card,withLight){
   return equal(a.head,card.head)&&equal(a.look,card.look)&&(!withLight||equal(a.lighting,card.lighting))
 }
 function equal(a,b){
@@ -54,4 +56,24 @@ function equal(a,b){
   if(!a||!b||typeof a!=='object'||typeof b!=='object'||Array.isArray(a)!==Array.isArray(b))return false
   const list=Object.keys(a)
   return list.length===Object.keys(b).length&&list.every(k=>Object.hasOwn(b,k)&&equal(a[k],b[k]))
+}
+
+// A project can carry its own copy of a personal preset. Display it once
+// while retaining the two independent IDs for rename and removal.
+export function presetCards(builtins,project,library){
+  const cards=builtins.map(row=>({row}))
+  const personal=library.map(row=>({row,personal:row}))
+  cards.push(...personal)
+  for(const row of project){
+    const copy=personal.find(c=>!c.project&&equal(c.row.head,row.head)&&equal(c.row.look,row.look)&&equal(c.row.lighting,row.lighting))
+    if(copy)copy.project=row
+    else cards.push({row,project:row})
+  }
+  return cards
+}
+
+export function selectedFace(s,cards,withLight){
+  if(s.attachments?.face)return -1
+  const current=captureFace(s)
+  return cards.findIndex(({row})=>matches(current,row,withLight))
 }

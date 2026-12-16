@@ -396,6 +396,8 @@ function isBaseHead(head, source) {
     'rawExpression',
     'teeth',
     'precision',
+    'smoothing',
+    'neckFit',
     'anatomy',
     'templateFit',
     'hfRegions',

@@ -1,3 +1,4 @@
+import {smoothingStroke} from '../head/smoothing.js'
 import {pairedDrag,regionDrag} from './dual-blend.js'
 import {poseGizmo,posing} from './pose-gizmo.js'
 import {blocksRigEdit} from '../rig/schema.js'
@@ -29,7 +30,7 @@ export function overlay(ctx,root){
   const pose=poseGizmo(ctx,root)
   const v=new T.Vector3(),p=new T.Vector3(),facing=new T.Vector3(),cam=new T.Vector3(),normal=new T.Vector3(),rc=new T.Raycaster()
   let width,height,position,dragging=false,hover=null,wheel=''
-  let dragKey
+  let dragKey,brushCursor
   const pick=landmarkPicker(ctx,root,()=>dragging)
   function pos(x,y,z){
     v.set(x,y,z).add(position).project(ctx.stage.camera)
@@ -190,6 +191,10 @@ export function overlay(ctx,root){
       const camera=ctx.stage.camera,ndc=center.clone().project(camera)
       const unit=ndc.clone();unit.y+=2/height
       const px=.001/unit.unproject(camera).distanceTo(center)
+      if(ctx.sub==='Precision'&&ctx.precision.mode==='Smooth'&&ctx.adding&&brushCursor){
+        const [x,y]=brushCursor
+        return balance+circle(x,y,ctx.precision.brush.radius*px,'precision-radius')
+      }
       const photo=photoGuide(ctx,[(ndc.x+1)*width/2,(1-ndc.y)*height/2],px)
       const front=id=>{
         p.fromArray(m.positions,3*id)
@@ -392,21 +397,70 @@ export function overlay(ctx,root){
     window.addEventListener('blur',end);window.addEventListener('keydown',end,true)
   }
   svg.addEventListener('pointerdown',markerDrag)
-  function add(event){
-    if(!ctx.adding||ctx.tab!=='Face'||ctx.sub!=='Precision'||dragging||event.button!==0||event.target.tagName!=='CANVAS')return
-    event.preventDefault();event.stopPropagation()
+  function brushHover(event){
+    if(!ctx.adding||ctx.tab!=='Face'||ctx.sub!=='Precision'||ctx.precision.mode!=='Smooth')return
+    const rect=root.getBoundingClientRect()
+    brushCursor=event.type==='pointerleave'?null:[event.clientX-rect.left,event.clientY-rect.top]
+    paint()
+  }
+  function faceVertex(event){
     const rect=root.getBoundingClientRect()
     rc.setFromCamera({x:2*(event.clientX-rect.left)/rect.width-1,y:1-2*(event.clientY-rect.top)/rect.height},ctx.stage.camera)
     const hit=rc.intersectObject(ctx.stage.figure.mesh,false)[0]
     if(!hit)return
     const weld=hit.object.geometry.userData.toWelded
     const candidates=[hit.face.a,hit.face.b,hit.face.c].map(i=>weld?weld[i]:i).filter(i=>i<24049)
-    if(!candidates.length){ctx.notify('Choose a point on the face');return}
+    if(!candidates.length)return
     const distance=i=>p.fromArray(ctx.model.positions,3*i).add(position).distanceToSquared(hit.point)
-    const vertex=candidates.sort((a,b)=>distance(a)-distance(b))[0]
+    return candidates.sort((a,b)=>distance(a)-distance(b))[0]
+  }
+  function brushDrag(event,vertex){
+    if(ctx.pending)return
+    const stroke=smoothingStroke(ctx.body,ctx.s.head.smoothing,ctx.precision.brush)
+    const events=new AbortController(),options={signal:events.signal}
+    const orbit=ctx.stage.orbit,enabled=orbit.enabled
+    orbit.enabled=false;dragging=true
+    function apply(id){
+      if(id==null)return
+      const weights=stroke(id)
+      if(weights)ctx.edit(s=>{(s.head.smoothing??={}).paint=weights},'drag')
+    }
+    function end(e){
+      if(e.pointerId!=null&&e.pointerId!==event.pointerId)return
+      if(e.type==='keydown'){
+        if(e.key!=='Escape')return
+        e.preventDefault();e.stopImmediatePropagation()
+      }
+      events.abort();orbit.enabled=enabled;dragging=false
+      if(!ctx.pending)return
+      if(e.type==='pointerup')ctx.edit(()=>{},'end')
+      else{
+        ctx.s.head=ctx.pending.s.head;ctx.pending=null
+        ctx.draw();ctx.panel(true);ctx.repaint()
+      }
+    }
+    window.addEventListener('pointermove',e=>{
+      if(e.pointerId===event.pointerId)apply(faceVertex(e))
+    },options)
+    for(const type of ['pointerup','pointercancel','blur'])window.addEventListener(type,end,options)
+    window.addEventListener('keydown',end,{...options,capture:true})
+    apply(vertex)
+  }
+  function add(event){
+    if(!ctx.adding||ctx.tab!=='Face'||ctx.sub!=='Precision'||dragging||event.button!==0||event.target.tagName!=='CANVAS')return
+    if(ctx.loading||ctx.fullImage||ctx.comparing||ctx.dom.references.active||blocksRigEdit(ctx.s,ctx.tab,ctx.sub))return
+    event.preventDefault();event.stopPropagation()
+    const vertex=faceVertex(event)
+    if(vertex==null)return
+    if(ctx.precision.mode==='Smooth')return brushDrag(event,vertex)
     if(!ctx.body.head.canDetail(vertex))return ctx.notify('Choose a point on the editable face.')
     return addPoint(ctx,vertex)
   }
   root.addEventListener('pointerdown',add,true)
-  return {paint,skeleton,pose,hover(id,redraw=true){hover=id;if(redraw)paint()},dispose(){pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)}}
+  root.addEventListener('pointermove',brushHover)
+  root.addEventListener('pointerleave',brushHover)
+  return {paint,skeleton,pose,hover(id,redraw=true){hover=id;if(redraw)paint()},dispose(){
+    pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)
+    root.removeEventListener('pointermove',brushHover);root.removeEventListener('pointerleave',brushHover)
+  }}
 }

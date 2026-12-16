@@ -1,3 +1,4 @@
+import {smoothingPanel} from './face-smoothing.js'
 import {lipTools,lipMaterialPanel} from '../lips/panel.js'
 import {anatomy} from '../head/anatomy.js'
 import {regionalPresets} from '../precision/region-presets.js'
@@ -15,7 +16,7 @@ export function precisionState(ctx){
 export function startPrecision(ctx,requested){
   const ui=precisionState(ctx)
   if(regions.includes(requested))ui.region=requested
-  if(['Reference','Points'].includes(requested))ui.mode=requested
+  if(['Reference','Points','Smooth'].includes(requested))ui.mode=requested
 }
 export function selectPrecision(ctx,region){
   const ui=precisionState(ctx)
@@ -90,7 +91,7 @@ function regionPanel(ctx,ui,shapeEdit,shapeRow){
 }
 export function precisionPanel(ctx,balance,shapeEdit,shapeRow){
   const ui=precisionState(ctx)
-  const tabs=choose('Precision tools',['Regions','Points','Reference'],ui.mode,mode=>{
+  const tabs=choose('Precision tools',['Regions','Points','Smooth','Reference'],ui.mode,mode=>{
     ui.mode=mode;ctx.adding=false
     if(mode==='Points'){
       ctx.eyes.set('off')
@@ -104,7 +105,7 @@ export function precisionPanel(ctx,balance,shapeEdit,shapeRow){
   const header=div('pad stack',balance.root,
     titleRow('Precision',button('Face files',()=>ctx.faceFiles(),'FolderOpen','link')),tabs)
   const contents=ui.mode==='Regions'?regionPanel(ctx,ui,shapeEdit,shapeRow):
-    ui.mode==='Points'?pointPanel(ctx,ui):referencePanel(ctx,ui)
+    ui.mode==='Points'?pointPanel(ctx,ui):ui.mode==='Smooth'?smoothingPanel(ctx,ui):referencePanel(ctx,ui)
   return div('param-body precision-panel',header,contents)
 }
 

@@ -1,8 +1,10 @@
+import {checkNeckFit} from '../survey/neck.js'
 import {checkDentalIdentity} from '../head/dental-identity.js'
 import {materialPreset,readMaterialPreset,applyMaterialPreset} from '../portrait/eye-settings.js'
 import {dentalSettings,lashSettings} from '../portrait/head-properties.js'
 import {accents} from '../portrait/accents.js'
 import {maxPoints} from '../head/precision.js'
+import {checkSmoothing} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {appearanceControls,defaults} from '../portrait/complexion.js'
 import {validateLipLook} from '../lips/map.js'
@@ -27,6 +29,8 @@ export function parseFace(obj,head){
   else delete doc.eyeMaterial
   if(obj.previewBody==='asian')doc.previewBody='asian'
   checkDentalIdentity(doc.head)
+  checkSmoothing(doc.head.smoothing)
+  checkNeckFit(doc.head.neckFit)
   const compression=doc.head.smileCompression
   if(compression!==undefined&&(!Number.isFinite(compression)||compression<0||compression>100))throw Error('Invalid smile compression')
   if(doc.head.anatomy!=null){

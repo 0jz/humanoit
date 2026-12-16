@@ -16,9 +16,9 @@ function handFrame(data, rest, suffix) {
   return { wrist, palm, along, normal, ankle: joint('foot') }
 }
 
-export function applySurveyCorrection(data, rest, detail, remeasure = true) {
-  const config = detail?.survey
-  if (!config || !Object.values(config).some(Boolean)) return rest
+export function applySurveyCorrection(data, rest, detail, remeasure = true, neckFit) {
+  const config = detail?.survey ?? {}
+  if (!neckFit?.length && !neckFit?.width && !Object.values(config).some(Boolean)) return rest
   const {
     calfLength = 0,
     pelvisLift = 0,
@@ -92,6 +92,20 @@ export function applySurveyCorrection(data, rest, detail, remeasure = true) {
       dx += ((x * headWidth) / 150) * head
       dz += (((z - 8) * headDepth) / 180) * head
       dy += (((y - 1325) * headHeight) / 220 - 0.5 * shoulderLevel + neckLift) * head
+    }
+    if (neckFit && ay > 1.37 && lateral < .16) {
+      // Translate the jaw and skull rigidly, easing into the neck without
+      // dragging the shoulder line down. Use the same field for bind joints.
+      const az = joint ? z * .001 : anchor[i+2]
+      const front = smooth(-.052,.06,az)
+      const seat = smooth(1.427-.042*front,1.568-.078*front,ay) * smooth(.143,.102,lateral)
+      dy += (neckFit.length ?? 0) * seat
+      if (neckFit.width) {
+        const w = smooth(1.405-.032*front,1.484-.034*front,ay) *
+          smooth(1.544,1.468,ay) * smooth(.117,.054,lateral) * smooth(.06,.02,az)
+        dx += x * .01 * neckFit.width * w
+        dz += (z - 4) * .005 * neckFit.width * w
+      }
     }
     if (lateral > 0.329 && palmDepth) {
       const w =

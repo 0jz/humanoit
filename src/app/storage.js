@@ -1,3 +1,4 @@
+import {checkNeckFit} from '../survey/neck.js'
 import {tx} from './project-library.js'
 import {athleticKey} from '../epic/definition.js'
 export {listProjects} from './project-library.js'
@@ -6,6 +7,7 @@ import {restProfile} from '../extremities/rest-profile.js'
 import {checkedFootDetail} from '../extremities/foot-detail.js'
 import {checkedHandDetail} from '../extremities/hand-detail.js'
 import {checkDentalIdentity} from '../head/dental-identity.js'
+import {checkSmoothing} from '../head/smoothing.js'
 import {outfitName} from '../clothing/outfits.js'
 import {samePose} from '../clothing/rest-fit.js'
 import {captureFace} from './face-recipe.js'
@@ -213,6 +215,8 @@ export function normalizeProject(input,library){
   if(!plain(s.head.teeth))s.head.teeth={}
   if(source.head&&source.head.teeth==null)s.head.teeth={}
   checkDentalIdentity(s.head)
+  checkSmoothing(s.head.smoothing)
+  checkNeckFit(s.head.neckFit)
   if(source.head&&source.head.lashes==null)s.head.lashes='default'
   s.digits={...s.digits,left:{...s.digits.left},right:{...s.digits.right}}
   for(const side of ['left','right']){

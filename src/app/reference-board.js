@@ -89,10 +89,10 @@ export function referenceBoard(ctx,stage,viewport,mount){
     }catch(e){ctx.error(e)}
   }
   const appearance=attr(button('Solve Appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance',
-    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin.'),
+    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin. Choose Light and curvature separately to adjust studio lighting.'),
     {'aria-label':'Solve Appearance'})
   const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
-  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Fit lips…','lips'))
+  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
   const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
   let scopeKey,showMatches=false
   const matches=tool('Waypoints','Show matches · orange rings are photo points, cyan dots are model points',()=>{
