@@ -1,8 +1,8 @@
 # Humanoit licenses
 
-The [MIT License](LICENSE) covers only original Humanoit code and documentation that Avetis Zakharyan and other contributors have the right to license. This includes the editor and Companion. Keep the copyright and permission notices in copies or substantial portions of the software.
+The [MIT License](LICENSE) covers original Humanoit code and documentation, including the editor and Companion. It also covers the three Soft Porcelain v1 texture maps listed below. For these maps, “Software” in the license includes the PNG files. Keep the copyright and permission notices when distributing copies or substantial portions of the code or maps.
 
-The grant excludes third-party material, models, data, artwork, media, branding, private inputs and material pending rights review. Check the terms below for each component you use or distribute, including any assets embedded in an export. See the [editor credits](public/licenses/index.html) for the notices included in the web build.
+Except for the three Soft Porcelain maps, the grant excludes models, data, artwork and media. It also excludes third-party material, branding, private inputs and material pending rights review. Check the terms below for each component you use or distribute, including any assets embedded in an export. See the [editor credits](public/licenses/index.html) for the notices included in the web build.
 
 ## Code and runtimes supplied with the editor
 
@@ -24,7 +24,7 @@ Companion includes dependency notices in `mcp/Dependencies.txt`, including the M
 | Silver jewelry v1 | Included procedural accessory recipes and editor previews. The reference photograph and character data are excluded. User-created packages retain their own terms. |
 | Sora 05 v1 | Humanoit face controls and appearance maps, including generated lip detail. No reference photographs, preview, project or character mesh. See [content terms](public/licenses/index.html#library). |
 | Shadow Blonde · Layered Waves v1 | Humanoit procedural curves, artist edits and mannequin preview. The original strand file was reproduced from authored lock paths without the portrait solver. See [content terms](public/licenses/index.html#library). |
-| Soft Porcelain v1 | Humanoit distributes three generated PNGs with permission confirmed by the contributor. The MIT code license does not cover them. See [content terms](public/licenses/index.html#library). The reference photo is excluded. |
+| Soft Porcelain v1 | [MIT License](LICENSE) for `color.png`, `gray.png` and `normal.png` in `Addons/skin/porcelain/`. You may use, modify and redistribute these maps, including commercially and outside Humanoit. The reference photo and character model are excluded. |
 | Character models, rig data and textures | [Publisher terms](public/licenses/Unreal-Engine.txt) and [OpenRigLogic license](public/licenses/OpenRigLogic.txt) for the corresponding components. |
 | Momentum Human Rig, pose data and studio maps | [Apache 2.0](public/body/LICENSE.txt) and [Meta notice](public/body/NOTICE.txt) |
 | Photo hair generation with SAFE-Hair | The [model and reference data licenses](public/licenses/SAFE-Hair.txt) limit this combination to internal noncommercial research. Companion downloads these inputs separately. |

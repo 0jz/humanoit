@@ -105,6 +105,6 @@ See the [editor guide](docs/editor.md) for shortcuts, cloth previews, texture ma
 
 ## License and credits
 
-Created and maintained by [Avetis Zakharyan](AUTHORS). Humanoit’s original code and documentation use the [MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software. A visible credit such as “Based on Humanoit by Avetis Zakharyan” is welcome and optional.
+Created and maintained by [Avetis Zakharyan](AUTHORS). Humanoit’s original code, documentation and three Soft Porcelain v1 texture maps use the [MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software or maps. A visible credit such as “Based on Humanoit by Avetis Zakharyan” is welcome and optional.
 
 [Third-party components and assets](LICENSES.md) have their own terms. The editor lists them under **About Humanoit → Licenses and credits**.

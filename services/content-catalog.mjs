@@ -11,7 +11,7 @@ export const contentItems=[{
   id:'porcelain',version:1,kind:'skin',title:'Soft Porcelain',publisher:'Humanoit',
   revision:'352-b6ee93e729b81ed55b88fc9f5599908c621bd523b036131b0ee9b46eaa04cfa6',
   dependencies:['character'],starter:true,distributable:true,
-  terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,
+  terms:'./licenses/index.html#porcelain',license:'MIT',source:contentOrigin,
   use:'Color, roughness and bump maps for Style → Skin.',
   keys:['color','gray','normal'].map(name=>'Addons/skin/porcelain/'+name+'.png')
 },{
