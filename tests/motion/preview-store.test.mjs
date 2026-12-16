@@ -33,6 +33,9 @@ test('changing the ribbon generator invalidates cached motion with identical out
   t.after(()=>rm(root,{recursive:true,force:true}))
   const watched=[]
   const before=await previewVersion(process.cwd(),path=>watched.push(path))
+  // Missing optional pack files break Vite import analysis if watched.
+  const {access}=await import('node:fs/promises')
+  await Promise.all(watched.map(file=>access(file)))
   const bow='src/clothing/fitted-bow.js'
   assert.ok(watched.includes(resolve(bow)))
   assert.ok(watched.includes(resolve('src/motion/retarget-data.js')))

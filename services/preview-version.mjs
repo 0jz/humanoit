@@ -17,12 +17,14 @@ async function versions(root,watch,files,privateInputs=new Map()){
   const hash=createHash('sha256'),body=createHash('sha256')
   for(const file of [...files,...privateInputs.keys()].sort()){
     const path=privateInputs.get(file)??resolve(root,file)
-    watch(path)
+    // Vite resolves watched files as imports in dev. A Companion install
+    // can leave the optional unpacked paths absent. Keep their hash marker.
     let bytes
     try{bytes=await readFile(path)}catch(error){
       if(error.code!=='ENOENT'||!privateInputs.has(file))throw error
-      bytes=Buffer.from('unavailable')
     }
+    if(bytes)watch(path)
+    else bytes=Buffer.from('unavailable')
     const header=file+'\0'+bytes.length+'\0'
     hash.update(header).update(bytes)
     // Separate worker data versions so a hair solver update can reuse
