@@ -286,3 +286,26 @@ test('changing one toe recolors its natural nail and fold while keeping opaque p
   assert.deepEqual(tinted[1].slice(0,3),bare[1].slice(0,3))
   disposeToePlates(mesh)
 })
+
+test('the translucent edge can tilt independently of the plate and skin',()=>{
+  const {sync,m,mesh}=fixture()
+  const read=(width,tilt,nailTint=0)=>{
+    m.digits.left={indextoeNailBand:width,indextoeNailBandTilt:tilt,indextoeNailEdge:.24}
+    const [,plate,,,,,other]=sync({skin:'#b68368',nailTint})
+    const {position,normal,color}=plate.geometry.attributes
+    return {p:position.array.slice(),n:normal.array.slice(),c:color.array.slice(),other:other.geometry.attributes.color.array.slice()}
+  }
+  const base=read(0,0),a=read(.4,20),b=read(.4,-20),wide=read(1,0)
+  for(const other of [a,b,wide]){
+    assert.deepEqual(other.p,base.p)
+    assert.deepEqual(other.n,base.n)
+    assert.deepEqual(other.other,base.other)
+    assert.deepEqual(other.c.slice(0,3),base.c.slice(0,3))
+    assert.notDeepEqual(other.c,base.c)
+  }
+  assert.ok(a.c.some((v,i)=>v>b.c[i]+.005))
+  assert.ok(a.c.some((v,i)=>v<b.c[i]-.005))
+  assert.deepEqual(read(.7,12,100).c,read(0,0,100).c)
+  assert.deepEqual(read(0,0),base)
+  disposeToePlates(mesh)
+})

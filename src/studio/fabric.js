@@ -1,3 +1,4 @@
+import {shinGLSL} from '../epic/shin.js'
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {receiveSoftbox} from './softbox.js'
 import {fetchRuntime} from '../epic/package-reader.js'
@@ -83,6 +84,7 @@ void fabricGrain(vec3 p,out float fibres,out float speck){
   speck=(grain(floor(p*1060.))-.5)*(.15+.85*visibility);
 }
 ${baseLayerGLSL}
+${shinGLSL}
 uniform float lipBounce,lipShelfShade;
 struct SurfaceInfo {
  MakeupSample paint;
@@ -106,6 +108,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  float footRecess;
  footSkin(tissue,p,paint.specular,footRecess);
  handSkin(tissue,p);
+ if(shinDefinition>0.)tissue.relief.slope+=shinSlope(p);
  vec3 skin=tissue.pigment;
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
@@ -183,10 +186,12 @@ export async function createSurface(body,{studio=false}={}){
     ...slots.uniforms,
     studioFabric:{value:new T.Color()},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
+    shinDefinition:{value:0},
     ankleGain:{value:new T.Vector2()},
     dorsalLeft:{value:new T.Vector4(0,0,0,0)},dorsalRight:{value:new T.Vector4(0,0,0,0)},
     crestLeft:{value:new T.Vector4(0,0,0,0)},crestRight:{value:new T.Vector4(0,0,0,0)},
     skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},toeMatte:{value:new T.Vector2()},
+    toeJoints:{value:Array.from({length:5},()=>new T.Vector2())},
     tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
@@ -322,6 +327,7 @@ export async function createSurface(body,{studio=false}={}){
       // Resolve the broader ridges in diffuse lighting as well as in the
       // oil highlight. Keep this local to exposed dorsal skin.
       float dorsal=skinExposure*smoothstep(.02,.6,max(vFootRelief.x,vFootVein.w*vFootStyle.z));
+      if(shinDefinition>0.)dorsal=max(dorsal,1.27*skinExposure*shinMask(vForm)*smoothstep(0.,.6,shinDefinition));
       if(dorsal>0.){
         float response=.62-.09*smoothstep(.02,.6,-vFootVein.w);
         skinMacroNormal=normalize(mix(skinMacroNormal,normal,response*dorsal));
@@ -454,7 +460,7 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.seamTension.value=(look.seamTension??70)/70
     const feet=look.footDetail
     uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))
-    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value)
+    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value,uniforms.toeJoints.value)
     updateDorsal(uniforms.dorsalLeft.value,uniforms.crestLeft.value,feet?.left)
     updateDorsal(uniforms.dorsalRight.value,uniforms.crestRight.value,feet?.right)
     uniforms.skinColor.value.set(look.skin)

@@ -1,12 +1,13 @@
 // Small additive anatomical refinements in the fitted bind pose. All weights
 // live in the original neutral coordinates and therefore survive reposing.
+import {shinGain,shinDisplacement} from './shin.js'
 import {armSections} from './refine.js'
 import {applyDefinition} from './definition.js'
 import {smooth,clamp,normals} from '../math/mesh.js'
 import {tapeSamples,readMeasures} from './tapes.js'
 import {silhouette} from './silhouette.js'
 export const localControls=[
- ['contour','Reference contour',0,100],['ankles','Ankle width'],['feet','Foot width'],
+ ['contour','Reference contour',0,100],['shinDefinition','Shin definition',0,100],['ankles','Ankle width'],['feet','Foot width'],
  ['length','Foot length'],['instep','Instep'],['head','Head size'],['taper','Waist taper'],
  ['deltoid','Shoulder cap'],['armProfile','Upper arm profile'],['forearmProfile','Forearm profile'],['posture','Upper back'],['abdomen','Abdomen'],['hands','Hand size']
 ]
@@ -57,6 +58,7 @@ export function createSculptor(data){
     const width=(detail.feet||0)*.002,length=(detail.length||0)*.0018,instep=(detail.instep||0)*.01
     const head=(detail.head||0)*.0012,hands=(detail.hands||0)*.0018,taper=(detail.taper||0)*.01,deltoid=(detail.deltoid||0)*.01
     const post=(detail.posture||0)*.01,abd=(detail.abdomen||0)*.01
+    const shin=shinGain(detail)
     const origin=rest.joints
     function resize(a,i,side,k,w) {
       let j=ids[k+side]
@@ -77,6 +79,12 @@ export function createSculptor(data){
         const dx=(profile*.001+ankle*.0065)*smooth(.796,.74,y)
         p[i]+=dx*axis[2*k]*(side?-1:1)
         p[i+2]+=(ankle*.005+profile*.00022)*axis[2*k+1]
+        if(shin&&y>.11&&y<.43){
+          const u=axis[2*k],v=axis[2*k+1]
+          const shift=shinDisplacement(y,u,v,shin)/Math.max(.8,Math.hypot(u,v))
+          p[i]+=shift*u*(side?-1:1)
+          p[i+2]+=shift*v
+        }
         if(y<.14&&(width||length||instep))foot(p,i,side,smooth(.14,.04,y))
       }else if(y>1.39&&head)resize(p,i,0,4,head*data.regions.head[k])
       else if(x>.375&&hands)resize(p,i,side,2,hands*data.regions.hand[k])

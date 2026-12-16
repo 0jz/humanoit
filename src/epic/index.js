@@ -7,6 +7,7 @@ import {controlsFor} from '../extremities/controls.js'
 import {createRanges,bodyGroups} from './ranges.js'
 import {identityMixer} from './blend.js'
 import {readEpic} from './archive.js'
+import {shinGain} from './shin.js'
 import {createSculptor} from './sculpt.js'
 import {createShape} from './shape.js'
 import {createPoser,loadPoseSkin,createBindCleanup} from '../posing/index.js'
@@ -114,7 +115,7 @@ export async function loadEpic(options={}){
     poseTorso(data,rest,out,preview??options.posePreview)
     const n=normals(out.positions,data.triangles,normal)
     return {...out,seated:poseId==='sitting'&&(options.amount??1)>.99,digits:options.digits,head:rest.head,normals:n,restPositions:rest.positions,restJoints:rest.joints,restRotations:rest.rotations,
-      creatorValues:base.values,creatorSamples:base.samples,values:rest.values,samples:rest.samples,stature:rest.stature,raw:rest.raw,globals:rest.globals,rest}
+      shinDefinition:shinGain(options.detail),creatorValues:base.values,creatorSamples:base.samples,values:rest.values,samples:rest.samples,stature:rest.stature,raw:rest.raw,globals:rest.globals,rest}
   }
   if(options.native??(!options.bytes&&typeof window!=='undefined'))await enableReference()
   options.onProgress?.(1)

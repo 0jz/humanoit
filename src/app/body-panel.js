@@ -192,7 +192,7 @@ export function bodyParams(ctx){
 const groups={
   'Upper body':['head','posture','deltoid','armProfile','forearmProfile','hands'],
   'Torso':['abdomen','taper'],
-  'Lower body':['contour','ankles','length','feet','instep']
+  'Lower body':['contour','shinDefinition','ankles','length','feet','instep']
 }
 export const sculptOffsets={
   shoulderSpan:['Shoulder breadth',-36,36],shoulderLevel:['Shoulder height',-40,40],neckLift:['Neck height',-22,22],

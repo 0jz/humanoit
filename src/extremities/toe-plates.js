@@ -165,6 +165,14 @@ function plateShape(map,rest,c,visibility){
   }
   const left=sideSpan(-1),right=sideSpan(1)
   const mid=(right-left)*.5,widthScale=(left+right)/(2*target)
+  // Trim both sides in the plate frame before tilt. Leave the measured
+  // pad, crown and longitudinal profile intact, even on very small toes.
+  const inset=Math.min(.25,2*Math.max(0,q('Inset'))*.001/(left+right))
+  const plateWidth=width*(1-inset)
+  // The visible end of the nail bed need not be parallel to the trimmed
+  // edge. Express its width and tilt in the plate's own coordinate system.
+  const bandShift=q('Band')*.001
+  const bandSlope=-sign*Math.tan(q('BandTilt')*Math.PI/180)*plateWidth
   let center=mid,along=0
   // Move the plate in its own tangent plane, not in world or view space.
   // Constrain its footprint before fitting the rim. The trimmed edge may
@@ -208,7 +216,7 @@ function plateShape(map,rest,c,visibility){
     const distal=sat((sy-.22)*2.2),fade=1-sat((sy-.02)*2.6)
     const radius=part==='fold'?1+(r-1)*fade*Math.min(.64,.0027/width):r
     const u=radius*sx*.85,t=radius*sy
-    const a=scale*u*width
+    const a=scale*u*plateWidth
     const b=scale*(half*(t*.79-.005-taper*distal*u*u)+edge*sat(t))+extra*sat(t)
     const X=center+widthScale*(a*Math.cos(tilt)-b*Math.sin(tilt))
     const Y=along+a*Math.sin(tilt)+b*Math.cos(tilt)
@@ -270,8 +278,11 @@ function plateShape(map,rest,c,visibility){
         const border=t+.16*u*u+.038*u*sign+.054*extension
         // The bed shows through the clipped lip. An unsupported tip
         // retains a more opaque band with a distinct inner boundary.
-        const band=smooth(.73+.09*transmission-.13*seated*span,.98-.025*transmission-.058*seated*span,border)
-        const free=band*(.65+.35*smooth(-.42,.70,extension))*(1-transmission*(.81-.41*exposed-.12*seated*span))
+        const start=.73+.09*transmission-.13*seated*span,end=.98-.025*transmission-.058*seated*span
+        const opacity=(.65+.35*smooth(-.42,.70,extension))*(1-transmission*(.81-.41*exposed-.12*seated*span))
+        const edgeMask=smooth(start,end,border)*opacity
+        const shift=(bandShift+bandSlope*u)/Math.max(.001,.79*half)
+        const free=shift?smooth(start,end,border+smooth(.1,.45,t)*Math.max(-.38,Math.min(.45,shift)))*opacity:edgeMask
         const root=smooth(.48,1,-t)
         const wall=smooth(.40,.86,Math.abs(u))
         const skin=Math.max(.87*wall,.95*root)*(1-free)
@@ -283,7 +294,7 @@ function plateShape(map,rest,c,visibility){
         // A clipped edge sits nearly flush with its bed. Round the
         // normal into that surface as the exposed length approaches zero.
         const lip=.54*(1-smooth(.1,1.6,extension))
-        const soft=smooth(.88,1,r)*(.74*(1-free)+lip*free)
+        const soft=smooth(.88,1,r)*(.74*(1-edgeMask)+lip*edgeMask)
         // Soften the grazing reflection where the bevel meets skin.
         const wrap=definition*smooth(.91,1,r)*(.26+.35*distal)
         add(X,Y,H-drop*thick*(1+1.45*(1-distal)),shade,free,skin,moon,soft+(1-soft)*wrap)

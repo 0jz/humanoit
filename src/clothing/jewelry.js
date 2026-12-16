@@ -26,22 +26,52 @@ const tau=2*Math.PI,N=48
 const directions=Array.from({length:N},(_,i)=>[Math.sin(i*tau/N),Math.cos(i*tau/N)])
 // Cut only the target's skin edges, even if two fingers touch. Wrap the
 // section with supporting planes so the metal bridges tendons and creases.
-function section(edges,p,origin,axis,right,front,level){
+function section(edges,p,origin,axis,right,front,level,anchors,visit){
   const a=new Vector3(),b=new Vector3(),support=new Float64Array(N).fill(-Infinity)
   for(let i=0;i<edges.length;i+=2){
     a.fromArray(p,3*edges[i]).sub(origin)
     b.fromArray(p,3*edges[i+1]).sub(origin)
     const u=a.dot(axis)-level,v=b.dot(axis)-level
     if(u*v>0||Math.abs(u-v)<1e-9)continue
-    a.lerp(b,u/(u-v))
+    const t=u/(u-v)
+    a.lerp(b,t)
     const x=a.dot(right),z=a.dot(front)
+    visit?.(x,z)
     for(let k=0;k<N;k++){
-      const d=directions[k]
-      support[k]=Math.max(support[k],x*d[0]+z*d[1])
+      const d=directions[k],height=x*d[0]+z*d[1]
+      if(height<=support[k])continue
+      support[k]=height
+      if(anchors)anchors[k]=[edges[i],edges[i+1],t]
     }
   }
   return support
 }
+
+// Gathering and web contact can move the skin several millimetres
+// across a toe without shifting its joint. Transport the centre of the
+// original skin cut, sampling the same edge points under every pose.
+// Keep the joint rotation, band height and rigid bore unchanged.
+function toeTracker(anchors,rest,inverse,axis){
+  const weights=new Map()
+  for(const [a,b,t] of anchors){
+    weights.set(a,(weights.get(a)??0)+(1-t)/N)
+    weights.set(b,(weights.get(b)??0)+t/N)
+  }
+  const samples=[...weights],mean=new Vector3(),v=new Vector3()
+  function center(p){
+    mean.set(0,0,0)
+    for(const [i,w] of samples)mean.addScaledVector(v.fromArray(p,3*i),w)
+    return mean
+  }
+  const local=center(rest).clone().applyMatrix4(inverse)
+  const along=axis.clone().transformDirection(inverse)
+  return (mesh,p)=>{
+    if(!p||p===rest)return
+    const delta=center(p).sub(mesh.position).sub(v.copy(local).applyQuaternion(mesh.quaternion))
+    mesh.position.add(delta.projectOnPlane(v.copy(along).applyQuaternion(mesh.quaternion)))
+  }
+}
+
 function contour(support,x,z,pad){
   const radii=new Float64Array(N)
   for(let i=0;i<N;i++){
@@ -113,8 +143,9 @@ function fitJewelry(body,frame,item,side,design,geometry){
     axis.applyAxisAngle(front,sign*fit.inclination*Math.PI/180)
     right.crossVectors(axis,front).normalize()
   }
-  const cut=y=>section(edges,frame.positions,origin,axis,right,front,y)
-  const center=cut(0)
+  const anchors=digit&&!hand?[]:null
+  const cut=(y,points)=>section(edges,frame.positions,origin,axis,right,front,y,points)
+  const center=cut(0,anchors)
   const x=(center[N/4]-center[3*N/4])/2,z=(center[0]-center[N/2])/2
   const radius=(center[0]+center[N/4]+center[N/2]+center[3*N/4])/4
   if(!(radius>.001&&Number.isFinite(radius)))throw Error('No complete skin section for '+item.name+' on the '+side+' side.')
@@ -128,6 +159,29 @@ function fitJewelry(body,frame,item,side,design,geometry){
     // Keep the band round there instead of flattening it into the web.
     return contour(outer.map((r,i)=>Math.max(center[i]-radius*.055,Math.min(center[i]+radius*.13,r))),x,z,pad)
   })
+  // All circular bands share a tessellation. Centre each on its own skin
+  // section, retaining a rigid bore and the joint's rotation. The first
+  // harmonic of the radial residual is its least-squares translation.
+  const pattern=item.accessory.design
+  const offsets=digit&&!hand&&isBandStack(pattern)&&pattern.bands.map(band=>{
+    const y=band.y/R*radius*scale
+    let sectors=0
+    const target=section(edges,frame.positions,origin,axis,right,front,y,null,(u,v)=>{
+      const sector=Math.floor(Math.atan2(v-z,u-x)*4/Math.PI)&7
+      sectors|=1<<sector
+    })
+    if(sectors!==255)return null // ignore open web cuts
+    const ideal=contour(target,x,z,pad),end=ends[Number(y>0)],s=Math.min(1,Math.abs(y)/span)
+    let dx=0,dz=0
+    for(let k=0;k<N;k++){
+      const delta=(ideal[k]-(mid[k]*(1-s)+end[k]*s))*2/N
+      dx+=directions[k][0]*delta
+      dz+=directions[k][1]*delta
+    }
+    // Stay inside the same allowance used to taper the ends.
+    const limit=Math.min(1,.13*radius/Math.max(1e-9,Math.hypot(dx,dz)))
+    return {dx:dx*limit,dz:dz*limit}
+  })
   origin.addScaledVector(right,x).addScaledVector(front,z)
   const pos=geometry.attributes.position
   const turn=(fit.turn??0)*Math.PI/180
@@ -136,7 +190,8 @@ function fitJewelry(body,frame,item,side,design,geometry){
     const k=(angle/tau+2)*N,a=Math.floor(k)%N,b=(a+1)%N,t=k-Math.floor(k)
     const end=ends[Number(y>0)],s=Math.min(1,Math.abs(y)/span)
     const r=(mid[a]*(1-t)+mid[b]*t)*(1-s)+(end[a]*(1-t)+end[b]*t)*s+h*fit.thickness*.001
-    const dx=r*Math.sin(angle),dz=r*Math.cos(angle)
+    const shift=offsets&&offsets[Math.floor(i*offsets.length/design.points.length)]
+    const dx=r*Math.sin(angle)+(shift?.dx??0),dz=r*Math.cos(angle)+(shift?.dz??0)
     pos.setXYZ(i,origin.x+axis.x*y+right.x*dx+front.x*dz,
       origin.y+axis.y*y+right.y*dx+front.y*dz,origin.z+axis.z*y+right.z*dx+front.z*dz)
   }
@@ -151,7 +206,8 @@ function fitJewelry(body,frame,item,side,design,geometry){
   const mandrel=new Matrix4().makeBasis(right,axis,front).setPosition(origin)
     .multiply(new Matrix4().makeRotationY(turn)).scale(new Vector3(radius,radius*scale,radius))
   const projection=mandrel.premultiply(inverse).invert()
-  return {joint,projection,bandShadow,contactShade:.78*Math.exp(-pad/(radius*.14))}
+  const track=anchors?toeTracker(anchors,frame.positions,inverse,axis):null
+  return {joint,projection,bandShadow,track,contactShade:.78*Math.exp(-pad/(radius*.14))}
 }
 
 export function jewelryGeometry(design){
@@ -218,6 +274,7 @@ export function createJewelry(body,identity){
       }
       mesh.position.fromArray(frame.joints,mesh.joint*3)
       mesh.quaternion.fromArray(frame.rotations,mesh.joint*4).normalize()
+      mesh.track?.(mesh,frame.positions)
       mesh.updateMatrix()
       updateMetal(mesh.material[0],finish,!!mesh.bandShadow)
     }
