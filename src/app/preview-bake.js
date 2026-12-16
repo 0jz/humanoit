@@ -242,7 +242,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
               return
             }
             const {items}=previewOutfit(ctx.s,ctx.clothing.previewSnapshot())
-            const result=openPreview(ctx.runtime.root,ctx.model,items,client,info,data)
+            const result=openPreview(ctx.runtime.root,ctx.model,items,client,info,data,ctx.stage.figure.studio?.prepareOrder)
             connection=null
             detach()
             activeStats=info.stats&&{...info.stats,cached:info.restored||info.stats.cached}

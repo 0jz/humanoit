@@ -1,8 +1,10 @@
 import {showAbout} from './about.js'
 import {settingsDialog} from './settings/dialog.js'
-import {legacyDraft,assemblyIncludesProject} from './storage.js'
+import {legacyDraft,assemblyIncludesProject,projectTypes} from './storage.js'
+import {applyStyle,readHairFile} from '../hair-studio/library.js'
+import {hairstyleLimit} from '../platform/hairstyles.js'
 import {isRigged} from '../rig/schema.js'
-import {$,all,div,h,span,attr,icon,button,tool,select,info,titleRow,download,slug} from './ui.js'
+import {$,all,div,h,span,attr,icon,button,tool,select,info,titleRow,download,slug,readFile} from './ui.js'
 import {engines,faceSettings} from './models.js'
 import {stateFor} from './runtime.js'
 import {sharedKey,draftKey,parseFace,applyFace,faceDocument} from '../precision/document.js'
@@ -66,6 +68,25 @@ function action(name,description,ico,go){
 export function bindDialogs(ctx){
   ctx.showMenu=menu
   ctx.modal=modal
+  ctx.importAny=async file=>{
+    const state=ctx.s
+    file??=await readFile(projectTypes+',.json,.dna,.body,.face,.bin,.zip,.glb,.obj,.hair')
+    if(!file)return
+    if(/\.hair$/i.test(file.name)){
+      if(ctx.loading||state!==ctx.s)return
+      if($('dialog.pg-project-launcher[open]'))return ctx.notify('Open a character before importing a hairstyle.',true)
+      if(state.engine!=='epic')return ctx.notify('Switch to the MetaHuman body to apply a hairstyle.')
+      if(ctx.hairPreview)return ctx.notify('Apply or leave the hairstyle preview before importing a style.')
+      if(file.size>hairstyleLimit(false))return ctx.notify('Choose a hairstyle under 130 MB',true)
+      // Keep parsing and attachment storage inside the library's undoable task.
+      return applyStyle(ctx,{load:()=>readHairFile(file)})
+    }
+    if(/\.glb$/i.test(file.name)&&file.size>128e6&&ctx.s.engine==='epic')return ctx.customMesh(file)
+    if(file.size>256e6)return ctx.notify('Choose a file under 256 MB',true)
+    if(/\.obj$/i.test(file.name))return ctx.conformMesh(file)
+    if(/\.glb$/i.test(file.name))return ctx.chooseGarment(file)
+    return ctx.importDocument(file)
+  }
   ctx.customMesh=async (file,example=false)=>{
     const {customDialog}=await import('./custom-dialog.js')
     return customDialog(ctx,modal,file,example)

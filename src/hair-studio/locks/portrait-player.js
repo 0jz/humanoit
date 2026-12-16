@@ -42,6 +42,10 @@ export function readPortrait(input,manifest){
     vector(p.origin,3,-10,10)&&vector(p.step,3,0,.01)&&vector(m.scale,3,0,.01),'pose')
   check(vector(m.tint,3,0,1)&&vector(m.accent,3,0,1)&&vector(m.finish,4,0,10)&&
     Number.isFinite(m.coverage)&&m.coverage>=0&&m.coverage<=1.5,'material')
+  if(m.rootSpan!==undefined||m.rootDye!==undefined)
+    check(vector(m.rootDye,3,0,1)&&vector(m.rootSpan,2,0,.12)&&m.rootSpan[1]>=.001&&m.rootSpan[1]<=.08,'root dye')
+  if(m.packedDye!==undefined)check(m.packedDye===true&&m.rootSpan,'packed dye')
+  if(m.packedWidths!==undefined)check(m.packedWidths===true,'packed widths')
   const a=Object.create(null)
   let next=0
   function read(name,type,count){
@@ -69,7 +73,8 @@ export function readPortrait(input,manifest){
   read('strip','f32',3*v)
   read('direction','i16',3*v)
   read('width','i16',3*v)
-  read('dye','u8',v)
+  const dye=read('dye',m.packedDye?'f32':'u8',v)
+  if(m.packedDye)check(dye.every(x=>integer(x,-16777216,-1)),'card dye')
   read('indices','u32',3*t)
   read('ranges','u32',c+1)
   read('orders','u16',views*c)
@@ -88,8 +93,11 @@ export function readPortrait(input,manifest){
   read('info','f32',Math.ceil(n/256)*256*4)
   const counts=new Uint32Array(locks)
   for(let i=0;i<n;i++){
-    const id=a.info[4*i]
-    check(integer(id,0,locks-1),'fiber binding')
+    const binding=a.info[4*i],id=Math.floor(binding)
+    check(integer(id,0,locks-1)&&(m.packedWidths||binding===id),'fiber binding')
+    if(binding!==id)check(integer((binding-id)*256,50,180),'fiber width')
+    const weight=a.info[4*i+2]
+    check(m.packedDye?integer(weight,-16777216,-1):weight>=0&&weight<=1,'fiber dye')
     counts[id]++
   }
   read('flags','u8',n*blocks)
@@ -105,6 +113,10 @@ export function readPortrait(input,manifest){
     const width=size>>i
     read('coverage'+i,'u8',4*width*width)
     read('flow'+i,'u8',4*width*width)
+  }
+  if(m.packedDye||m.rootSpan?.[0]){
+    const arc=read('arcLengths','f32',stations)
+    check(arc.every((x,i)=>i%N===0?x===0:x>=arc[i-1]),'root distances')
   }
   check(start+next===bytes.length&&Object.keys(layout).length===Object.keys(a).length,'layout')
   return {m,a,counts}
@@ -151,6 +163,7 @@ function maps(m,a){
     poseData:texture(a.poseData,p.width,p.height,T.RGBAIntegerFormat,T.UnsignedShortType),
     visibilityMap:texture(a.visibility,N,p.locks),
     sheenMap:texture(a.sheen,N,p.locks),
+    arcMap:a.arcLengths?texture(a.arcLengths,N,p.locks,T.RedFormat,T.FloatType):texture(new Uint8Array(4),1,1),
     detailPath:texture(a.detail,8*N,Math.ceil(m.fibers/8),T.RGBAIntegerFormat,T.UnsignedShortType),
     fiberInfo:texture(a.info,256,Math.ceil(m.fibers/256),T.RGBAFormat,T.FloatType),
     coverageMap:atlas(a,m,'coverage'),
@@ -162,7 +175,7 @@ function cardGeometry(a){
   const g=new T.BufferGeometry()
   for(const [name,data,n,normalize] of [
     ['position',a.position,3],['uv',a.uv,2],['path',a.path,4],['lockId',a.cardLock,1],
-    ['rail',a.width,3,true],['strip',a.strip,3],['dyeWeight',a.dye,1,true],['bakedTangent',a.direction,3,true]
+    ['rail',a.width,3,true],['strip',a.strip,3],['dyeWeight',a.dye,1,a.dye instanceof Uint8Array],['bakedTangent',a.direction,3,true]
   ])g.setAttribute(name,new T.BufferAttribute(data,n,!!normalize))
   g.setIndex(new T.BufferAttribute(a.indices.slice(),1).setUsage(T.DynamicDrawUsage))
   return g
@@ -214,7 +227,7 @@ function selection(m,a,counts,card,detail){
           instances[n++]=code+flags*laneBit
           instances[n++]=code+(flags+1)*laneBit
         }else instances[n++]=code
-        hist[8*(a.info[4*fiber]*blocks+id%blocks)+mask]++
+        hist[8*(Math.floor(a.info[4*fiber])*blocks+id%blocks)+mask]++
       }
     }
     check(n<=instances.length,'draw capacity')
@@ -273,6 +286,7 @@ function instance(m,a,shared,counts,programs){
     power:1,density:m.coverage,opticalScale:.39,viewportHeight:1,
     detailStride:1,curveDetail:1,showLocks:false,
     tint:new T.Color(...m.tint),accent:new T.Color(...m.accent),
+    rootDye:new T.Color(...(m.rootDye??m.tint)),rootSpan:new T.Vector2(...(m.rootSpan??[-1,0])),
     sun:new T.Vector3(-2.45,3.2,3.25).normalize(),finish:new T.Vector4(...m.finish)
   }))uniforms[name]={value}
   function layer(geometry,name,vertexShader,fragmentShader,renderOrder,transparent){

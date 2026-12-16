@@ -183,7 +183,7 @@ export function hairStudio(body,parent){
       }
       return
     }
-    view.useContact(preview.contact,preview.contactSlots)
+    view.useContact(preview.contact,preview.contactSlots,preview.strandOrder)
     if(motion&&motion.length!==view.motion.image.data.length)throw Error('Hair guides changed during playback. Rebuild Dynamic.')
     if(motion){
       view.motion.image.data.set(motion)
@@ -366,7 +366,10 @@ export function hairStudio(body,parent){
     current=styled
     scalp=scalpField(body,head)
     contact=field
-    view=strands(base,current,s,scalp,fibers,contact)
+    view=strands(base,current,s,scalp,fibers,contact,{
+      body:()=>fitKey&&{...fitKey.layers[0],inverse:fitKey.inverse},
+      render:()=>{if(root.visible&&view?.mesh.visible)api.render?.(false)}
+    })
     root.add(view.mesh,view.guides)
     session.bind({base,current,fibers,scalp,contact})
     key=next;base.prev=roots
@@ -406,8 +409,16 @@ export function hairStudio(body,parent){
     return {settings,src:base.fibers?base.src.slice():null,scale:frame.head.scale,
       rest:current.out.slice(),fibers:{out,ids,times}}
   }
+  // Predict the exact portrait transform without moving the displayed head.
+  const nextSkull=new T.Group(),nextWorld=new T.Matrix4(),followNext=follower(body.anchor,nextSkull)
+  function prepareOrder(sample,slots){
+    if(!playing||!root.visible||!view?.mesh.visible||!parent.parent)return
+    followNext(sample.positions[0],sample.positions[1])
+    nextWorld.multiplyMatrices(parent.parent.matrixWorld,nextSkull.matrix).multiply(root.matrix).multiply(view.mesh.matrix)
+    return view.prepareOrder(nextWorld,sample,slots)
+  }
   let radius
-  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,
+  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,prepareOrder,
     watchLocks:session.watch,get lockStatus(){return session.status},
     get locks(){return session.bake},get hybrid(){return session.view},
     brush(active){brushing=active;display();if(view)material(!!playing)},

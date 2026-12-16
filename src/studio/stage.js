@@ -1,3 +1,5 @@
+import {tearDetail} from '../clothing/tear-render.js'
+import {previewGeometry} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createFigure,isDynamicFrame} from './figure.js'
@@ -47,6 +49,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   renderer.shadowMap.autoUpdate=false
   renderer.setClearColor(0x000000,0)
   const quality=qualityPipeline(renderer)
+  const detail=previewGeometry(()=>render())
+  quality.stats.geometry=detail.stats
   host.appendChild(renderer.domElement)
   const orbit=new PreviewOrbit(camera,renderer.domElement)
   orbit.minDistance=.11;orbit.maxDistance=15;orbit.maxPolarAngle=Math.PI
@@ -69,6 +73,17 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   const seat=studioSeat(body)
   scene.add(figure.group,wire.lines,seat.group)
   let state,appearance,ready=false,reference=null,sequence=0
+  // Include each temporal quality sample, after camera and skull transforms.
+  scene.onBeforeRender=(renderer,scene,camera)=>{
+    quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
+    detail.prepare(renderer,scene,camera)
+    figure.strandShadows?.prepare(renderer,camera)
+    reference?.figure.strandShadows?.prepare(renderer,camera)
+  }
+  scene.onAfterRender=()=>{
+    figure.strandShadows?.restore()
+    reference?.figure.strandShadows?.restore()
+  }
   let baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const screenX=new T.Vector3()
@@ -165,8 +180,14 @@ export async function createStage(host,body,{panOnDrag=false}={}){
       seat.group.position.x=figure.group.position.x
       renderer.shadowMap.needsUpdate=true
     }
-    if(preview&&!studioOnly){quality.cancel();preview()}
-    else quality.draw(scene,camera,orbit,appearance,studioOnly)
+    // Keep the live camera marked for all deferred temporal samples.
+    // Stills, board views and library portraits use their full detail.
+    const lens=camera
+    lens.userData.studioViewport=!studioOnly
+    try{
+      if(preview&&!studioOnly){quality.cancel();preview()}
+      else quality.draw(scene,lens,orbit,appearance,studioOnly)
+    }finally{lens.userData.studioViewport=true}
     for(const fn of onRender)fn()
   }
   function padding(){
@@ -327,7 +348,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
-      seat.dispose();cancelAnimationFrame(orbitFrame);quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
+      seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
 }
 
 export function keepFrame(m){

@@ -136,7 +136,7 @@ export function createToeRefinement(body){
     const right=Math.min(100,detail?.right?.tipSmoothness||0)*.01
     const active=(left>0?1:0)|(right>0?2:0)
     if(!active||body.engine!=='epic'||!body.nailMask||look.shade==='wire'||
-       (look.clothing!==false&&(look.stockings>0||look.fittedStockings))){
+       (look.clothing!==false&&(look.stockings>0||look.fittedStockings||look.closedFootwear))){
       bound=null
       return null
     }

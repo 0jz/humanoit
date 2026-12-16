@@ -1,7 +1,7 @@
 import {prepareLibrary} from './library-prepare.js'
 import {garmentTests} from './garment-tests.js'
 import {confirmResetTests} from './reset-dialog.js'
-import {supportsTool,damageRegions,surfaceFamily,isPullover} from './definitions.js'
+import {templates,supportsTool,damageRegions,surfaceFamily,isPullover} from './definitions.js'
 import {committedBody} from '../app/committed-body.js'
 import {hasClothing} from './visibility.js'
 import {garmentProperties} from './properties.js'
@@ -264,6 +264,30 @@ export function clothingWorkspace(ctx){
     }finally{step=0;localGrip=false}
     if(!request){last=0;buttons()}
   }
+  // Only stateless, reconstructible stretch fits can be evicted. Solved
+  // cloth, tests, pins and transient publication records stay untouched.
+  function trimHidden(items){
+    let remaining=24*1024*1024
+    const cold=[]
+    for(const item of items){
+      const r=records.get(item.id)
+      if(!r)continue
+      if(item.visible){r.seen=performance.now();continue}
+      const layer=r.instance
+      if(!templates[item.type]?.stretchFit||layer.rest||item.drape||layer.active||
+         layer.pinIndices?.().length||item.id===selected()?.id||!layer.cloth)continue
+      cold.push(r)
+    }
+    for(const {instance,item} of cold.sort((a,b)=>b.seen-a.seen)){
+      const g=instance.group.children[0]?.geometry
+      if(!g)continue
+      const bytes=Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,g.index?.array.byteLength??0)
+      if(bytes<=remaining){remaining-=bytes;continue}
+      instance.group.removeFromParent()
+      instance.dispose()
+      records.delete(item.id)
+    }
+  }
   function update(frame,look,dt,depth=-1){
     const items=ctx.s.engine==='epic'?ctx.s.wardrobe?.items:undefined
     if(!items?.length&&!records.size)return
@@ -354,6 +378,7 @@ export function clothingWorkspace(ctx){
       if(instance.cloth)layers.push(instance.cloth)
     }
     if(animated)return underLayer(look,items)
+    if(!publication&&!ctx.motion.active&&!running&&!bake&&!dt&&!gestures?.dragging)trimHidden(items)
     shadeOutfit()
     schedule()
     if(!publication&&look.hair==='studio'&&!look.bodyEditing&&(!dt||!request))hairFit.remember(frame)

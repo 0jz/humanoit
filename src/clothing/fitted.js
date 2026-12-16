@@ -538,7 +538,7 @@ export function createFitted(body,initial,options={}){
     }
     if(!moved&&!dirty&&!handles.length){bowUpdate();return}
     advance(dt)
-    if(knit)bindTears(mesh.material,knit.runs,options.refresh)
+    if(knit)bindTears(mesh.material,knit.runs,options.refresh,mesh)
     const handleList=pins.length?[...handles,...pins]:handles
     for(let i=0;i<count;i++){
       const k=i*3,x=ref[k],y=ref[k+1],z=ref[k+2]

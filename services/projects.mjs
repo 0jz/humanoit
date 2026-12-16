@@ -6,6 +6,8 @@ import {join} from 'node:path'
 import {unzipSync} from 'fflate'
 
 import {valid,validate,thumbnail,limit,extensions,problem,conflict} from '../src/platform/project-file.js'
+import {hairstylesFolder,validHairstyle,hairstylePreview,hairstyleRows,hairstyleLimit,checkHairstyle,
+  hairstyleBytes,hairstyleChanged} from '../src/platform/hairstyles.js'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const version=s=>digest([s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'))
 const metadata=(file,s,hasThumbnail)=>({
@@ -35,6 +37,51 @@ async function list(dir){
     catch(e){if(!['ENOENT','ELOOP'].includes(e.code))throw e}
   }
   return projects.sort((a,b)=>b.updated-a.updated||a.file.localeCompare(b.file))
+}
+
+async function hairstyles(root,file,preview,expected){
+  const dir=join(root,hairstylesFolder)
+  const listing=file===null&&!preview
+  if(!listing&&!validHairstyle(file))throw problem(400,'Choose a valid .hair filename.')
+  // Discovery is strictly read-only, including when the folder is absent.
+  for(const path of [root,dir]){
+    let stat
+    try{stat=await lstat(path)}
+    catch(e){
+      if(e.code!=='ENOENT')throw e
+      if(listing)return {hairstyles:[]}
+      throw problem(404,'Hairstyles folder not found.')
+    }
+    if(!stat.isDirectory())throw problem(403,'Use a local Hairstyles folder.')
+  }
+  async function inspectStyle(name){
+    try{
+      const s=await lstat(join(dir,name),{bigint:true})
+      if(s.isFile())return {size:Number(s.size),updated:Number(s.mtimeMs),version:version(s)}
+    }catch(e){if(!['ENOENT','ELOOP','EACCES'].includes(e.code))throw e}
+  }
+  if(listing)return {hairstyles:await hairstyleRows(await readdir(dir),inspectStyle)}
+  const style=await inspectStyle(file)
+  checkHairstyle(style,expected)
+  const name=preview?hairstylePreview(file):file
+  const selected=preview?await inspectStyle(name):style
+  if(!selected)throw problem(404,'Hairstyle thumbnail not found.')
+  const handle=await open(join(dir,name),constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK)
+  try{
+    const stat=await handle.stat({bigint:true})
+    if(!stat.isFile())throw problem(404,'Hairstyle file not found.')
+    if(stat.size>hairstyleLimit(preview))throw problem(413,'Hairstyle file too large.')
+    if(version(stat)!==selected.version)throw hairstyleChanged()
+    const bytes=Buffer.alloc(Number(stat.size))
+    for(let pos=0;pos<bytes.length;){
+      const {bytesRead}=await handle.read(bytes,pos,bytes.length-pos,pos)
+      if(!bytesRead)throw hairstyleChanged()
+      pos+=bytesRead
+    }
+    if(version(stat)!==version(await handle.stat({bigint:true})))throw hairstyleChanged()
+    checkHairstyle(await inspectStyle(file),expected)
+    return hairstyleBytes(bytes,preview)
+  }finally{await handle.close()}
 }
 
 async function save(dir,file,expected,bytes){
@@ -83,10 +130,17 @@ export function projectMiddleware(dir=join(homedir(),'Humanoit','Projects')){
       const url=new URL(req.url,'http://localhost')
       const file=url.searchParams.get('file')
       const preview=url.searchParams.get('thumbnail')==='1'&&req.method==='GET'
-      const image=preview&&req.headers['sec-fetch-site']==='same-origin'&&req.headers['sec-fetch-dest']==='image'
+      const image=url.pathname==='/'&&preview&&req.headers['sec-fetch-site']==='same-origin'&&req.headers['sec-fetch-dest']==='image'
       if(!local||(!image&&req.headers['x-humanoit']!=='projects')||
         ((origin!==undefined||req.method!=='GET')&&origin!==(req.socket.encrypted?'https://':'http://')+host))
         throw problem(403,'Use the local Humanoit editor.')
+      if(url.pathname==='/hairstyles'){
+        if(req.method!=='GET')throw problem(405,'The Hairstyles folder is read-only.')
+        const result=await hairstyles(dir,file,preview,req.headers['x-project-version'])
+        if(file===null)return json(result)
+        res.setHeader('Content-Type',preview?'image/jpeg':'application/octet-stream')
+        return res.end(result)
+      }
       if(url.pathname!=='/')throw problem(404,'Unknown project request.')
       const listing=req.method==='GET'&&file===null&&!preview
       if(!listing&&!valid(file))throw problem(400,'Choose a valid project filename.')

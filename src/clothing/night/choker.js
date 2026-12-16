@@ -1,4 +1,10 @@
-import {neckline,cord,tau} from './choker-fit.js'
+import {neckline,cord,cordSides,tau} from './choker-fit.js'
+import {adaptiveCords} from './choker-preview.js'
+
+const pairs=24,steps=32
+export function preparePreview(mesh){
+  adaptiveCords(mesh,pairs*steps,steps/4,cordSides)
+}
 
 export const clearance=.0004
 export const regions={
@@ -11,7 +17,7 @@ export const regions={
 export function cut(b,body,frame,item){
   const {ring}=neckline(body,frame)
   const fit=item.regions.whole.fit
-  const pairs=24,steps=32,r=fit.thickness*.0005
+  const r=fit.thickness*.0005
   const span=.00225+.38*(r-.00075)
   const level=a=>.013+(fit.height-50)*.00023-.010*Math.cos(a)
   // Span several skin triangles with each tangent so the two sides

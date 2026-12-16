@@ -1,3 +1,4 @@
+import {frameBudget} from './frame-budget.js'
 import * as T from 'three'
 import {vertexShader,glareShader,compositeShader,resolveShader} from './quality-glsl.js'
 import {currentQuality,renderDimensions} from './quality.js'
@@ -15,13 +16,26 @@ export function qualityPipeline(renderer){
     const depthTexture=depth?new T.DepthTexture(1,1,T.UnsignedIntType):null
     return new T.WebGLRenderTarget(1,1,{type,depthBuffer:depth,depthTexture})
   }
-  const frame=target(true),temp=target(),light=target(),buffer=[target(),target()]
+  const full=[target(true),target(),target()],fast=[target(true),target(),target()]
+  // Unprocessed Studio blends transparent fibers and fabric in display
+  // space. Three uses the XR target flag for display-referred output,
+  // including shader conversion and an unencoded RGBA8 attachment.
+  // A linear HDR intermediate here changes lace, hair and floor brightness.
+  const display=new T.WebGLRenderTarget(1,1,{colorSpace:renderer.outputColorSpace})
+  display.isXRRenderTarget=true
+  const buffer=[target(),target()]
+  const present=shader(`
+    varying vec2 st;
+    uniform sampler2D image;
+    void main(){
+      gl_FragColor=texture2D(image,st);
+    }`,{image:null})
   const view=new T.Camera(),geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute([-1,-1,0,3,-1,0,-1,3,0],3))
   const filter=shader(glareShader,{source:null,stepUV:new T.Vector2(),exposure:1,isolate:true})
-  const resolve=shader(resolveShader,{incoming:frame.texture,history:null,weight:1})
+  const resolve=shader(resolveShader,{incoming:null,history:null,weight:1})
   const composite=shader(compositeShader,{
-    image:null,viewDepth:frame.depthTexture,glare:null,texel:new T.Vector2(),
+    image:null,viewDepth:null,glare:null,texel:new T.Vector2(),
     lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),
     perspective:true,indirectLight:true,smoothEdges:true,blur:0,blurLimit:0,blueFix:0,motion:new T.Matrix4()
   })
@@ -31,6 +45,14 @@ export function qualityPipeline(renderer){
   const u=composite.uniforms
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
   const stats={width:0,height:0,samples:0,hdr:float,processing:false}
+  const budget=frameBudget(renderer,stats)
+  let evict
+  function trim(){
+    clearTimeout(evict)
+    evict=0
+    display.setSize(1,1)
+    for(const t of fast)t.setSize(1,1)
+  }
   function pass(material,to){
     quad.material=material
     renderer.setRenderTarget(to)
@@ -41,7 +63,7 @@ export function qualityPipeline(renderer){
   }
   function clear(){
     cancel()
-    if(active)for(const rt of [frame,temp,light,...buffer])rt.setSize(1,1)
+    if(active)for(const rt of [...full,...fast,...buffer])rt.setSize(1,1)
     active=false;valid=false
   }
   function apply(appearance){
@@ -51,22 +73,56 @@ export function qualityPipeline(renderer){
       renderer.shadowMap.enabled=shadows
       renderer.shadowMap.needsUpdate=true
     }
-    if(live!==!!profile){valid=false;live=!!profile}
+    if(live!==!!profile){valid=false;live=!!profile;trim()}
     if(!profile&&active)clear()
   }
   function draw(scene,camera,orbit,look,still=false){
     cancel()
-    const profile=currentQuality(look?.quality)
     const output=renderer.getRenderTarget()
+    const adaptive=!still&&!output
+    const start=performance.now()
+    const pressure=adaptive?budget.begin():0
+    function paint(level){
+      const transmission=renderer.transmissionResolutionScale
+      renderer.transmissionResolutionScale=level?Math.min(transmission,.5):transmission
+      camera.userData.previewError=1+.18*level
+      stats.pressure=level
+      try{renderScene(scene,camera,orbit,look,still,level,output)}
+      finally{renderer.transmissionResolutionScale=transmission;camera.userData.previewError=1;camera.userData.previewScale=1}
+    }
+    try{paint(pressure)}finally{if(adaptive)budget.end(start)}
+    if(pressure)delayed=setTimeout(()=>{request=requestAnimationFrame(()=>paint(0))},145)
+  }
+  function renderScene(scene,camera,orbit,look,still,pressure,output){
+    const profile=currentQuality(look?.quality)
     const canvas=renderer.domElement
-    if(!profile||output){
+    const desired=pressure===4?.625:pressure===3?.72:pressure===2?.86:1
+    const scale=stats.scale=Math.max(desired,Math.min(1,1.25/renderer.getPixelRatio()))
+    camera.userData.previewScale=scale
+    if(scale<1&&evict){clearTimeout(evict);evict=0}
+    if(scale===1&&!evict&&(fast[0].width>1||display.width>1))evict=setTimeout(trim,12000)
+    const [frame,temp,light]=scale<1?fast:full
+    if(output||!profile&&scale===1){
       stats.width=canvas.width;stats.height=canvas.height;stats.samples=1;stats.processing=false
       renderer.render(scene,camera);return
     }
+    if(!profile){
+      const w=Math.max(1,Math.round(canvas.width*scale)),h=Math.max(1,Math.round(canvas.height*scale))
+      stats.width=w;stats.height=h;stats.samples=1;stats.processing=false
+      display.setSize(w,h)
+      try{
+        renderer.setRenderTarget(display)
+        renderer.render(scene,camera)
+        present.uniforms.image.value=display.texture
+        pass(present,output)
+      }finally{renderer.setRenderTarget(output)}
+      return
+    }
     active=true
+    resolve.uniforms.incoming.value=frame.texture
     const {flags:f,post:p,optics:o}=profile
-    const [w,h]=renderDimensions(canvas.width,canvas.height,profile,renderer.capabilities.maxTextureSize,still)
-    const canAccumulate=f.bTemporalAA&&!still&&w*h<=6000000
+    const [w,h]=renderDimensions(canvas.width*scale,canvas.height*scale,profile,renderer.capabilities.maxTextureSize,still)
+    const canAccumulate=f.bTemporalAA&&!pressure&&!still&&w*h<=6000000
     if(frame.width!==w||frame.height!==h)valid=false
     frame.setSize(w,h)
     // Three replaces an attached DepthTexture on a render target resize.
@@ -82,7 +138,7 @@ export function qualityPipeline(renderer){
     const perspective=!!camera.isPerspectiveCamera
     u.projection.value.set(proj[0],proj[5],proj[10],proj[14])
     u.perspective.value=perspective
-    u.indirectLight.value=f.bGlobalIllumination
+    u.indirectLight.value=f.bGlobalIllumination&&pressure<3
     const focus=o.focus>0?o.focus*.01:orbit.getDistance()
     const focal=.5*proj[0]*.02489
     const circle=f.bDepthOfField&&perspective&&o.fstop>0?focal*focal*w/(.04978*o.fstop*Math.max(.001,focus-focal)):0
@@ -90,8 +146,8 @@ export function qualityPipeline(renderer){
     const tone=f.bTonemapper
     // Manual exposure uses a 1/60 s, ISO 100 camera when the physical lens
     // option is on. A zero f-stop means a pinhole (no optical blur).
-    const scale=p.AutoExposureApplyPhysicalCameraExposure?1/(60*(o.fstop||2.8)**2):1
-    const exposure=2**p.AutoExposureBias*scale
+    const exposureScale=p.AutoExposureApplyPhysicalCameraExposure?1/(60*(o.fstop||2.8)**2):1
+    const exposure=2**p.AutoExposureBias*exposureScale
     u.grade.value.set(exposure,p.VignetteIntensity,tone?p.ExpandGamut:0,tone?p.ToneCurveAmount:0)
     u.blueFix.value=tone?p.BlueCorrection:0
     u.fx.value.set(p.BloomIntensity,p.LensFlareIntensity,0,0)
@@ -103,8 +159,7 @@ export function qualityPipeline(renderer){
       const tw=Math.max(1,w>>2),th=Math.max(1,h>>2)
       light.setSize(tw,th);temp.setSize(tw,th)
     }else{light.setSize(1,1);temp.setSize(1,1)}
-    if(canAccumulate)for(const target of buffer)target.setSize(w,h)
-    else for(const target of buffer)target.setSize(1,1)
+    if(!f.bTemporalAA||!pressure&&w*h>6000000)for(const target of buffer)target.setSize(1,1)
     stats.width=w;stats.height=h;stats.processing=true
     refinements=0
     function sample(){
@@ -122,7 +177,7 @@ export function qualityPipeline(renderer){
         renderer.setRenderTarget(frame)
         renderer.render(scene,camera)
         let src=frame.texture
-        if(canAccumulate){
+        if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture
           resolve.uniforms.weight.value=1/(j+1)
           pass(resolve,buffer[j&1])
@@ -152,6 +207,14 @@ export function qualityPipeline(renderer){
       }
     }
     function step(){
+      // Seed history only once the camera actually settles. An interactive
+      // frame never writes or samples either full-size history buffer.
+      if(refinements===1){
+        for(const target of buffer)target.setSize(w,h)
+        resolve.uniforms.history.value=null
+        resolve.uniforms.weight.value=1
+        try{pass(resolve,buffer[0])}finally{renderer.setRenderTarget(output)}
+      }
       sample()
       if(refinements<sceneSamples.length)request=requestAnimationFrame(step)
     }
@@ -162,7 +225,9 @@ export function qualityPipeline(renderer){
   }
   function dispose(){
     cancel()
-    for(const t of [frame,light,temp,...buffer,geometry,filter,resolve,composite])t.dispose()
+    clearTimeout(evict)
+    budget.dispose()
+    for(const t of [...full,...fast,display,...buffer,geometry,filter,resolve,composite,present])t.dispose()
   }
   return {draw,apply,stats,dispose,cancel}
 }

@@ -4,6 +4,7 @@ import {cascade} from './cascade.js'
 import {random,smooth} from '../portrait/surface.js'
 import {hairline} from '../portrait/scalp.js'
 import {epicGroom,epicSettings,isEpicGroom} from './epic-grooms.js'
+import {refinementRows,validRefinement,refineFollowers} from './lock-refine.js'
 
 export const N=24, stride=N*3, guides=480
 // Scalp solves store the surface first and the residual fill last.
@@ -17,6 +18,9 @@ export function settings(cut='waves'){
     gloss:cut==='cascade'?36:45,roots:32,tips:15,stiffness:53,damping:16,friction:100,wind:0,hold:cut==='cascade'?41:cut==='braid'?60:cut==='tail'?55:20,edits:[],zones:{},
     ...epicSettings(cut)}
 }
+export const validLockGroupName=name=>typeof name==='string'&&name.length>0&&name.length<=64&&
+  name.trim()===name&&!/[\x00-\x1f\x7f]/.test(name)
+
 // Check archives and saved projects before allocating buffers or replacing a working style.
 export function validateGroom(g,hasWig){
   const check=ok=>{if(!ok)throw Error('Invalid hairstyle data. Open a complete .hair style or bundled project.')}
@@ -39,9 +43,59 @@ export function validateGroom(g,hasWig){
   check(g.friction===undefined||num(g.friction,0,150))
   check(g.renderMode===undefined||g.renderMode==='hybrid'||g.renderMode==='strands')
   check(g.accent===undefined||typeof g.accent==='string'&&/^#[a-f0-9]{6}$/i.test(g.accent))
+  check(g.strandDetail===undefined||typeof g.strandDetail==='boolean')
+  check(g.adaptiveStrands===undefined||typeof g.adaptiveStrands==='boolean')
+  check(g.rootColor===undefined||typeof g.rootColor==='string'&&/^#[a-f0-9]{6}$/i.test(g.rootColor))
+  check(g.rootLength===undefined||num(g.rootLength,0,120))
+  check(g.rootFeather===undefined||num(g.rootFeather,1,80))
+  if(g.rootOffsets!==undefined){
+    check(Array.isArray(g.rootOffsets)&&g.rootOffsets.length===guides)
+    for(const offset of g.rootOffsets)check(num(offset,-120,120))
+  }
+  if(g.guideWidths!==undefined){
+    check(Array.isArray(g.guideWidths)&&g.guideWidths.length===guides)
+    for(const width of g.guideWidths)check(Number.isInteger(width)&&num(width,50,180))
+  }
+  check(g.strandDepth===undefined||num(g.strandDepth,0,100))
+  check(g.strandChroma===undefined||num(g.strandChroma,0,100))
+  check(g.tipFullness===undefined||num(g.tipFullness,0,100))
+  check(g.rootFade===undefined||num(g.rootFade,0,24))
+  if(g.lockGroups!==undefined){
+    check(Array.isArray(g.lockGroups)&&g.lockGroups.length<=128)
+    const names=new Set()
+    for(const group of g.lockGroups){
+      const name=group?.name,ids=group?.guides
+      check(validLockGroupName(name))
+      check(!names.has(name.toLowerCase()))
+      names.add(name.toLowerCase())
+      check(Array.isArray(ids)&&ids.length>0&&ids.length<=guides&&new Set(ids).size===ids.length)
+      for(const id of ids)check(Number.isInteger(id)&&num(id,0,guides-1))
+    }
+  }
   check(Array.isArray(g.edits))
-  let trimmed=false
+  let trimmed=false,refined=false
   for(const e of g.edits){
+    if(e?.op==='Refine'){
+      check(!refined&&validRefinement(e.locks,guides))
+      refined=true
+      continue
+    }
+    if(e?.op==='Shape'){
+      // Each selected guide stores its first changed station and XYZ
+      // displacements in hundredths of a millimetre. Never move the root.
+      check(Array.isArray(e.hits)&&e.hits.length>0&&e.hits.length<=guides)
+      const seen=new Set()
+      for(const hit of e.hits){
+        check(Array.isArray(hit)&&hit.length===2)
+        const [id,path]=hit
+        check(Number.isInteger(id)&&num(id,0,guides-1)&&!seen.has(id))
+        seen.add(id)
+        check(Array.isArray(path)&&Number.isInteger(path[0])&&num(path[0],1,N-1))
+        check(path.length===1+3*(N-path[0]))
+        for(const v of path)check(Number.isInteger(v)&&num(v,-50000,50000))
+      }
+      continue
+    }
     if(e?.op==='Scissors'){
       check(!trimmed&&Array.isArray(e.cuts)&&e.cuts.length>0&&e.cuts.length%2===0&&e.cuts.length<=2*(20000+guides))
       trimmed=true
@@ -412,7 +466,7 @@ export function style(base,s,roots){
   const {src}=base,out=new Float32Array(src.length),rng=random(3814)
   const holds=new Float32Array(src.length/stride),zones=new Uint8Array(holds.length)
   const edits=new Map()
-  for(const e of s.edits||[])if(e.op!=='Scissors'&&e.op!=='Tint'&&e.op!=='Untint')for(const [i,f] of e.hits){
+  for(const e of s.edits||[])if(e.op!=='Scissors'&&e.op!=='Tint'&&e.op!=='Untint'&&e.op!=='Refine')for(const [i,f] of e.hits){
     if(!edits.has(i))edits.set(i,[])
     edits.get(i).push([e,f])
   }
@@ -449,6 +503,10 @@ export function style(base,s,roots){
       out[k+1]+=b*.8*sin(PI*t)
       out[k+2]+=cos(phase+u*16)*r+b*Math.sign(out[k+2])*.48
       for(const [e,f] of edits.get(i)||[]){
+        if(e.op==='Shape'){
+          if(j>=f[0])for(let d=0;d<3;d++)out[k+d]+=f[1+(j-f[0])*3+d]*.00001
+          continue
+        }
         const fall=f*smooth(0,.24,t)*Math.exp(-((t-e.t)**2)/.16)
         if(e.op==='Comb'||e.op==='Grab')for(let d=0;d<3;d++)out[k+d]+=e.delta[d]*fall*(e.op==='Comb'?t:1)
         if(e.op==='Puff'){out[k]+=side*.019*fall;out[k+1]+=.017*fall}
@@ -527,6 +585,8 @@ export function children(base,styled,s,count=s.density){
   }
   if(combed&&!follow)inner=spreadUndercoat(out,false)
   if(inner)for(let i=0;i<count;i++)if(inner[i])shade[i]*=.73
+  const rows=refinementRows(s)
+  if(rows)refineFollowers(out,ids,styled.out,rows,stride)
   return {out,ids,shade,inner,widths}
 }
 

@@ -1,8 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {fitSafeHair} from '../../src/hair-studio/safe-hair.js'
-import {N,stride,guides} from '../../src/hair-studio/curves.js'
+import {fitSafeHair,portraitChoice} from '../../src/hair-studio/safe-hair.js'
+import {N,stride,guides,settings,validateGroom,accentMask} from '../../src/hair-studio/curves.js'
 import {scalpOrigin} from '../../src/hair-studio/scalp-field.js'
+import {fitDefaults,encodeAsset} from '../../src/hair-studio/import.js'
+import {motionSettings} from '../../src/motion/preview-rest-settings.js'
+import {readPortraitPigment,maxPigmentBytes} from '../../src/platform/portrait-pigment.js'
+import {readStyle} from '../../src/hair-studio/bake.js'
+import {includeHairNotice} from '../../src/hair-studio/export-terms.js'
+import {strFromU8,strToU8,zipSync} from 'fflate'
 
 // Source in mm, with roots on a spherical cap after registration.
 function sample(n,t){
@@ -93,4 +99,220 @@ test('invalid SAFE-Hair payloads fail before fitting, including corruption in un
   }
   points.fill(0,0,3*64)
   reject(buffer)
+})
+
+// A synthetic local result with two-byte color observations, indexed by
+// source ordinal. The deliberately scrambled follicle IDs are unrelated.
+function suffix(n){
+  const bytes=new Uint8Array(20+2*n)
+  new Uint32Array(bytes.buffer,0,4).set([0x31474950,0xe5cfbe,0x33261b,0x886648])
+  new DataView(bytes.buffer).setUint16(16,n,true)
+  bytes.set([18,24],18)
+  for(let i=0;i<n;i++)bytes.set([18,i%3?1:255],20+2*i)
+  return bytes
+}
+
+test('the negotiated palette survives ear exclusion, grouping, review and .hair roundtrip',()=>{
+  const n=20001,t=48,crossing=37
+  const {buffer,points,ids}=sample(n,t)
+  for(let j=20;j<=30;j++)points.set([79/.85,(j<25?55:-31)/.85,-28/.85],(crossing*t+j)*3)
+  const raw=fitSafeHair(buffer,radius)
+  assert.equal(raw.pigment,undefined)
+  assert.equal(portraitChoice({},raw.color,raw.pigment),undefined)
+  assert.deepEqual(raw.data.follicleIds,ids.filter((_,i)=>i!==crossing))
+  const tail=suffix(n)
+  const groups=Array.from({length:guides},()=>[])
+  for(let i=0;i<raw.data.links.length;i++){
+    const guide=raw.data.links[i],ordinal=i>=crossing?i+1:i
+    const mm=guide%6===0?4:guide%6===1?32:guide===2?65:18
+    const tint=guide%6===0?128:guide%6===1?255:1
+    groups[guide].push([mm,tint])
+    tail.set([mm,tint],20+2*ordinal)
+  }
+  const padded=new Uint8Array(buffer.byteLength+tail.length+2)
+  padded.set(new Uint8Array(buffer),1)
+  padded.set(tail,buffer.byteLength+1)
+  const full=padded.subarray(1,-1)
+  const {data,mapping,color,pigment}=fitSafeHair(full,radius)
+  assert.deepEqual(full.slice(buffer.byteLength),tail)
+  assert.deepEqual(encodeAsset(data),encodeAsset(raw.data))
+  assert.deepEqual(mapping,raw.mapping)
+  assert.equal(color,raw.color)
+  const groom={...settings('custom'),fit:{...fitDefaults,follow:false},strandOnly:true,pending:false,
+    renderMode:'strands',density:20000,edgeHeight:1425}
+  const original=structuredClone(groom),draft={groom,color}
+  const choice=portraitChoice(groom,color,pigment)
+  assert.equal(choice.enabled,false)
+  assert.equal(choice.lowlights,true)
+  assert.deepEqual(groom,original)
+  draft.color='#123456'
+  choice.select(draft,true)
+  assert.equal(choice.enabled,true)
+  assert.equal(draft.color,'#e5cfbe')
+  validateGroom(groom,true)
+  assert.deepEqual(motionSettings(groom),motionSettings(original))
+  assert.equal(groom.roots,0)
+  assert.equal(groom.tips,0)
+  assert.equal(groom.rootColor,'#33261b')
+  assert.equal(groom.rootLength,15)
+  assert.equal(groom.rootFeather,20)
+  assert.equal(groom.accent,'#886648')
+  const tint=accentMask(groom)
+  assert.equal(groom.edits.length,1)
+  for(let i=0;i<guides;i++){
+    const count=groups[i].length
+    const delta=i%6===0?-12:i%6===1?12:i===2?16:0
+    assert.equal(groom.rootOffsets[i],count>=3?delta:0)
+    assert.equal(tint[i],count>=3?[.5,1,0,0,0,0][i%6]:0)
+  }
+  const files={'style.json':strToU8(JSON.stringify({version:1,color:draft.color,groom})),
+    'wig.bin':new Uint8Array(encodeAsset(data))}
+  includeHairNotice(files,groom,data)
+  assert.match(strFromU8(files['TERMS.txt']),/SAFE-Hair.*Internal noncommercial research/)
+  const style=readStyle(zipSync(files,{level:0}))
+  assert.deepEqual(style.groom,groom)
+  assert.equal(style.color,draft.color)
+  assert.deepEqual(style.asset,files['wig.bin'])
+  draft.color='#234567'
+  groom.tipVariation=3
+  choice.select(draft,false)
+  assert.equal(draft.color,'#123456')
+  assert.deepEqual(groom,{...original,tipVariation:3})
+  choice.select(draft,true)
+  assert.equal(draft.color,'#234567')
+  assert.deepEqual(groom,{...style.groom,tipVariation:3})
+  assert.equal(style.groom.tipVariation,undefined)
+})
+
+test('repeated color choices preserve earlier shape edits and leave the proposal reusable',()=>{
+  const comb={op:'Comb',t:.5,delta:[.01,0,0],hits:[[1,.5]]}
+  const tint={op:'Tint',t:.5,delta:[0,0,0],hits:[[2,.8]]}
+  const original={...settings(),edits:[comb]}
+  const draft={color:'#123456',groom:structuredClone(original)}
+  const suggestion={color:'#ccbb99',groom:{accent:'#771133',edits:[tint],strandDetail:true}}
+  const choice=portraitChoice(draft.groom,draft.color,suggestion)
+  for(const enabled of [true,false,true,false]){
+    choice.select(draft,enabled)
+    assert.deepEqual(draft.groom.edits,enabled?[comb,tint]:[comb])
+    assert.deepEqual(motionSettings(draft.groom),motionSettings(original))
+    assert.deepEqual(suggestion.groom.edits,[tint])
+  }
+  assert.deepEqual(draft.groom,original)
+})
+
+test('duplicate followers cannot create their own lowlights or root variation',()=>{
+  const {buffer}=sample(guides,64),tail=suffix(guides)
+  tail[20]=65
+  const payload=new Uint8Array(buffer.byteLength+tail.length)
+  payload.set(new Uint8Array(buffer))
+  payload.set(tail,buffer.byteLength)
+  const {pigment}=fitSafeHair(payload,()=>120)
+  assert.deepEqual(pigment,{color:'#e5cfbe',groom:{strandDetail:true,roots:0,tips:0,rootColor:'#33261b',rootLength:18,rootFeather:24}})
+})
+
+test('optional PIG1 is exact, bounded and rejected before registration when malformed',()=>{
+  const n=guides,t=48,{buffer}=sample(n,t),tail=suffix(n)
+  const bad=bytes=>{
+    const payload=new Uint8Array(buffer.byteLength+bytes.length)
+    payload.set(new Uint8Array(buffer))
+    payload.set(bytes,buffer.byteLength)
+    assert.throws(()=>fitSafeHair(payload,()=>assert.fail('unexpected scalp lookup')),/portrait colors/)
+  }
+  bad(tail.slice(0,1))
+  bad(tail.slice(0,-1))
+  bad(new Uint8Array([...tail,0]))
+  for(const [i,v] of [[3,50],[7,1],[11,1],[15,1],[16,1],[18,3],[18,66],[19,5],[19,53],[20,3],[20,66],[18,24]]){
+    const copy=tail.slice()
+    copy[i]=v
+    bad(copy)
+  }
+  for(const field of [4,8,12]){
+    const copy=tail.slice()
+    new DataView(copy.buffer).setUint32(field,field===4?0:0xffffff,true)
+    bad(copy)
+  }
+  bad(tail.slice().fill(0,8,12))
+  bad(tail.slice().fill(0,12,16))
+  bad(tail.slice().fill(0,20+2*23))
+  const weak=tail.slice()
+  for(let i=11;i<n;i++)weak[21+i*2]=1
+  bad(weak)
+  for(let i=0;i<n;i++)weak[21+i*2]=255
+  bad(weak)
+  const view=new DataView(suffix(32768).buffer)
+  assert.equal(view.byteLength,maxPigmentBytes)
+  assert.equal(readPortraitPigment(view,0,32768,64).rows.length,65536)
+  for(const [count,steps] of [[32768,24],[32769,64],[479,64]])
+    assert.throws(()=>readPortraitPigment(view,0,count,steps),/portrait colors/)
+})
+
+test('discard a palette if the 20k budget removes its support',()=>{
+  const n=20024,{buffer}=sample(n,48),tail=suffix(n)
+  const used=new Set(Array.from({length:20000},(_,i)=>Math.floor(i*n/20000)))
+  tail.fill(0,12,16)
+  for(let i=0;i<n;i++)tail.set([used.has(i)?0:18,0],20+2*i)
+  const payload=new Uint8Array(buffer.byteLength+tail.length)
+  payload.set(new Uint8Array(buffer))
+  payload.set(tail,buffer.byteLength)
+  const {color,pigment}=fitSafeHair(payload,radius)
+  assert.equal(color,'#05219a')
+  assert.equal(pigment,undefined)
+  // Keep the roots while dropping almost all the lowlight evidence.
+  const low=suffix(n)
+  for(let i=0;i<n;i++)low[21+i*2]=used.has(i)?1:255
+  payload.set(low,buffer.byteLength)
+  const rootOnly=fitSafeHair(payload,radius).pigment
+  assert.equal(rootOnly.groom.rootColor,'#33261b')
+  assert.equal(rootOnly.groom.accent,undefined)
+  assert.equal(rootOnly.groom.edits,undefined)
+})
+
+test('review copies the current finish without binding its locks or disturbing the new solve',()=>{
+  const groom={...settings('custom'),fit:{...fitDefaults},strandOnly:true,pending:false,
+    width:120,density:20000,renderMode:'strands',endHeight:1250}
+  const draft={color:'#201511',groom},before=structuredClone(draft)
+  const look={hair:'studio',hairColor:'#dabf76',groom:{...settings('waves'),strandDetail:true,
+    width:47,gloss:34,strandChroma:79,rootFade:6,tipFullness:71,rootColor:'#341911',rootLength:23,rootFeather:9,
+    strandDepth:91,rootOffsets:[1,2],lockGroups:[{name:'Sides',guides:[3,5]}],guideWidths:[81,78],
+    edits:[{op:'Pin',hits:[[1,1]]}],stiffness:99}}
+  const choice=portraitChoice(groom,draft.color,undefined,look)
+  assert.equal(choice.hasPortrait,false)
+  assert.equal(choice.hasFinish,true)
+  assert.equal(choice.useFinish,false)
+  assert.deepEqual(draft,before)
+  choice.select(draft,false,true)
+  assert.equal(draft.color,look.hairColor)
+  for(const key of ['width','gloss','strandDetail','rootFade','tipFullness','rootColor','rootLength','rootFeather','strandDepth','strandChroma'])
+    assert.equal(groom[key],look.groom[key],key)
+  for(const key of ['rootOffsets','guideWidths','lockGroups','libraryId'])assert.equal(key in groom,false)
+  assert.deepEqual(motionSettings(groom),motionSettings(before.groom))
+  validateGroom(groom,true)
+  draft.color='#123456'
+  choice.select(draft,false,false)
+  assert.deepEqual(draft,before)
+  choice.select(draft,false,true)
+  assert.equal(draft.color,'#123456')
+  assert.equal(look.hairColor,'#dabf76')
+  assert.equal(portraitChoice(groom,draft.color,null,{...look,hair:'none'}),undefined)
+})
+
+test('portrait pigment overrides the current palette independently of strand shading',()=>{
+  const groom=settings('waves'),draft={color:'#675645',groom},original=structuredClone(draft)
+  const look={hair:'studio',hairColor:'#aabbcc',groom:{...settings('tail'),strandDetail:true,width:67,rootColor:'#804000',rootLength:17,gloss:25}}
+  const match={color:'#debd76',groom:{rootColor:'#151515',rootLength:13,rootOffsets:[4],strandDetail:true,edits:[{op:'Tint',hits:[[0,.7]]}]}}
+  const choice=portraitChoice(groom,draft.color,match,look)
+  choice.select(draft,true,true)
+  assert.equal(groom.rootColor,match.groom.rootColor)
+  assert.equal(groom.width,67)
+  assert.equal(groom.edits.length,1)
+  draft.color='#345678'
+  choice.select(draft,true,false)
+  assert.equal(draft.color,'#345678')
+  assert.equal(groom.width,original.groom.width)
+  choice.select(draft,false,true)
+  assert.equal(groom.rootColor,look.groom.rootColor)
+  assert.equal(groom.edits.length,0)
+  assert.equal('rootOffsets' in groom,false)
+  choice.select(draft,false,false)
+  assert.deepEqual(draft,original)
 })

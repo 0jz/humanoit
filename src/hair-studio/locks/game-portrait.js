@@ -1,9 +1,9 @@
-import {Color,MathUtils,Vector3} from 'three'
-import {defaultAccent,N} from '../curves.js'
+import {MathUtils,Vector3} from 'three'
+import {N} from '../curves.js'
 import {scalpOrigin} from '../scalp-field.js'
 import {buildCards} from './cards.js'
 import {portraitStrands} from './portrait-strands.js'
-import {assembleGameGlb,dye,png} from './game-glb.js'
+import {assembleGameGlb,lockPigment,png} from './game-glb.js'
 import {gameRig} from './game-rig.js'
 
 const budget=64000,size=2048,detailSize=128
@@ -49,10 +49,9 @@ function strandEdge(){
   return [png(detailSize,data,true),png(detailSize,orientation)]
 }
 
-function paintMesh(g,bake,look,paint){
+function paintMesh(g,bake,look,{tint,pigment}){
   const {frames}=bake.rig,{groom}=look
   const detail=!!g.fiberIds,n=g.lockIds.length
-  const tint=new Color(look.hairColor),accent=new Color(groom.accent??defaultAccent),color=new Color()
   const lightness=smoothstep(Math.max(tint.r,tint.g,tint.b),.04,.58)
   const {visibility,sheen}=bake.optics??{}
   const positions=g.positions.slice(),normals=new Float32Array(3*n),colors=new Uint8Array(4*n)
@@ -88,7 +87,7 @@ function paintMesh(g,bake,look,paint){
     const bounce=.925+.15*face+.155*crown
     const seed=detail?Math.sin(189.73*g.fiberIds[i]):Math.sin(27.81*id)
     const variation=detail ? 1+.19*seed : 1+.065*seed
-    color.copy(tint).lerp(accent,paint[id]*smoothstep(t,.14,.44))
+    const color=pigment(id,t,frames.arcLengths[station],g.fiberIds?.[i])
       .multiplyScalar(Math.max(.08,root)*tip*variation*(.67+.47*light)*(detail?1:1.18)*bounce)
     const boost=1+lightness*(.26+.55*crown+.27*face)
     colors[4*i]=byte(1-Math.max(0,1-color.r)**boost)
@@ -147,10 +146,10 @@ function paintMesh(g,bake,look,paint){
 export async function portraitGlb(bake,fibers,look,clip){
   const cards=buildCards({...fibers,cut:look.groom.cut},bake.clusters,bake.rig.frames,
     {size,vertexBudget:34000,hybrid:true,minRows:11,widthScale:.94,diameter:.000155})
-  const detail=portraitStrands(bake,fibers,{vertexBudget:budget-cards.lockIds.length,radius:.00015})
+  const detail=portraitStrands(bake,fibers,{vertexBudget:budget-cards.lockIds.length,radius:.00015,guideWidths:look.groom.guideWidths})
   const meshes=detail.count?[cards,detail]:[cards]
   const rig=gameRig(bake,clip,true,{portrait:true})
-  const paint=dye(bake,fibers,look)
+  const paint=lockPigment(bake,fibers,look)
   const gloss=(look.groom.gloss??35)*.01
   const images=strandMaps(cards.atlas,look.groom)
   if(detail.count)images.push(...strandEdge())

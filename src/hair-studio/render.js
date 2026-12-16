@@ -1,6 +1,11 @@
+import {strandLookahead} from './strand-lookahead.js'
 import * as T from 'three'
+import {detailGeometry,detailUniforms,detailGLSL,detailDefaults,releaseDetail,updateGuideFinish} from './strand-detail.js'
+import {strandOrder} from './strand-spans.js'
+import {adaptiveStrands,canReduce,strandPreview} from './strand-preview.js'
+import {pixelsPerMetre} from './strand-budget.js'
 import {origin,size,cell} from './contact.js'
-import {scalpOrigin} from './scalp-field.js'
+import {scalpOrigin,scalpProjectionGLSL} from './scalp-field.js'
 import {fitHeadwear,headwearGLSL} from './headwear.js'
 import {keyVector} from '../studio/rig-light.js'
 import {N,stride,children,accentMask,defaultAccent} from './curves.js'
@@ -150,15 +155,18 @@ function ribbonOrder(geometry,{out,ids,inner,times},guideSamples){
   }
 }
 
-export function strands(base,styled,s,field,fibers=children(base,styled,s),contact){
+export function strands(base,styled,s,field,fibers=children(base,styled,s),contact,viewport){
   const count=fibers.ids.length,dye=accentMask(s)
   const sortDepth=s.cut==='cascade'||(s.cut==='custom'&&!!contact)
-  const shared=!!(base.anchors&&fibers.widths&&!fibers.times&&!sortDepth&&!fibers.inner?.some(Boolean))
+  let fine=!!s.strandDetail,finish=s
+  const canShare=!!(base.anchors&&fibers.widths&&!fibers.times&&!sortDepth&&!fibers.inner?.some(Boolean))
+  let shared=canShare&&!fine
   const wispStart=base.wispStart
   const motion=new T.DataTexture(new Float32Array(styled.out.length/3*4),N,styled.out.length/stride,T.RGBAFormat,T.FloatType)
   motion.needsUpdate=true
   let restVersion=motion.version
   function resetMotion(){
+    stopLookahead()
     if(restVersion===motion.version)return
     motion.image.data.fill(0)
     motion.needsUpdate=true
@@ -168,7 +176,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   skin.magFilter=skin.minFilter=T.LinearFilter
   skin.wrapS=T.RepeatWrapping
   skin.needsUpdate=true
-  const viewport=new T.Vector4()
+  const viewportSize=new T.Vector4()
   const volume=new T.Data3DTexture(contact?.data??new Uint8Array([255]),...(contact?size:[1,1,1]))
   volume.format=T.RedFormat;volume.magFilter=volume.minFilter=T.LinearFilter;volume.needsUpdate=true
   const rows=Math.ceil(count*N/1024)
@@ -180,7 +188,9 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     volume.image.data=field.data
     volume.needsUpdate=true
   }
-  function useContact(data,slots){
+  let ticket,lookahead,lastCamera
+  function useContact(data,slots,key){
+    ticket=key
     // 0 live drape, 1 dense clip, 2 compact clip, 3 clip with no contacts.
     const mode=!data?0:!slots?1:slots.length?2:3
     const height=(data?.length??0)/4096
@@ -189,6 +199,8 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     if(invalidCompact||(mode===1&&height!==rows)||(mode===3&&height!==0))
       throw Error('Hair contacts changed during playback. Rebuild Dynamic.')
     const {offsetMode,offsets,slotMap}=uniforms
+    // Compact and dense offsets can change without changing the guide field.
+    if(fine&&(mode===1||mode===2||offsetMode.value===1||offsetMode.value===2))motionVersion=undefined
     offsetMode.value=mode
     if(directory!==slots){
       if(slotMap.value!==emptySlots)slotMap.value.dispose()
@@ -215,18 +227,20 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     offsets.value.needsUpdate=true
   }
   const uniforms={useTaper:{value:!!fibers.widths},offsetMode:{value:0},offsets:{value:emptyOffsets},slotMap:{value:emptySlots},bodyField:{value:volume},fieldOrigin:{value:new T.Vector3(...origin)},fieldSize:{value:new T.Vector3(...size)},skinRadius:{value:skin},skinOrigin:{value:new T.Vector3(...scalpOrigin)},viewportHeight:{value:1},motion:{value:motion},tint:{value:new T.Color()},accent:{value:new T.Color()},finish:{value:new T.Vector4()},sun:{value:new T.Vector3()},power:{value:1}}
+  Object.assign(uniforms,detailUniforms())
   uniforms.moving={value:false}
   uniforms.hairCover={value:new T.Vector4()}
-  if(shared){
+  if(canShare){
     uniforms.centers={value:null}
     uniforms.wide={value:false}
   }
   // The hair is one batch. Keep depth testing against skin and clothes, but
   // let neighboring fibers contribute fractional coverage to the same pixel.
-  const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms,
-    defines:{CLOSE_CROP:!!base.closeCrop,SHARED_RIBBON:shared},
+  const material=new T.ShaderMaterial({side:T.DoubleSide,uniforms,lights:fine,
+    defines:{CLOSE_CROP:!!base.closeCrop,SHARED_RIBBON:shared,FINE_STRANDS:fine,FIBER_SHAPE:!!(fibers.widths||fibers.times)},
     transparent:true,depthWrite:false,forceSinglePass:true,
     vertexShader:`
+      #ifndef FINE_STRANDS
       attribute float accentWeight;
       #ifdef SHARED_RIBBON
       attribute vec3 fiber;
@@ -237,13 +251,19 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
       attribute vec3 axis;
       attribute vec4 strand;
       #endif
+      #endif
       uniform bool moving;
-      uniform sampler2D motion,skinRadius,offsets;
+      uniform sampler2D motion,skinRadius,offsets,rootLengths;
+      uniform bool hasGuideWidths;
       uniform int offsetMode;
       uniform bool useTaper;
       uniform highp usampler2D slotMap;
       uniform highp sampler3D bodyField;
       uniform vec3 skinOrigin,fieldOrigin,fieldSize;
+      uniform vec4 finish;
+      uniform vec3 tint,accent,sun;
+      uniform float power;
+      ${detailGLSL}
       ${headwearGLSL}
       float gap(vec3 q){return (textureLod(bodyField,q,0.).r*255.-128.)*.0005;}
       vec3 drape(vec3 p){
@@ -266,7 +286,8 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         return p;
         #endif
       }
-      vec3 outsideSkin(vec3 point,int j){
+      ${scalpProjectionGLSL}
+      vec3 outsideSkin(vec3 point,float station){
         vec3 r=point-skinOrigin;
         #ifdef CLOSE_CROP
         // A radial lookup cannot distinguish hair behind the ear from
@@ -274,21 +295,26 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         if(r.y<.018&&r.z<.043)return point;
         #endif
         float len=length(r);
-        if(j==0||len>.2||len<1.e-6||r.y<-.135)return point;
-        vec2 uv=vec2(.5+atan(r.x,r.z+.0000001)/6.2831853,.5+atan(r.y,length(r.xz))/3.14159265);
-        float clearance=mix(.00055,.0028,smoothstep(0.,4.,float(j)));
+        if(station==0.||len>.2||len<1.e-6||r.y<-.135)return point;
+        // A rounded-up index jumps to the next clearance at the start of
+        // every span. Keep the original knot clearances and blend between them.
+        float clearance=mix(.00055,.0028,smoothstep(0.,4.,station));
         if(useTaper)clearance*=min(1.,abs(strand.z));
-        float radius=.2*textureLod(skinRadius,uv,0.).r+clearance;
-        return fitToScalp(point,r,len,radius);
+        return projectScalp(point,r,len,clearance);
       }
-      uniform vec4 finish;
       uniform float viewportHeight;
-      uniform vec3 tint,accent,sun;
-      uniform float power;
       varying vec4 fiberColor;
       varying vec2 hair;
+      #ifdef FINE_STRANDS
+      varying vec3 curveOffset;
+      #endif
       void main(){
-        #ifdef SHARED_RIBBON
+        #ifdef FINE_STRANDS
+        vec3 position,axis;
+        float station,arc,fade;
+        sampleFiber(position,axis,station,arc,fade);
+        float t=station/23.;
+        #elif defined(SHARED_RIBBON)
         int j=gl_VertexID/2;
         // Collapse omitted knots onto the previous endpoint. Every third
         // knot is retained, so two steps reproduce the wide index stream.
@@ -313,24 +339,59 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
           vec3 a0=texelFetch(motion,ivec2(k,i),0).xyz;
           vec3 a1=texelFetch(motion,ivec2(min(k+1,23),i),0).xyz;
           p+=mix(a0,a1,fract(strand.y));
-          d=a1-texelFetch(motion,ivec2(max(k-1,0),i),0).xyz;
+          vec3 prevMove=texelFetch(motion,ivec2(max(k-1,0),i),0).xyz;
+          #ifdef FINE_STRANDS
+          // The curve derivative is per follower chord. A trimmed chord
+          // covers a fraction of a guide step, even during playback.
+          vec3 nextMove=texelFetch(motion,ivec2(min(k+2,23),i),0).xyz;
+          vec3 d0=(a1-prevMove)*(k==0||k==23?1.:.5);
+          vec3 d1=(nextMove-a0)*(k>=22?1.:.5);
+          d=guideStep*mix(d0,d1,fract(strand.y));
+          #else
+          d=a1-prevMove;
+          #endif
         }
+        #ifdef FINE_STRANDS
+        if(offsetMode==0&&station>0.)p=drape(p);
+        #else
         if(offsetMode==1||offsetMode==2){
           int id=sampleId;
           if(offsetMode==2)id=int(texelFetch(slotMap,ivec2(id%1024,id/1024),0).r)-1;
-          if(id>=0)p+=(texelFetch(offsets,ivec2(id%1024,id/1024),0).xyz*255.-128.)*.001;
+          if(id>=0)p+=(floor(texelFetch(offsets,ivec2(id%1024,id/1024),0).xyz*255.+.5)-128.)*.001;
         }else if(offsetMode==0&&j>0)p=drape(p);
-        vec4 mv=modelViewMatrix*vec4(outsideSkin(p,j),1.);
+        float station=float(j);
+        float t=station/23.;
+        #endif
+        vec4 mv=modelViewMatrix*vec4(outsideSkin(p,station),1.);
         vec3 T=normalize(mat3(modelViewMatrix)*(axis+d)+vec3(1.e-8));
         vec3 V=isOrthographic?vec3(0.,0.,1.):normalize(-mv.xyz);
-        float t=float(j)/23.;
         vec3 lateral=normalize(cross(T,V)+vec3(1.e-8));
-        float width=finish.x*abs(strand.z)*(1.-.95*smoothstep(.69,1.,t));
+        float width=finish.x*abs(strand.z);
+        if(hasGuideWidths)width*=texelFetch(rootLengths,ivec2(int(strand.x),1),0).r;
+        #ifndef FINE_STRANDS
+        width*=1.-.95*smoothstep(.69,1.,t);
+        #endif
         // Project a physical half-width into the active framebuffer, then
         // expand the silhouette by a filter radius on either side.
         float px=.5*viewportHeight*projectionMatrix[1][1]/(isOrthographic?1.:max(.001,-mv.z));
         float radius=width*px;
+        #ifdef FINE_STRANDS
+        // Stay on the original strand at both ends. Expand the strip just
+        // enough for the fragment filter to follow the intervening curve.
+        vec2 bend=vec2(0.);
+        if(curveWord!=0u){
+          if(spatialSpan){
+            int b=int(curveWord);
+            vec3 arch=vec3(b<<2>>22,b<<12>>22,b<<22>>22)*(4./511.);
+            bend.x=dot(lateral,mat3(modelViewMatrix)*arch)*px/${pixelsPerMetre}.;
+          }else bend=(8./${pixelsPerMetre}.)*unpackSnorm2x16(curveWord)*length(modelViewMatrix[0].xyz)*px;
+        }
+        curveOffset=vec3(float(gl_VertexID/2),bend);
+        float extension=max(0.,sign(strand.z)*bend.x)+.385*abs(bend.y);
+        float edge=sign(strand.z)*(radius+1.12+extension);
+        #else
         float edge=sign(strand.z)*(radius+.72);
+        #endif
         mv.xyz+=lateral*(edge/px);
         vec3 F=normalize(mat3(modelViewMatrix)*vec3(position.x,max(.0,position.y-1.61),position.z-.01)+vec3(1.e-8));
         // Evaluate lighting at guide samples. The expanded ribbons put most
@@ -338,6 +399,10 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         hair=vec2(edge,radius);
         gl_Position=projectionMatrix*mv;
         vec3 l=normalize(mat3(viewMatrix)*sun),v=V,n=F;
+        #ifdef FINE_STRANDS
+        vec3 c=shadeFiber(position,T,n,l,v,t,arc);
+        fiberColor=vec4(c,fade);
+        #else
         float facing=clamp(dot(n,l)*.55+.54,.09,1.);
         float diffuse=sqrt(max(0.,1.-pow(abs(dot(T,l)),2.)));
         float h=dot(T,normalize(l+v));
@@ -355,52 +420,123 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         float visibility=mix(.28,1.,smoothstep(-.42,.28,facingView));
         visibility*=mix(smoothstep(-.08,.2,facingView),1.,smoothstep(.15,.42,t));
         fiberColor=vec4(c*occlusion*strand.w*power*.87,mix(visibility,1.,smoothstep(.53,.84,t)));
+        #endif
       }`,
     fragmentShader:`
       varying vec4 fiberColor;
       varying vec2 hair;
+      #ifdef FINE_STRANDS
+      varying vec3 curveOffset;
+      #endif
       void main(){
-        // Integral of a box filter across the strand. Subpixel hairs keep
-        // their optical weight without an alpha cutoff or a stochastic mask.
+        // Integrate coverage between both edges. The smooth parabolic
+        // kernel retains the width of a subpixel fiber as it crosses a pixel.
         float r=hair.y;
+        #ifdef FINE_STRANDS
+        float t=curveOffset.x;
+        float x=hair.x-4.*t*(1.-t)*(curveOffset.y+(2.*t-1.)*curveOffset.z);
+        vec2 u=clamp(.5+vec2(x+r,x-r)/2.24,0.,1.);
+        vec2 integral=u*u*(3.-2.*u);
+        float coverage=integral.x-integral.y;
+        #else
         float coverage=clamp(min(2.*r,r+.72-abs(hair.x))/1.44,0.,1.);
+        #endif
         gl_FragColor=vec4(fiberColor.rgb,coverage*fiberColor.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`})
-  const geometry=()=>shared?sharedRibbon(fibers,dye,uniforms.centers):ribbons(fibers,dye,wispStart)
+  function geometry(){
+    updateGuideFinish(uniforms,finish,fine)
+    return fine?detailGeometry(fibers,dye,wispStart,uniforms):shared?sharedRibbon(fibers,dye,uniforms.centers):ribbons(fibers,dye,wispStart)
+  }
   const mesh=new T.Mesh(geometry(),material)
   // Picking uses the fitted centerlines, never the shader-expanded strip.
-  if(shared)mesh.raycast=()=>{}
+  if(canShare||fine)mesh.raycast=()=>{}
   mesh.name='Hair Studio fibers'
   mesh.frustumCulled=false
   mesh.renderOrder=3
-  const direction=sortDepth?new T.Vector3(0,0,1):null
+  let direction=sortDepth||fine?new T.Vector3(0,0,1):null
   const centre=new T.Vector3(),axis=new T.Vector3(),orientation=new T.Matrix4()
   let playback=false,wide=false,motionVersion
-  const guideSamples=sortDepth?motion.image.data.length/4:0
-  const makeOrder=()=>shared?far=>{uniforms.wide.value=far}:ribbonOrder(mesh.geometry,fibers,guideSamples)
-  let order=makeOrder()
-  function applyOrder(){
-    order(wide,direction,motion.image.data)
+  const guideSamples=motion.image.data.length/4
+  function makeOrder(){
+    if(fine)return strandOrder(mesh.geometry,fibers,guideSamples,uniforms.orderedSpans,skipWide)
+    if(shared)return far=>{uniforms.wide.value=far}
+    return ribbonOrder(mesh.geometry,fibers,direction?guideSamples:0)
+  }
+  let order=makeOrder(),preview,reduced=false,borrowed=0
+  function restorePreview(){
+    if(!borrowed)return
+    mesh.geometry.instanceCount=borrowed
+    uniforms.orderedSpans.value=preview.order.texture
+    borrowed=0
+  }
+  function prepareOrder(world,sample,slots){
+    if(!playback||!reduced||!lastCamera||!preview?.ready||preview.order.transition.pending)return
+    const m=orientation.multiplyMatrices(lastCamera.matrixWorldInverse,world).elements
+    axis.set(m[2],m[6],m[10]).normalize()
+    lookahead??=strandLookahead(fibers,guideSamples)
+    return lookahead.request(preview.order.transition.target,axis,sample,slots)
+  }
+  function stopLookahead(){
+    lookahead?.dispose()
+    lookahead=ticket=null
+  }
+  function releasePreview(){
+    stopLookahead()
+    restorePreview()
+    preview?.dispose()
+    preview=null
+    if(reduced)motionVersion=undefined
+    reduced=false
+  }
+  function applyOrder(stillAxis){
+    const mode=uniforms.offsetMode.value
+    const offsets=mode===1||mode===2?uniforms.offsets.value.image.data:null
+    const slots=mode===2?directory:null
+    if(stillAxis){
+      borrowed=mesh.geometry.instanceCount
+      order(false,stillAxis,motion.image.data,offsets,slots)
+      return
+    }
+    if(reduced){
+      const delta=motion.version!==restVersion?motion.image.data:null
+      mesh.geometry.instanceCount=lookahead?.consume(ticket,preview.order,direction)??
+        preview.order.sort(direction,delta,offsets,slots)
+      uniforms.orderedSpans.value=preview.order.texture
+    }else order(wide,direction,motion.image.data,offsets,slots)
     motionVersion=motion.version
   }
-  applyOrder()
+  function initializeOrder(){
+    if(viewport&&canReduce(order)&&adaptiveStrands(finish)&&typeof Worker!=='undefined'){
+      // The first camera selects either the small preview or a full still.
+      mesh.geometry.instanceCount=0
+      motionVersion=undefined
+    }else applyOrder()
+  }
+  initializeOrder()
   // The library mannequin borrows these buffers with its own camera and
   // neutral motion. Leave the active viewport's draw range and order intact.
   function withPortraitOrder(camera,still,draw){
     if(!direction&&!wide)return draw()
+    if(reduced)borrowed=mesh.geometry.instanceCount
     try{
       order(false,direction&&camera.getWorldDirection(axis).negate(),still)
       return draw()
-    }finally{applyOrder()}
+    }finally{
+      if(reduced)restorePreview()
+      else applyOrder()
+    }
   }
   function suspend(){
     if(!order)return false
+    releasePreview()
     const geometry=mesh.geometry
     // Three needs every attribute still attached when it deletes GL buffers.
     // Also release arrays from any geometry retained by a cached render list.
     geometry.dispose()
+    if(fine)order.dispose()
+    releaseDetail(uniforms)
     if(shared){
       uniforms.centers.value.dispose()
       uniforms.centers.value=null
@@ -415,23 +551,57 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     if(order)return false
     mesh.geometry=geometry()
     order=makeOrder()
-    applyOrder()
+    initializeOrder()
     return true
+  }
+  const frustum=new T.Frustum(),projection=new T.Matrix4()
+  let bounds,culled
+  mesh.onAfterRender=()=>{
+    if(culled!==undefined){mesh.geometry.instanceCount=culled;culled=undefined}
+    restorePreview()
   }
   mesh.onBeforeRender=(renderer,scene,camera)=>{
     if(!order)return
+    restorePreview()
     uniforms.moving.value=motion.version!==restVersion
-    const height=uniforms.viewportHeight.value=renderer.getCurrentViewport(viewport).w
-    let far=false
-    if(playback){
+    // The instanced strip itself has no useful world bounds. Only use
+    // fitted centrelines for a resting groom, never a swinging or baked one.
+    if(fine&&viewport&&camera?.userData?.previewScale&&camera.userData.studioViewport&&!playback&&!uniforms.moving.value&&
+       !uniforms.offsetMode.value&&mesh.geometry.isInstancedBufferGeometry){
+      bounds??=mesh.geometry.boundingBox.clone().expandByScalar(.055)
+      projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(mesh.matrixWorld)
+      if(!frustum.setFromProjectionMatrix(projection).intersectsBox(bounds)){
+        culled=mesh.geometry.instanceCount
+        mesh.geometry.instanceCount=0
+        return
+      }
+    }
+    const height=uniforms.viewportHeight.value=renderer.getCurrentViewport(viewportSize).w
+    let far=false,density
+    if(playback||direction&&camera.userData?.studioViewport){
       centre.fromArray(scalpOrigin).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
-      const px=.1*height*camera.projectionMatrix.elements[5]/(camera.isOrthographicCamera?1:Math.max(.01,-centre.z))
-      far=px<(wide?285:245)
+      density=.5*height*camera.projectionMatrix.elements[5]*mesh.matrixWorld.getMaxScaleOnAxis()/
+        (camera.isOrthographicCamera?1:Math.max(.01,-centre.z))
+      if(playback)far=.2*density<(wide?285:245)
     }
     if(direction){
       // Camera translation changes every depth by the same amount.
       const m=orientation.multiplyMatrices(camera.matrixWorldInverse,mesh.matrixWorld).elements
       axis.set(m[2],m[6],m[10]).normalize()
+      if(reduced&&!camera.userData?.studioViewport)return applyOrder(axis)
+      const live=camera.userData?.studioViewport&&viewport&&canReduce(order)&&adaptiveStrands(finish)
+      if(live){
+        lastCamera=camera
+        if(!preview&&typeof Worker!=='undefined'&&viewport.body())
+          preview=strandPreview(fibers,guideSamples,uniforms,order.subdivisions,styled,field,contact,viewport)
+        const moving=playback||uniforms.moving.value||uniforms.offsetMode.value!==0
+        // Keep asynchronous view keys independent of temporary render sizes.
+        const scale=camera.userData.previewScale||1
+        if(preview?.select(axis,moving,finish,density/scale,scale<1))motionVersion=undefined
+      }
+      const next=!!(live&&preview?.ready)
+      if(next!==reduced){reduced=next;motionVersion=undefined}
+      if(reduced)far=false
       if(far===wide&&motionVersion===motion.version&&direction.distanceToSquared(axis)<1e-16)return
       direction.copy(axis)
     }else if(far===wide)return
@@ -461,6 +631,12 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     dye.set(next)
     hasDye=dye.some(Boolean)
     if(!order)return
+    if(fine){
+      const map=uniforms.fiberInfo.value
+      for(let i=0;i<count;i++)map.image.data[4*i+2]=dye[fibers.ids[i]]
+      map.needsUpdate=true
+      return
+    }
     const accent=mesh.geometry.attributes.accentWeight,mask=accent.array
     const copies=shared?1:N*2
     for(let i=0;i<count;i++)mask.fill(Math.round(255*dye[fibers.ids[i]]),i*copies,(i+1)*copies)
@@ -468,12 +644,35 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   }
   function update(look,dynamic=false){
     fitHeadwear(uniforms.hairCover.value,look.hairCover)
+    if(!dynamic&&lookahead)stopLookahead()
     playback=dynamic
     if(!playback&&wide){
       wide=false
       if(order)applyOrder()
     }
     const opt=look.groom
+    finish=opt
+    if(preview&&!adaptiveStrands(opt))releasePreview()
+    if(fine!==!!opt.strandDetail){
+      const visible=suspend()
+      fine=!!opt.strandDetail
+      shared=canShare&&!fine
+      direction=sortDepth||fine?new T.Vector3(0,0,1):null
+      material.lights=fine
+      material.defines.FINE_STRANDS=fine
+      material.defines.SHARED_RIBBON=shared
+      material.needsUpdate=true
+      mesh.raycast=canShare||fine?()=>{}:T.Mesh.prototype.raycast
+      if(visible)resume()
+    }
+    const clay=look.shade==='clay'||look.shade==='rig'
+    uniforms.rootDye.value.set(clay?'#aaa8ae':opt.rootColor??detailDefaults.rootColor)
+    if(order)updateGuideFinish(uniforms,opt,fine)
+    uniforms.rootFeather.value=(opt.rootFeather??detailDefaults.rootFeather)*.001
+    uniforms.shadowDepth.value=(opt.strandDepth??detailDefaults.strandDepth)*.01
+    uniforms.tipFullness.value=(opt.tipFullness??detailDefaults.tipFullness)*.01
+    uniforms.rootFade.value=(opt.rootFade??detailDefaults.rootFade)*.001
+    uniforms.chromaResponse.value.set(clay?0:(opt.strandChroma??detailDefaults.strandChroma)*.01,2**-(look.exposure||0))
     updateAccent(opt)
     keyVector(uniforms.sun.value,look)
     uniforms.power.value=2**(look.exposure||0)*(.45+.55*(look.keyPower??100)/100)
@@ -481,7 +680,12 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     uniforms.accent.value.set(look.shade==='clay'||look.shade==='rig'?'#aaa8ae':opt.accent??defaultAccent)
     uniforms.finish.value.set(.0000021*opt.width,opt.gloss*.01,opt.roots*.01,opt.tips*.025)
   }
-  return {fibers,mesh,guides,motion,resetMotion,paint,update,useContact,useSurface,suspend,resume,withPortraitOrder,get suspended(){return !order},dispose(){
+  return {fibers,mesh,guides,motion,resetMotion,paint,update,useContact,useSurface,prepareOrder,suspend,resume,withPortraitOrder,
+    get orderStats(){return lookahead?.stats},
+    get canReduce(){return canReduce(order)},
+    get reduced(){return reduced},
+    get refining(){return !!preview?.order.transition.pending},
+    get suspended(){return !order},dispose(){
     useContact()
     volume.dispose();emptySlots.dispose();emptyOffsets.dispose()
     mesh.removeFromParent();guides.removeFromParent();motion.dispose();skin.dispose();material.dispose();suspend();lineGeom.dispose();lineMat.dispose()

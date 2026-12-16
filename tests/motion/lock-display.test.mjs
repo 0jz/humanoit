@@ -151,3 +151,40 @@ test('a paused scrub retries until the requested lock pose is ready',t=>{
   assert.equal(scrub().preview.motion[0],30)
   assert.equal(player.buffering,false)
 })
+
+test('dense motion keeps the displayed sample attached and recovers hidden normals on demand',t=>{
+  const count=48000,positions=new Float32Array(count*3)
+  positions.set(triangle(1))
+  const keys=[key(0),key(1),key(2)]
+  for(const frame of keys)frame.positions[6]=positions.slice()
+  const dense=[{meshes:[{...layouts[0].meshes[0],count,attributes:{}}]}]
+  for(const frame of keys)frame.strain=[null]
+  const decode=previewDecoder(body,keys,dense,1)
+  const first=decode({index:0})
+  const model={positions:body.anchor,joints:vector(0),values:vector(0),rotations:key(0).rotations,
+    head:{anchor:vector(0),teeth:vector(0),eyeLeft:vector(0),eyeRight:vector(0),lashes:vector(0),raw:vector(0)}}
+  let request
+  const client={postMessage(message,transfer){request=structuredClone(message,{transfer})},release(){}}
+  const player=openPreview(body,model,[{id:1}],client,{fps:1,count:3,layouts:dense},first)
+  t.after(()=>player.dispose())
+  const mesh=player.pose(0).preview.group.children[0]
+  const {position,normal}=mesh.geometry.attributes
+  assert.equal(position.array.buffer,first.buffer)
+  assert.ok(mesh.frustumCulled)
+  assert.equal(position.array[0],1)
+  mesh.userData.outOfView=true
+  client.onmessage({data:decode(request)})
+  player.pose(1)
+  assert.equal(first.buffer.byteLength,0)
+  assert.deepEqual(request.hidden,[1])
+  const deferred=decode(request)
+  assert.deepEqual(deferred.deferred,[0])
+  deferred.shading[0].fill(-7)
+  client.onmessage({data:deferred})
+  player.pose(2)
+  assert.equal(deferred.shading[0][0],-7)
+  assert.equal(position.array[0],1)
+  assert.equal(normal.array[0],1)
+  assert.equal(deferred.shading[0][0],1)
+  assert.equal(mesh.geometry.attributes.normal,normal)
+})

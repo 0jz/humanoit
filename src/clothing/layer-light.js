@@ -207,9 +207,10 @@ export function createLayerLight(){
       const stamp=[mesh.geometry.id,a.position.version,a.normal.version,index.version,...shift,...opacity].join('/')
       let layer=cache.get(mesh)
       if(layer?.stamp!==stamp||layer.points!==a.position.array||layer.indices!==index.array||
-          layer.normals!==a.normal.array||layer.type!==type){
+          layer.normalAttribute!==a.normal||layer.type!==type){
         layer={slot,type,mesh,stamp,shift:shift.clone(),opacity,receive:!!a.occlusion,groups,
-          points:a.position.array,indices:index.array,count:a.position.count,normals:a.normal.array}
+          points:a.position.array,indices:index.array,count:a.position.count,normalAttribute:a.normal,
+          get normals(){return this.normalAttribute.array}}
         cache.set(mesh,layer)
       }
       layers.push(layer)

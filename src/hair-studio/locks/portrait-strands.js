@@ -115,7 +115,7 @@ function sample(out,base,a,b,arc){
   return result
 }
 
-export function portraitStrands(bake,fibers,{vertexBudget=28000,radius=.0001}={}){
+export function portraitStrands(bake,fibers,{vertexBudget=28000,radius=.0001,guideWidths}={}){
   if(!Number.isInteger(vertexBudget)||vertexBudget<0||vertexBudget>65535||
      !Number.isFinite(radius)||radius<=0)throw Error('Invalid portrait strand budget or radius')
   const {out,ids}=fibers
@@ -139,7 +139,7 @@ export function portraitStrands(bake,fibers,{vertexBudget=28000,radius=.0001}={}
     const nodes=sample(out,base,a,b,arc)
     if(!nodes.length||a>0&&nodes.length===2||nodes.length*2+lockIds.length>vertexBudget)continue
     count++;spent[pool]+=nodes.length*2
-    const r=radius*(.84+.32*fiberSeed(i+1297))
+    const r=radius*(.84+.32*fiberSeed(i+1297))*((guideWidths?.[ids[i]]??100)*.01)
     const roll=2*fiberSeed(i+6407)-1
     const start=arc[nodes[0]],length=arc[nodes.at(-1)]-start
     for(let k=0;k<nodes.length;k++){

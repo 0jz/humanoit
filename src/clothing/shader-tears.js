@@ -98,7 +98,7 @@ vec4 stockingDamage(vec3 rest){
     // Fine bridges in the widest opening rise wherever several nearby
     // stitches are missing. Sample an eight-texel neighborhood.
     if(mark.x==6.&&mark.w>=1.&&hole.r<.94&&inTearMask(uv)){
-      float gaps=textureLod(g_tearAtlas,vec3(uv,6.),3.).r;
+      float gaps=textureLod(g_tearAtlas,vec3(uv,6.),textureSize(g_tearAtlas,0).x==512?2.:3.).r;
       rim=max(rim,.48*fade*smoothstep(.10,.64,gaps));
     }
     runnerUp=max(runnerUp,min(damage.x,hole.r));

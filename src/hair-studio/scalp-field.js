@@ -1,3 +1,5 @@
+import {smooth} from '../math/mesh.js'
+
 export const earColliders=[[-.079,1.588,.002,.016,.035,.022],[.079,1.588,.002,.016,.035,.022]]
 
 // Outside radius of the fitted skin in portrait coordinates. A small polar
@@ -60,20 +62,61 @@ export function scalpField(body,head){
   return fromScalp(data)
 }
 
+// Below the jaw a grazing ray can hit the shoulder instead of the neck.
+// Sample no lower than the last continuous ring of skull (about 52° down)
+// and use its horizontal extent. Fade the correction over the last 14 mm
+// where the dressed body field takes over. Keep the face radial.
+const neckLatitude=-.91,neckCos=Math.cos(neckLatitude)
+
 export function fromScalp(data){
   if(data.length!==w*h)throw Error('Invalid fitted scalp dimensions')
   function project(points,k,margin=.002){
     const x=points[k],y=points[k+1]-scalpOrigin[1],z=points[k+2]-scalpOrigin[2]
     const r2=x*x+y*y+z*z
     if(y<-.135||r2>.04||r2<1e-12)return
-    const u=w*(.5+Math.atan2(x,z)/turn)-.5
-    const q=Math.min(h-1,Math.max(0,h*(.5+Math.atan2(y,Math.hypot(x,z))/Math.PI)-.5))
+    const horizontal=Math.hypot(x,z)
+    const neck=y<-.041&&horizontal>.0001
+      ? smooth(.041,.067,-y)*(1-smooth(.3,.7,z/horizontal)*smooth(-.114,-.084,y))
+      : 0
+    const latitude=Math.atan2(y,horizontal)
+    const angle=latitude+neck*Math.max(0,neckLatitude-latitude)
+    // Match the shader's pole convention when float32 rounds the origin.
+    const u=w*(.5+Math.atan2(x,z+1e-7)/turn)-.5
+    const q=Math.min(h-1,Math.max(0,h*(.5+angle/Math.PI)-.5))
     const a=(Math.floor(u)+w)%w,b=(a+1)%w,m=Math.floor(q)*w,n=Math.min(m+w,(h-1)*w)
     const s=u-Math.floor(u),f=q-Math.floor(q)
-    const radius=((data[m+a]*(1-s)+data[m+b]*s)*(1-f)+(data[n+a]*(1-s)+data[n+b]*s)*f)*unit+margin
-    if(r2>=radius*radius)return
-    const scale=radius/Math.sqrt(r2)
-    points[k]=x*scale;points[k+1]=y*scale+scalpOrigin[1];points[k+2]=z*scale+scalpOrigin[2]
+    const skin=((data[m+a]*(1-s)+data[m+b]*s)*(1-f)+(data[n+a]*(1-s)+data[n+b]*s)*f)*unit
+    const radius=skin+margin
+    if(!neck&&r2>=radius*radius)return
+    const len=Math.sqrt(r2)
+    const radial=(1-neck)*Math.max(0,radius/len-1)
+    const side=neck?smooth(-.135,-.121,y)*Math.max(0,(skin*Math.max(neckCos,horizontal/len)+margin)/horizontal-1):0
+    if(!radial&&!side)return
+    const scale=1+radial+neck*side
+    points[k]=x*scale;points[k+1]=y*(1+radial)+scalpOrigin[1];points[k+2]=z*scale+scalpOrigin[2]
   }
   return {data,w,h,project}
 }
+
+// Strands, lock cards and the game player use the same single texture query
+// as the CPU. Replace only the outward push, preserving cuff compression.
+export const scalpProjectionGLSL=`
+vec3 projectScalp(vec3 p,vec3 r,float len,float margin){
+  float horizontal=length(r.xz);
+  float neck=0.;
+  if(r.y<-.041&&horizontal>.0001){
+    float face=smoothstep(.3,.7,r.z/horizontal)*smoothstep(-.114,-.084,r.y);
+    neck=smoothstep(.041,.067,-r.y)*(1.-face);
+  }
+  float latitude=atan(r.y,horizontal);
+  float angle=mix(latitude,max(latitude,${neckLatitude}),neck);
+  vec2 uv=vec2(.5+atan(r.x,r.z+.0000001)/6.2831853,.5+angle/3.14159265);
+  float skin=.2*textureLod(skinRadius,uv,0.).r;
+  vec3 fitted=fitToScalp(p,r,len,skin+margin);
+  if(neck==0.)return fitted;
+  float radial=max(0.,(skin+margin)/len-1.);
+  float radius=skin*max(${neckCos},horizontal/len)+margin;
+  float side=smoothstep(-.135,-.121,r.y)*max(0.,radius/horizontal-1.);
+  return fitted+neck*(vec3(r.x,0.,r.z)*side-r*radial);
+}
+`

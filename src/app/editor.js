@@ -30,7 +30,7 @@ import {startPrecision} from './precision-panel.js'
 import {rangeDialog} from './range-report.js'
 import {shell,pages,libraryOverlay} from './shell.js'
 import {project} from './models.js'
-import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,labelOf,bundle,projectFilename,projectTypes} from './storage.js'
+import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,labelOf,bundle,projectFilename} from './storage.js'
 import {bindRuntime,engineFor,stateFor} from './runtime.js'
 import {editorSession} from '../automation/session.js'
 import {projectWorkspace,previousWorkspace,readWorkspaceProject} from './projects.js'
@@ -449,13 +449,7 @@ const ctx={
     if(!await confirmHairExport(state.look?.groom))return false
     return ctx.task('Packing project…',async()=>download(await bundle(state),projectFilename(state),'application/zip'))
   },
-  async importAny(file){
-    file??=await readFile(projectTypes+',.json,.dna,.body,.face,.bin,.zip,.glb,.obj')
-    if(!file)return
-    if(/\.glb$/i.test(file.name)&&file.size>128e6&&ctx.s.engine==='epic')return ctx.customMesh(file)
-    if(file.size>256e6)return ctx.notify('Choose a file under 256 MB',true)
-    if(/\.obj$/i.test(file.name))return ctx.conformMesh(file)
-    if(/\.glb$/i.test(file.name))return ctx.chooseGarment(file)
+  async importDocument(file){
     return ctx.task('Importing '+file.name+'…',async()=>{
       const bytes=new Uint8Array(await file.arrayBuffer())
       const kind=stateType(bytes)

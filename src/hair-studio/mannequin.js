@@ -46,13 +46,16 @@ export function hairThumbnail(renderer,studio,color){
 
 function portrait(renderer,view,color){
   const {mesh}=view
-  const scene=new T.Scene(),mat=new T.MeshStandardMaterial({color:0x78df43,roughness:.76,side:T.DoubleSide})
+  // A warm, low-chroma surface keeps the wispy fringe legible. The green
+  // segmentation pass used during generation has its own material.
+  const scene=new T.Scene(),mat=new T.MeshStandardMaterial({color:0xc5bcb0,roughness:.76,side:T.DoubleSide})
   const bust=mannequin(mat)
   bust.scale.setScalar(.001)
   bust.position.set(0,1.19,.01)
   const hair=new T.Mesh(mesh.geometry,mesh.material.clone())
   const u=hair.material.uniforms
   u.tint.value.set(color);u.power.value=1
+  if(u.chromaResponse)u.chromaResponse.value.y=1
   u.sun.value.set(-2.45,3.2,3.25)
   // Material.clone shares texture Sources. Never replace the active
   // motion field or retain a copy of the player's contact directory.
@@ -60,6 +63,8 @@ function portrait(renderer,view,color){
   for(const [name,sampler] of Object.entries(u)){
     if(name!=='motion'&&sampler.value?.isTexture)sampler.value=src[name].value
   }
+  // The portrait temporarily selects the near atlas during wide playback.
+  if(src.orderedSpans)u.orderedSpans=src.orderedSpans
   u.motion.value.source=new T.Source({...u.motion.value.image,data:new Float32Array(u.motion.value.image.data.length)})
   u.offsetMode.value=0
   u.moving.value=false

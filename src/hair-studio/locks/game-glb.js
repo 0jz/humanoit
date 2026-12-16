@@ -1,7 +1,8 @@
 import {strToU8,zlibSync} from 'fflate'
 import {BufferGeometry,BufferAttribute,Vector3,Color,MathUtils,DataTexture,Mesh,MeshPhysicalMaterial,LinearFilter,LinearMipmapLinearFilter,SRGBColorSpace,DoubleSide} from 'three'
 import {writeGlb} from '../../rig/sparse.js'
-import {N,accentMask,defaultAccent} from '../curves.js'
+import {N,accentMask} from '../curves.js'
+import {guideRootLengths,lockRootLengths,pigmentSampler} from '../root-pigment.js'
 import {scalpOrigin} from '../scalp-field.js'
 
 // The atlas is linear data. Preserve all channels, even in zero-alpha
@@ -83,7 +84,7 @@ function hemOpacity(positions,i){
     (1-MathUtils.smoothstep(y-hem,0,.14-.035*back))
 }
 
-function attributes(g,bake,look,paint,center=true,cardSize=0){
+function attributes(g,bake,look,{tint,pigment},center=true,cardSize=0){
   const {frames}=bake.rig,{groom}=look
   const positions=g.positions.slice(),indices=new Uint16Array(g.indices)
   const count=positions.length/3,colors=new Uint8Array(count*4)
@@ -105,7 +106,6 @@ function attributes(g,bake,look,paint,center=true,cardSize=0){
   }
   const tangents=geometry.attributes.tangent?.array
   const normal=new Vector3(),axis=new Vector3(),v=new Vector3()
-  const tint=new Color(look.hairColor),accent=new Color(groom.accent??defaultAccent),color=new Color()
   const visibility=bake.optics?.visibility
   for(let i=0;i<count;i++){
     const lock=g.lockIds[i],station=lock*N+g.stations[i],s=3*station,t=g.stations[i]/(N-1)
@@ -162,7 +162,7 @@ function attributes(g,bake,look,paint,center=true,cardSize=0){
     const light=visibility?(visibility[q]+visibility[q+1]+visibility[q+2]+visibility[q+3])/1020:1
     const root=1-(groom.roots??32)*.01*(1-MathUtils.smoothstep(t,0,.23))
     const tip=1+(groom.tips??15)*.005*MathUtils.smoothstep(t,.24,1)
-    color.copy(tint).lerp(accent,paint[lock]*MathUtils.smoothstep(t,.14,.44))
+    const color=pigment(lock,t,frames.arcLengths[station])
       .multiplyScalar(root*tip*(.8+.2*light)*(g.shade?.[i]??1)*(g.streaks?1.05:1.18))
     if(g.streaks){
       const part=1-MathUtils.smoothstep(Math.abs(positions[i*3]),0,.048)
@@ -206,11 +206,22 @@ export function dye(bake,fibers,look){
   return groups.map(group=>group.reduce((sum,i)=>sum+weights[fibers.ids[i]],0)/group.length)
 }
 
+export function lockPigment(bake,fibers,look){
+  const weights=dye(bake,fibers,look),roots=guideRootLengths(look.groom)
+  const lengths=lockRootLengths(bake,fibers,roots)
+  const tint=new Color(look.hairColor),sample=pigmentSampler(look.groom,tint)
+  function pigment(lock,t,arc,fiber){
+    const length=fiber===undefined?lengths?.[lock]:roots?.[fibers.ids[fiber]]
+    return sample(weights[lock],t,arc,lock,length)
+  }
+  return {tint,pigment}
+}
+
 // High-detail portrait-space snapshot used by the whole-character GLB
 // and standalone cards. Neither mesh nor textures own the cached arrays.
 export function staticMesh(bake,fibers,look){
   const g=bake.cards
-  const {positions,normals,tangents,colors,indices}=attributes(g,bake,look,dye(bake,fibers,look),false)
+  const {positions,normals,tangents,colors,indices}=attributes(g,bake,look,lockPigment(bake,fibers,look),false)
   const geo=new BufferGeometry()
   geo.setAttribute('position',new BufferAttribute(positions,3))
   geo.setAttribute('normal',new BufferAttribute(normals,3))
@@ -237,7 +248,7 @@ export function staticMesh(bake,fibers,look){
 }
 
 export function gameGlb({bake,fibers,look,core,cards,rig}){
-  const paint=dye(bake,fibers,look)
+  const paint=lockPigment(bake,fibers,look)
   return assembleGameGlb(rig,({json,accessor,attribute,view})=>{
     if(cards)json.extensionsUsed=['KHR_materials_anisotropy']
     for(const geometry of cards?[core,cards]:[core]){

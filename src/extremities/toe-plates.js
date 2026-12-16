@@ -1,3 +1,4 @@
+import {previewSurfaceMesh} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {bedResponse,enamelMaps} from './toe-enamel.js'
 import {enamelLight} from './enamel-light.js'
@@ -517,6 +518,7 @@ export function createToePlates({body,mesh,rest,look={},digits={},geometry=mesh.
     shadeNail(enamel)
     const plate=new T.Mesh(geo,clay?[mesh.material,mesh.material]:[enamel,layer])
     if(geo.userData.seated)group.userData.seated=true
+    previewSurfaceMesh(plate)
     plate.name=map.side+' '+map.id+' nail'
     plate.userData.toeJoint=map.id+'_02_'+(map.side==='left'?'l':'r')
     plate.matrixAutoUpdate=false
@@ -593,7 +595,7 @@ export function recolorToePlates(mesh,look){
 export function syncToePlates({body,mesh,m,look,geometry}){
   const digits=m.digits??{}
   if(body.engine!=='epic'||!sides.some(s=>digits[s]?.toePlates??digits.toePlates)||
-    (look.clothing!==false&&(look.stockings>0||look.fittedStockings))||look.shade==='wire'){
+    (look.clothing!==false&&(look.stockings>0||look.fittedStockings||look.closedFootwear))||look.shade==='wire'){
     disposeToePlates(mesh)
     return
   }

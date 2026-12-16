@@ -1,12 +1,18 @@
 import * as T from 'three'
 import {zipSync,strToU8,unzipSync,strFromU8} from 'fflate'
-import {stride,N,validateGroom,accentMask,defaultAccent} from './curves.js'
+import {stride,N,validateGroom,accentMask} from './curves.js'
+import {pigmentSampler} from './root-pigment.js'
+import {guideWidth} from './guide-width.js'
 import {bakeMotion} from './dynamics.js'
 import {download,slug} from '../app/ui.js'
+import {hairstyleBytes,hairstylePreview,validHairstyle} from '../platform/hairstyles.js'
 import {size,origin,cell} from './contact.js'
 import {decodeAsset,encodeAsset,validateGroomAsset} from './import.js'
 import {lockInput} from './locks/session.js'
 import {confirmHairExport,includeHairNotice} from './export-terms.js'
+import {hairThumbnail} from './mannequin.js'
+
+const recipeLimit=2e6,archiveLimit=130e6
 
 function atlas(){
   const canvas=document.createElement('canvas')
@@ -23,13 +29,20 @@ function atlas(){
   const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace
   return map
 }
-function pigment(groom,tint){
-  const mask=accentMask(groom),accent=new T.Color(groom.accent??defaultAccent),mixed=new T.Color()
-  return (guide,t)=>mixed.copy(tint).lerp(accent,mask[guide]*T.MathUtils.smoothstep(t,.14,.44))
+function pigment(groom,tint,out){
+  const mask=accentMask(groom),sample=pigmentSampler(groom,tint)
+  const measure=groom.strandDetail===true&&(groom.rootLength||groom.rootOffsets?.some(Boolean))
+  let arc=0
+  return (guide,t,k)=>{
+    if(!t)arc=0
+    else if(measure)
+      arc+=Math.hypot(out[k]-out[k-3],out[k+1]-out[k-2],out[k+2]-out[k-1])
+    return sample(mask[guide],t,arc,guide)
+  }
 }
 export function cards(studio,look){
-  const sample=pigment(look.groom,new T.Color(look.hairColor))
   const {out}=studio.styled,n=out.length/stride,verts=[],uv=[],indices=[],color=[]
+  const sample=pigment(look.groom,new T.Color(look.hairColor),out)
   const dir=new T.Vector3(),norm=new T.Vector3(),prev=new T.Vector3(),a=new T.Vector3(),b=new T.Vector3(),p=new T.Vector3()
   for(let i=0;i<n;i++){
     const start=i*stride
@@ -44,11 +57,11 @@ export function cards(studio,look){
       prev.copy(lateral)
       const radius=(.006+.002*Math.sin(i*1.4))*(1-.92*t**4)
       const q=verts.length/3
+      const c=sample(i,t,k)
       for(const side of [-1,1]){
         verts.push(...b.copy(p).addScaledVector(lateral,radius*side).toArray())
         uv.push((side+1)/2,1-t)
         const value=.92+.07*Math.sin(i*32)-look.groom.roots*.006*(1-t)**4
-        const c=sample(i,t)
         color.push(c.r*value,c.g*value,c.b*value)
       }
       if(j)indices.push(q-2,q-1,q,q-1,q+1,q)
@@ -65,20 +78,20 @@ export function cards(studio,look){
 }
 
 function abcData(data,name,out,s,tint,ids,widths){
-  const sample=pigment(s,tint)
+  const sample=pigment(s,tint,out)
   const n=out.length/stride,p=out.slice(),rgba=new Float32Array(n*N*4),radius=new Float32Array(n*N)
   const offsets=new Int32Array(n+1),uv=new Float32Array(n*2)
   for(let i=0;i<n;i++){
     offsets[i+1]=(i+1)*N
-    const k=i*stride
+    const k=i*stride,guide=ids?.[i]??i,width=s.width*guideWidth(s,guide)
     uv[2*i]=.5+Math.atan2(p[k],p[k+2]-.01)/(2*Math.PI)
     uv[2*i+1]=.5+Math.atan2(p[k+1]-1.61,Math.hypot(p[k],p[k+2]-.01))/Math.PI
     for(let j=0;j<N;j++){
       const h=k+j*3,y=p[h+1],t=j/(N-1)
       p[h+1]=-p[h+2];p[h+2]=y
       const q=i*N+j
-      radius[q]=s.width*.00000048*(1-.92*t**4)*(widths?widths[q]/255:1)
-      sample(ids?.[i]??i,t).toArray(rgba,4*q);rgba[4*q+3]=1
+      radius[q]=width*.00000048*(1-.92*t**4)*(widths?widths[q]/255:1)
+      sample(guide,t,h).toArray(rgba,4*q);rgba[4*q+3]=1
     }
   }
   for(const [key,v] of Object.entries({Positions:p,Offsets:offsets,Color:rgba,Radius:radius,RootUv:uv,LockId:new Int32Array(n),Count:n}))data[name+key]=v
@@ -88,16 +101,24 @@ export function readStyle(bytes){
   const files=unzipSync(new Uint8Array(bytes),{filter:f=>{
     if(!['style.json','wig.bin'].includes(f.name))return false
     total+=f.originalSize
-    if(total>130e6||f.name==='style.json'&&f.originalSize>2e6)throw Error('Hair archive too large')
+    if(total>archiveLimit||f.name==='style.json'&&f.originalSize>recipeLimit)throw Error('Hair archive too large')
     return true
   }})
-  if(!files['style.json']||files['style.json'].length>2e6)throw Error('Missing hair recipe.')
+  if(!files['style.json']||files['style.json'].length>recipeLimit)throw Error('Missing hair recipe.')
   const data=JSON.parse(strFromU8(files['style.json']))
-  if(data.version!==1||!/^#[0-9a-f]{6}$/i.test(data.color)||!data.groom||data.groom.pending)throw Error('Invalid hairstyle')
+  if(data.version!==1||typeof data.color!=='string'||!/^#[0-9a-f]{6}$/i.test(data.color)||!data.groom||data.groom.pending)throw Error('Invalid hairstyle')
   validateGroom(data.groom,!!files['wig.bin'])
   if(data.groom.cut==='custom')validateGroomAsset(data.groom,decodeAsset(files['wig.bin']))
   return {...data,asset:data.groom.cut==='custom'?files['wig.bin']:undefined}
 }
+
+// Workspace cards take their label from the filename. Keep a usable title
+// intact, including spaces and Unicode, without using the character name.
+function workspaceName(groom){
+  const title=typeof groom.title==='string'?groom.title.trim().replace(/\.hair$/i,'').trim():''
+  return title&&validHairstyle(title+'.hair')?title:slug('Hairstyle '+(title||groom.cut))
+}
+
 // The old guide ribbons remain available through cards() for reference
 // tools. All user exports consume the actual cut paths and coverage bake.
 async function fittedCards(studio,look){
@@ -111,7 +132,7 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
   const cut=s.cut,asset=studio.asset
   const current=()=>!signal?.aborted&&ctx.s.look.groom===s&&s.cut===cut&&studio.asset===asset
   if(signal?.aborted||!await confirmHairExport(s,asset)||!current())return
-  const name=slug(ctx.s.name)+'-'+cut
+  const name=type==='workspace'?workspaceName(s):slug(ctx.s.name)+'-'+cut
   // Every format below shares the same source check, including editable styles.
   const save=(bytes,suffix,mime)=>current()&&download(bytes,name+suffix,mime,{covered:false})
   if(type==='game'){
@@ -143,7 +164,7 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
     files['guides.f32']=new Uint8Array(bakeMotion(studio.styled,s,studio.colliders,90,studio.scalp,studio.contact).buffer)
     recipe.clip={frames:90,fps:30,layout:'frame, guide, point, xyz'}
   }
-  if(type!=='style'){
+  if(type!=='style'&&type!=='workspace'){
     files['rest.f32']=new Uint8Array(studio.styled.out.buffer)
     files['fibers.f32']=new Uint8Array(studio.view.fibers.out.buffer)
     files['links.u16']=new Uint8Array(studio.view.fibers.ids.buffer)
@@ -164,7 +185,20 @@ export async function bake(ctx,type,{onProgress,signal,target='mobile',animation
     onProgress?.('Packing locks and textures')
     return save(await runtimeZip(files,locks,src,{signal,scalp:studio.scalp}),'-live.zip','application/zip')
   }
-  return save(zipSync(files,{level:1}),type==='style'?'.hair':'-'+type+'.zip')
+  const recipeSize=files['style.json'].length
+  if(type==='workspace'&&(recipeSize>recipeLimit||recipeSize+(files['wig.bin']?.length??0)>archiveLimit))
+    throw Error('Hair archive too large')
+  const archive=zipSync(files,{level:1})
+  if(type!=='workspace')return save(archive,type==='style'?'.hair':'-'+type+'.zip')
+
+  // The ordinary editable archive retains its source notice. Both files
+  // are compressed already, so the outer ZIP only pairs them for download.
+  const file=name+'.hair'
+  const url=hairThumbnail(ctx.stage.renderer,studio,look.hairColor),prefix='data:image/jpeg;base64,'
+  if(!url.startsWith(prefix))throw Error('Could not create a JPEG hairstyle preview.')
+  const jpg=Uint8Array.from(atob(url.slice(prefix.length)),c=>c.charCodeAt(0))
+  const pair={[file]:hairstyleBytes(archive,false),[hairstylePreview(file)]:hairstyleBytes(jpg,true)}
+  return save(zipSync(pair,{level:0}),'.zip','application/zip')
 }
 export async function withBakedHair(ctx,fn){
   const studio=ctx.stage.figure.studio

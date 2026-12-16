@@ -41,9 +41,10 @@ export function sweep(b,key,n,m,sample){
   }
 }
 
+export const cordSides=7
 export function cord(b,key,path,radius){
   // The valley between the skin and the cord receives less ambient light.
   // The negative sine side of the section faces inward around the neck.
-  wire(b,key,path,new Vector3(0,1,0),radius,7,true,
+  wire(b,key,path,new Vector3(0,1,0),radius,cordSides,true,
     (_,a)=>.10+.52*Math.max(0,-sin(a)))
 }

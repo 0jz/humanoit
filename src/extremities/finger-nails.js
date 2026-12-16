@@ -1,3 +1,4 @@
+import {previewSurfaceMesh} from '../clothing/preview-geometry.js'
 import * as T from 'three'
 import {controlsFor} from './controls.js'
 import {handTone} from './hand-color.js'
@@ -95,6 +96,7 @@ export function createFingerNails({body,mesh,rest,restRotations=body.jointRotati
       enamel.clearcoatRoughnessMap=maps.roughnessMap
     }
     const plate=new T.Mesh(shape.geo,clay?[mesh.material,mesh.material]:[enamel,folds])
+    previewSurfaceMesh(plate)
     plate.name=map.side+' '+map.id+' nail'
     plate.userData.fingerJoint=map.jointName
     plate.matrixAutoUpdate=false

@@ -52,22 +52,26 @@ export function surfaceFamily(item){
   return item?.pattern&&family!=='couture'?'loose':family
 }
 
+const closedShoes=new Set(['boots','buckles','strider','highTops'])
 export function underLayer(look,items){
   // Preview frames can reuse the last rendered appearance.
-  if(look.hairCover){
+  if(look.hairCover||look.closedFootwear){
     look={...look}
     delete look.hairCover
+    delete look.closedFootwear
   }
   if(look.clothing===false)return look
   const flags={meshTop:false,meshShorts:false,fittedStockings:false}
   for(const item of items){
     if(!item.visible)continue
+    if(closedShoes.has(item.type)&&item.regions?.whole&&
+       Object.values(item.regions).every(r=>r.material?.opacity===1))flags.closedFootwear=true
     if(item.type==='beanie')flags.hairCover=item.regions?.whole?.fit
     const key=definition(item)?.coverage
     if(key==='dress')flags.meshTop=flags.meshShorts=true
     else if(key)flags[key]=true
   }
-  if(!flags.meshTop&&!flags.meshShorts&&!flags.fittedStockings&&!flags.hairCover)return look
+  if(!flags.meshTop&&!flags.meshShorts&&!flags.fittedStockings&&!flags.hairCover&&!flags.closedFootwear)return look
   return {...look,...flags,stockings:flags.fittedStockings?0:look.stockings}
 }
 

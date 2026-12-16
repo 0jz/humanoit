@@ -514,10 +514,13 @@ export const removeLipPreset=id=>tx('assets','readwrite',t=>t.delete('lip:'+id))
 // Keep the ordinary JSON budget even for files with a personalized surface.
 // The extra space only covers the fixed-size base64 chart and its key.
 const projectBudget=2e6,lipBudget=700000
-function checkProjectSize(doc,length){
+function projectLimit(doc){
   const chart=doc?.look?.lipMap
   const extra=typeof chart==='string'?Math.min(lipBudget,chart.length+32):0
-  if(length>projectBudget+extra)throw Error('This archive exceeds the local project budget')
+  return projectBudget+extra
+}
+function checkProjectSize(doc,length){
+  if(length>projectLimit(doc))throw Error('This archive exceeds the local project budget')
 }
 function readDocument(bytes){
   if(bytes.byteLength>projectBudget+lipBudget)throw Error('Choose a valid Humanoit file')
@@ -546,8 +549,12 @@ export async function projectFiles(s){
     files['wardrobe.json']=data
     doc.wardrobeHash=await digest(data)
   }
-  files['project.json']=strToU8(JSON.stringify(doc,null,2))
-  checkProjectSize(doc,files['project.json'].length)
+  // Indenting every coordinate of a dense sculpt can exceed the project
+  // budget on its own. Keep formatted files when they already fit.
+  let json=strToU8(JSON.stringify(doc,null,2))
+  if(json.length>projectLimit(doc))json=strToU8(JSON.stringify(doc))
+  checkProjectSize(doc,json.length)
+  files['project.json']=json
   return files
 }
 export function assemblyIncludesProject(s){

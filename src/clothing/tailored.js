@@ -1,3 +1,4 @@
+import {previewSurfaceMesh} from './preview-geometry.js'
 import {nightDesigns} from './night.js'
 import {templates,usesPulloverGrid} from './definitions.js'
 import {contactPanels,supportsPullover} from './pullover-contact.js'
@@ -173,6 +174,12 @@ export function createTailored(body,item,{refresh,identity,prepared}={}){
     geo.setAttribute('uv',new BufferAttribute(cut.uv,2))
     geo.setAttribute('strain',new BufferAttribute(strain,1))
     mesh=new Mesh(geo,materials)
+    if(!body.dynamicPreview&&nightDesigns[item.type]?.preparePreview){
+      nightDesigns[item.type].preparePreview(mesh)
+      // Share the compact full index list with the fitter. A prepared
+      // library cut can still belong to the worker cache.
+      cut={...cut,indices:geo.index.array}
+    }else if(!body.dynamicPreview&&nightDesigns[item.type])previewSurfaceMesh(mesh)
     mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
     cloth={positions,indices:cut.indices,thickness:.002}

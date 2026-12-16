@@ -8,6 +8,7 @@ import {contactSurface} from './contact-surface.js'
 import {knitNormals} from './base-layer.js'
 import {eyePreview} from '../portrait/eye-preview.js'
 import {hairStudio} from '../hair-studio/index.js'
+import {createStrandShadows} from '../hair-studio/strand-shadow.js'
 import * as T from 'three'
 import {createPortrait} from '../portrait/index.js'
 import {createWardrobe} from '../wardrobe/index.js'
@@ -69,6 +70,7 @@ export async function createFigure(body) {
   group.add(mesh)
   const portrait=body.engine==='epic'?createPortrait(body,surface.uniforms.eyeClosure.value):null
   const studio=portrait?hairStudio(body,portrait.group):null
+  const strandShadows=studio&&createStrandShadows(group,studio,surface)
   const skirt=body.engine==='epic'?createSkirt(body):null
   const wardrobe=body.engine==='epic'?createWardrobe(body):null
   if(wardrobe)group.add(wardrobe.group)
@@ -177,7 +179,7 @@ export async function createFigure(body) {
       detailPositions??=new Float32Array(m.positions.length)
       detailNormals??=new Float32Array(m.normals.length)
       detailPositions.set(m.positions)
-      detail?.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings})
+      detail?.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings||look.closedFootwear})
       if(hands?.displaced)hands.update({positions:detailPositions,normal:m.normals})
       if(hands?.displaced){
         // The hand and foot patches are disjoint. Keep authored normals
@@ -225,10 +227,11 @@ export async function createFigure(body) {
     recolorFingerNails(mesh,view)
   }
   function dispose(){
+    strandShadows?.dispose()
     tips.dispose();patch=null
     detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }
-  return {body,group,mesh,geometry,portrait,studio,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,animateEyes,dispose}
+  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,animateEyes,dispose}
 }

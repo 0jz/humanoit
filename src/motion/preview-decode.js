@@ -1,3 +1,4 @@
+import {envelope} from './preview-bounds.js'
 import {restoreFaceKey} from './take.js'
 import {blendContacts} from '../hair-studio/follower-contact.js'
 import {Quaternion} from 'three'
@@ -65,7 +66,7 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
   const patch=createPatch(body)
   const coarse={positions:new Float32Array(body.anchor.length),normals:new Float32Array(body.anchor.length)}
   let layout,detail,size,knitSize,light
-  return ({index,buffer,boundary})=>{
+  return ({index,buffer,boundary,hidden})=>{
     const key=Math.floor(index/stride)
     const a=samples[key],b=samples[(key+1)%samples.length],id=a.id
     const header=layouts[id]
@@ -135,7 +136,15 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
       for(let i=0;i<strain.length;i++)if(strain[i])mix(strain[i],a.strain[i],boundary.strain[i],t)
       if(knit)mix(knit,a.knit,boundary.knit,t)
     }
-    out.shading=layout.meshes.map(({index,count},j)=>normals(positions[j+6],index,take(count*3)))
+    out.bounds=layout.meshes.map((_,j)=>envelope(a.positions[j+6],last.positions[j+6],t))
+    out.shading=layout.meshes.map(({index,count,id},j)=>{
+      const dst=take(count*3)
+      if(hidden?.includes(id)){
+        ;(out.deferred??=[]).push(j)
+        return dst
+      }
+      return normals(positions[j+6],index,dst)
+    })
     out.normal=take(positions[0].length)
     if(detail){
       detail.positions=positions[0]

@@ -1,3 +1,4 @@
+import {previewSurfaceMesh} from './preview-geometry.js'
 import {BufferAttribute,BufferGeometry,Group,Matrix4,Mesh,Quaternion,Vector3} from 'three'
 import {isBandStack,mandrelRadius as R} from '../content/accessories.js'
 import {fingers} from '../extremities/controls.js'
@@ -255,6 +256,7 @@ export function createJewelry(body,identity){
       const finish=item.regions.whole.material
       if(!mesh){
         mesh=new Mesh(jewelryGeometry(design),[createMetal(finish)])
+        previewSurfaceMesh(mesh)
         mesh.castShadow=mesh.receiveShadow=true
         mesh.userData.side=side
         pieces.set(side,mesh)

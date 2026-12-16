@@ -128,6 +128,7 @@ if(process.env.HAIR_BROWSER==='1')test('hair creation panel',async t=>{
     assert.equal(await progress.count(),0)
     assert.equal(await page.evaluate(()=>localStorage.getItem(key+'.safe')),'local-job')
     await page.evaluate(()=>{
+      services.safeHairSetup={state:'ready',pigment:1}
       localStorage.setItem(key+'.safe.started',String(Date.now()-70000))
       window.pollResponse=()=>new Promise(resolve=>window.finish=()=>resolve(ready()))
       mount()
@@ -141,6 +142,7 @@ if(process.env.HAIR_BROWSER==='1')test('hair creation panel',async t=>{
     assert.equal(await progress.count(),0)
     assert.deepEqual(await page.evaluate(()=>grooms),[[[4,5,6],null]])
     assert.deepEqual((await calls()).map(c=>c.route),['safe-start','safe-poll','safe-poll'])
+    assert.deepEqual((await calls()).slice(1).map(c=>c.body),[{task:'local-job'},{task:'local-job',pigment:1}])
     assert.deepEqual((await calls())[0].body,{image:await page.evaluate(()=>images[0])})
     assert.equal(await page.evaluate(()=>localStorage.getItem(key+'.safe')),null)
     assert.equal(await page.evaluate(()=>localStorage.getItem(key+'.safe.started')),null)

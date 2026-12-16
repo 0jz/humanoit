@@ -1,6 +1,8 @@
 import {div,h,button,info,titleRow,choose,slider,picker,select,row,toggle,section,readFile,attr} from '../app/ui.js'
 import {saveAsset} from '../app/storage.js'
 import {settings,regions,stride,defaultAccent} from './curves.js'
+import {detailDefaults} from './strand-detail.js'
+import {adaptiveStrands} from './strand-preview.js'
 import {encodeAsset,fitDefaults,readWig,solve,finishSolve} from './import.js'
 import {createPanel,steps} from './create.js'
 import {applyStyle,libraryPanel,readHairFile,rememberPreview,saveRow} from './library.js'
@@ -9,18 +11,31 @@ import {scissors} from './scissors.js'
 import {cutBounds} from './trim.js'
 import {rootHold} from './flow.js'
 import {brush} from './brush.js'
+import {balancePins} from './balance-pins.js'
+import {shapeTool} from './lock-shape.js'
+import {sculptStroke} from './sculpt.js'
+import {lockGroups} from './lock-groups.js'
+import {paintSelection} from './paint-selection.js'
+import {refineLocks} from './lock-refine-panel.js'
+import {resetEdits} from './reset-edits.js'
+import {referenceTools} from './reference.js'
 import './studio.css'
 
 const sessions=new WeakMap()
 const isCutTool=tool=>tool==='Cut'||tool==='Scissors'
+const proportional=tool=>tool==='Sculpt'||tool==='Part'
 function getUI(s){
-  if(!sessions.has(s))sessions.set(s,{mode:'Library',page:'Edit',zone:0,tool:'Orbit',size:52,strength:80,cutSize:10,cutDepth:30})
+  if(!sessions.has(s))sessions.set(s,{mode:'Library',page:'Edit',zone:0,tool:'Orbit',size:52,strength:80,cutSize:10,cutDepth:30,rootShift:20,brushDepth:12,singleGuide:false})
   return sessions.get(s)
 }
 const guard=(ctx,fn)=>async()=>{try{await fn()}catch(e){ctx.error(e)}}
 
+// Only retain the alternative palette while this review draft is open.
+const portraitChoices=new WeakMap()
+
 export function hairPanel(ctx,colors){
   const state=ctx.s,ui=getUI(state),studio=ctx.stage.figure.studio
+  const strandTool=tool=>isCutTool(tool)||tool==='Shape'||tool==='Select'||proportional(tool)||tool==='Roots'&&ui.traceRootLine
   if(ctx.openHairGenerator){ui.mode='Generate';ctx.openHairGenerator=false}
   const area=div('groom-studio pad stack')
   const panel=()=>{ctx.panel(false);ctx.repaint()}
@@ -35,7 +50,7 @@ export function hairPanel(ctx,colors){
     if(!editing&&ctx.s===state&&studio.view&&state.look.groom&&!state.look.groom.pending){
       const preferred=state.look.groom.renderMode==='strands'?'Strands':'Hybrid'
       if(studio.mode!==preferred){studio.display(preferred);studio.refresh()}
-      if(isCutTool(ui.tool))ui.tool='Orbit'
+      if(strandTool(ui.tool))ui.tool='Orbit'
     }
   }
   const look=state.look
@@ -53,11 +68,11 @@ export function hairPanel(ctx,colors){
   }
   const field=(label,key,min,max,unit='',target='global',step=1)=>{
     const zone=target==='zone'&&ui.zone
-    const read=()=>target==='local'?ui[key]:target==='fit'?(s.fit[key]??0):zone?s.zones[zone]?.[key]??s[key]:s[key]??settings(s.cut)[key]
+    const read=()=>target==='local'?ui[key]:target==='fit'?(s.fit[key]??0):zone?s.zones[zone]?.[key]??s[key]:s[key]??detailDefaults[key]??settings(s.cut)[key]
     const saved=state=>{
       const g=state.look.groom??settings(s.cut)
       if(target==='fit')return g.fit?.[key]??fitDefaults[key]??0
-      return zone?g.zones[zone]?.[key]??g[key]:g[key]??settings(g.cut)[key]
+      return zone?g.zones[zone]?.[key]??g[key]:g[key]??detailDefaults[key]??settings(g.cut)[key]
     }
     return slider(ctx,{label,min,max,unit,step},read,(v,p)=>{
       if(target==='local')ui[key]=v
@@ -68,10 +83,11 @@ export function hairPanel(ctx,colors){
       },p)
     },draft||target==='local'?{}:{saved})
   }
-  async function preview(groom,data,name,color=look.hairColor,checkPlacement=false){
+  async function preview(groom,data,name,color=look.hairColor,checkPlacement=false,choice){
     const item=await saveAsset(encodeAsset(data),name)
     if(!alive())return
     const next=ui.draft={groom,data,item,color,checkPlacement,name:groom.title||''}
+    if(choice)portraitChoices.set(next,choice)
     if(!groom.pending){
       next.recentId=crypto.randomUUID()
       next.name=groom.title||name.replace(/\.(glb|obj)$/i,'')+' · '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})
@@ -100,9 +116,9 @@ export function hairPanel(ctx,colors){
     await preview({...settings('custom'),pending:true,fit},data,file.name||'Practice bob',data.color,checkPlacement)
   }
   async function fromPortrait(buffer,edge){
-    const {fitSafeHair}=await import('./safe-hair.js')
+    const {fitSafeHair,portraitChoice}=await import('./safe-hair.js')
     if(!alive())return
-    const {data,color,mapping}=fitSafeHair(buffer,studio.scalpRadius)
+    const {data,color,mapping,pigment}=fitSafeHair(buffer,studio.scalpRadius)
     const groom={...settings('custom'),fit:{...fitDefaults,follow:false},strandOnly:true,pending:false,
       density:20000,clump:0,frizz:0,hold:rootHold(data.fibers),renderMode:'strands',width:120}
     if(Number.isFinite(edge)){
@@ -110,7 +126,7 @@ export function hairPanel(ctx,colors){
       const height=Math.round(edge*mapping.scaleY+mapping.originY)
       if(height>min&&height<=max)groom.edgeHeight=height
     }
-    await preview(groom,data,'Portrait hairstyle',color)
+    await preview(groom,data,'Portrait hairstyle',color,false,portraitChoice(groom,color,pigment,look))
   }
   function trimControls(){
     const {min,max}=cutBounds(draft?.data||studio.asset)
@@ -148,7 +164,7 @@ export function hairPanel(ctx,colors){
     area.append(notice)
     if(!ui.edit||look.hair!=='studio'||!s||s.pending){
       const forget=id=>{if(ui.draft?.recentId===id)ui.draft=null}
-      area.append(libraryPanel(ctx,{open,generate,forget,edit:()=>{ui.edit=true;ui.page='Edit';panel()},remove}))
+      area.append(libraryPanel(ctx,{open,generate,forget,edit:()=>{ui.edit=true;ui.page='Edit';panel()},remove,signal:abort.signal}))
       return area
     }
     area.append(titleRow(s.title||'Current hairstyle',button('Back to library',()=>mode('Library'),'ChevronLeft','link')),
@@ -186,17 +202,50 @@ export function hairPanel(ctx,colors){
     if(!s.pending){
       const color=attr(h('input'),{type:'color','aria-label':'Hair color'})
       color.value=draft.color
-      color.oninput=()=>{previewLook.hairColor=draft.color=color.value;ctx.draw()}
+      const choice=portraitChoices.get(draft),saved=info('')
+      const changedColor=()=>{
+        if(!choice)return
+        delete draft.id
+        saved.textContent=''
+      }
+      color.oninput=()=>{previewLook.hairColor=draft.color=color.value;changedColor();ctx.draw()}
       color.onchange=guard(ctx,()=>rememberPreview(ctx,draft))
-      const saved=info('')
       area.append(titleRow('Review hairstyle'),info(s.strandOnly?
         'Rotate to check the back and sides. Apply to use the brushes, or save a copy for other projects.':
         'Find this cut in Library → Recent. Apply it here or save a copy for all projects.'),
         row('Hair color',color))
+      if(choice){
+        const change=async(enabled,copy)=>{
+          const prev=choice.enabled,prevCopy=choice.useFinish
+          choice.select(draft,enabled,copy)
+          previewLook.hairColor=color.value=draft.color
+          try{ctx.draw()}catch(error){
+            choice.select(draft,prev,prevCopy)
+            previewLook.hairColor=color.value=draft.color
+            if(palette)palette.querySelector('input').checked=prev
+            if(finish)finish.querySelector('input').checked=prevCopy
+            try{ctx.draw()}catch(restore){return ctx.error(restore)}
+            return ctx.error(error)
+          }
+          changedColor()
+          try{await rememberPreview(ctx,draft)}catch(error){ctx.error(error)}
+        }
+        const palette=choice.hasPortrait&&toggle('Use portrait colors',choice.enabled,v=>change(v,choice.useFinish))
+        const finish=choice.hasFinish&&toggle('Use current finish',choice.useFinish,v=>change(choice.enabled,v))
+        if(palette)area.append(palette,info(choice.lowlights?
+          'Estimates base color, dark roots and lowlights. Turns on Detailed strands. Edit roots in Finish and lowlights with Tint after applying.':
+          'Estimates base color and dark roots. Turns on Detailed strands. Edit roots in Finish after applying.'))
+        if(finish)area.append(finish,info('Copy strand thickness, shine, shading and colors from the current hairstyle.'+
+          (palette?' Portrait colors take priority when enabled.':'')))
+      }
       if(s.strandOnly)area.append(trimControls())
       area.append(
         button('Apply hairstyle',()=>applyStyle(ctx,draft),'Check','primary fill'),
-        saveRow(ctx,draft,entry=>{draft.name=entry.name;draft.id=entry.id;saved.textContent='Saved as '+entry.name+'.'}),
+        saveRow(ctx,draft,entry=>{
+          // The user may have switched palettes while the library saved.
+          if(choice&&(entry.color!==draft.color||JSON.stringify(entry.groom)!==JSON.stringify(draft.groom)))return
+          draft.name=entry.name;draft.id=entry.id;saved.textContent='Saved as '+entry.name+'.'
+        }),
         saved)
       if(!s.strandOnly)area.append(button('Adjust fit',()=>{s.pending=true;panel()},'Scan','secondary fill'))
       area.append(button('Back to designs',back,'ChevronLeft','link'))
@@ -208,7 +257,7 @@ export function hairPanel(ctx,colors){
     const msg=info(draft?.checkPlacement?
       'Automatic placement was uncertain. Check Rotate, Size and Lift before growing hair.':
       'Orbit to check the ears and nape. Approve only when the wig fits.')
-    if(s.edits.length)msg.textContent+=' A new solve will clear the old brush strokes.'
+    if(s.edits.length||s.lockGroups||s.rootOffsets||s.guideWidths)msg.textContent+=' A new solve clears strokes, refinements, painted roots and saved groups.'
     const run=button('Approve shape & grow hair',async()=>{
       if(run.disabled)return
       const cancel=new AbortController()
@@ -238,6 +287,19 @@ export function hairPanel(ctx,colors){
     return area
   }
   const status=attr(info(''),{role:'status'})
+  function strandStatus(){
+    const view=studio.view
+    if(!view?.reduced)return 'Full strands · original guide motion'
+    if(view.refining)return 'Adaptive strands · original guide motion'
+    return 'Adaptive strands · '+(2*view.mesh.geometry.instanceCount).toLocaleString()+' hair triangles'
+  }
+  function syncStrands(){
+    if(studio.mode!=='Strands'||ui.page==='Bake'||['building','error'].includes(studio.lockStatus.phase))return
+    const text=strandStatus()
+    if(status.textContent!==text)status.textContent=text
+  }
+  ctx.stage.onRender.add(syncStrands)
+  abort.signal.addEventListener('abort',()=>ctx.stage.onRender.delete(syncStrands),{once:true})
   const rebuild=button('Rebuild locks',guard(ctx,async()=>{
     if(rebuild.disabled)return
     try{await studio.ensureLocks({rebuild:true})}
@@ -250,7 +312,7 @@ export function hairPanel(ctx,colors){
     rebuild.hidden=phase!=='error'&&ui.page!=='Bake'
     status.textContent=phase==='error'?'Could not prepare locks. '+result.message:
       phase==='building'?'Preparing locks · '+Math.round(progress*100)+'%':
-      studio.mode==='Strands'&&ui.page!=='Bake'?'Full strands · original guide motion':
+      studio.mode==='Strands'&&ui.page!=='Bake'?strandStatus():
       phase==='ready'?stats.locks+' locks · '+parents+' motion guides'+(studio.locks.storageError?' · session only':''):
       ui.page==='Bake'?'Locks will be prepared when needed.':''
     status.hidden=!status.textContent
@@ -267,7 +329,7 @@ export function hairPanel(ctx,colors){
     const modes=['Hybrid','Strands','Locks','Guides']
     if(s.cut==='custom'&&!s.strandOnly)modes.push('Shape')
     function show(v){
-      if(isCutTool(ui.tool)&&v!=='Strands')ui.tool='Orbit'
+      if(strandTool(ui.tool)&&v!=='Strands')ui.tool='Orbit'
       if(v==='Hybrid'||v==='Strands'){
         const choice=v.toLowerCase()
         if((s.renderMode??'hybrid')!==choice){
@@ -277,16 +339,20 @@ export function hairPanel(ctx,colors){
       studio.display(v);studio.refresh();panel()
     }
     function tool(k){
-      const cutting=isCutTool(ui.tool)
+      const wasStrands=strandTool(ui.tool)
       ui.tool=k
-      if(isCutTool(k))studio.display('Strands')
-      else if(cutting)studio.display(s.renderMode==='strands'?'Strands':'Hybrid')
-      if(cutting||isCutTool(k))studio.refresh()
+      if(proportional(k)&&ui.through)ui.singleGuide=false
+      if(strandTool(k))studio.display('Strands')
+      else if(wasStrands)studio.display(s.renderMode==='strands'?'Strands':'Hybrid')
+      if(wasStrands||strandTool(k))studio.refresh()
       ctx.panel(true)
     }
-    area.append(choose('Display hair',modes,studio.mode,show,'groom-display'),status,rebuild,
-      titleRow('Brush'),choose('Hair brush',[['Orbit','Pan'],'Comb','Grab','Scissors','Cut','Grow','Puff','Smooth','Pin','Tint','Untint'],ui.tool,tool,'dense'),
+    area.append(choose('Display hair',modes,studio.mode,show,'groom-display'),status,rebuild)
+    const disposeReference=referenceTools(ctx,ui,area)
+    area.append(titleRow('Brush'),choose('Hair brush',[['Orbit','Pan'],'Select','Sculpt','Shape','Grab','Comb','Puff','Smooth','Scissors','Cut','Grow','Part','Pin','Tint','Untint','Roots'],ui.tool,tool,'dense'),
       row('Section',select('Hair section',regions.map((r,i)=>[i,r]),ui.zone,k=>{ui.zone=+k;ctx.panel(true)})))
+    const groups=lockGroups(ctx,ui,area)
+    abort.signal.addEventListener('abort',()=>{groups.dispose();disposeReference()},{once:true})
     const coloring=ui.tool==='Tint'||ui.tool==='Untint'
     if(coloring||s.edits.some(e=>e.op==='Tint')){
       const input=attr(h('input'),{type:'color','aria-label':'Accent color'})
@@ -296,7 +362,17 @@ export function hairPanel(ctx,colors){
       ctx.watch(()=>{input.value=ctx.s.look.groom?.accent??defaultAccent})
       area.append(row('Accent color',input))
     }
-    if(isCutTool(ui.tool)){
+    if(ui.tool==='Roots')area.append(toggle('Trace root line',!!ui.traceRootLine,v=>{
+      ui.traceRootLine=v
+      studio.display(v||s.renderMode==='strands'?'Strands':'Hybrid')
+      studio.refresh()
+      ctx.panel(true)
+    }))
+    if(ui.tool==='Roots'&&ui.traceRootLine){
+      area.append(info('Draw across visible hair at the center of the color blend. Release to set root lengths up to 120 mm. Esc cancels. Hold Alt to orbit.'),
+        field('Brush depth','brushDepth',1,80,'mm','local'))
+      cleanup=brush(ctx,ui)
+    }else if(isCutTool(ui.tool)){
       if(studio.mode==='Strands'){
         const sweep=ui.tool==='Cut'
         const action=sweep?'Click or sweep over loose strands.':'Drag a line across the hair.'
@@ -307,19 +383,70 @@ export function hairPanel(ctx,colors){
         cleanup=sweep?brush(ctx,ui):scissors(ctx,ui)
       }else area.append(info('Switch to Strands to use '+ui.tool+'.'))
     }else if(ui.tool!=='Orbit'){
-      area.append(info(coloring?'Click a lock to tint it or remove the accent. Use Strength to blend. Hold Alt to orbit.':'Drag over a visible lock and release to apply. Hold Alt to orbit.'),
-        field('Radius','size',10,160,'px','local'),field('Strength','strength',1,100,'%','local'))
-      cleanup=brush(ctx,ui)
+      const roots=ui.tool==='Roots'
+      if(roots)area.append(field('Length offset','rootShift',-120,120,'mm','local'))
+      const selecting=ui.tool==='Select',tracing=ui.tool==='Shape',sculpt=proportional(ui.tool)
+      const hint=roots?'Paint root lengths on visible locks. Zero restores the global length. Painting enables Detailed strands.':
+        ui.tool==='Part'?'Start on the part. Drag right to open it or left to close it. Drag up to lift both sides. Esc cancels.':
+        sculpt?'Drag to reshape the silhouette. Through layers moves hidden locks inside the circle too. Esc cancels.':
+        tracing?'Start on a lock and trace a new path toward its tip. Release to apply. Esc cancels.':
+        selecting?'Paint a selection. Hold Shift to add locks. Choose All guides to clear the selection.':
+        coloring?'Paint over the locks to change their tint. Use Strength to blend.':'Drag over a visible lock and release to apply.'
+      area.append(info(hint+' Hold Alt to orbit.'),field('Radius','size',3,240,'px','local'))
+      if(!selecting)area.append(field('Strength','strength',1,100,'%','local'))
+      if(sculpt)area.append(toggle('Through layers',ui.through,v=>{
+        ui.through=v
+        if(v)ui.singleGuide=false
+        ctx.panel(true)
+      }))
+      if(!sculpt||!ui.through)area.append(field('Brush depth','brushDepth',1,80,'mm','local'),
+        toggle('Single guide',ui.singleGuide,v=>{ui.singleGuide=v}))
+      paintSelection(ctx,ui,area)
+      if(sculpt)cleanup=shapeTool(ctx,ui,(...args)=>sculptStroke(studio.styled,ui,...args))
+      else cleanup=tracing?shapeTool(ctx,ui):brush(ctx,ui,selecting?groups.select:undefined)
     }
+    refineLocks(ctx,ui,area)
+    const detailed=toggle('Detailed strands',s.strandDetail,value=>redraw(g=>g.strandDetail=value,'commit'))
+    const adaptive=toggle('Adaptive viewport',adaptiveStrands(s),value=>redraw(g=>g.adaptiveStrands=value,'commit'))
+    const preview=div('stack',adaptive,info('Uses fewer triangles while you work. Turn off to inspect every strand at full detail. Photos and exports keep full detail.'))
+    const root=attr(h('input'),{type:'color','aria-label':'Root color'})
+    root.oninput=()=>redraw(g=>g.rootColor=root.value,'drag')
+    root.onchange=()=>redraw(g=>g.rootColor=root.value,'commit')
+    const depth=field('Self-shadow','strandDepth',0,100,'%')
+    const chroma=field('Color contrast','strandChroma',0,100,'%')
+    const fullness=field('Tip fullness','tipFullness',0,100,'%')
+    const hairline=field('Hairline softness','rootFade',0,24,'mm')
+    const dye=div('stack',row('Root color',root),field('Root length','rootLength',0,120,'mm'),
+      field('Root blend','rootFeather',1,80,'mm'),hairline,depth,chroma,fullness,
+      info('The Roots brush varies color length by lock. In Strands, Hairline softness fades each fiber in at the scalp. Tip fullness keeps more thickness near the ends.'))
+    ctx.watch(()=>{
+      const g=ctx.s.look.groom
+      detailed.querySelector('input').checked=!!g?.strandDetail
+      adaptive.querySelector('input').checked=adaptiveStrands(g)
+      preview.hidden=!g?.strandDetail||studio.mode!=='Strands'||!studio.view?.canReduce
+      dye.hidden=!g?.strandDetail
+      hairline.hidden=depth.hidden=chroma.hidden=fullness.hidden=studio.mode!=='Strands'
+      root.value=g?.rootColor??detailDefaults.rootColor
+    })
     area.append(field('Length','length',35,160,'%','zone'),field('Volume','volume',-30,100,'%','zone'),
       field('Curl','curl',0,100,'%','zone'),field('Sweep','part',-100,100,'%','zone'),
       section(ctx,'Fiber detail',[field('Strands','density',1000,20000,'','global',500),field('Thickness','width',30,210,'%'),
         field('Coverage','coverage',0,150,'%'),info('Coverage fills the gaps between fine hairs in Hybrid. Thickness controls each fiber.'),
         field('Clumping','clump',0,100,'%'),field('Frizz','frizz',0,100,'%')]),
-      section(ctx,'Finish',[field('Gloss','gloss',0,100,'%'),field('Dark roots','roots',0,100,'%'),field('Light tips','tips',0,100,'%')]),
-      button('Clear brush strokes',()=>redraw(g=>g.edits=[],'commit'),'RotateCcw','secondary fill'))
+      section(ctx,'Finish',[field('Gloss','gloss',0,100,'%'),field('Dark roots','roots',0,100,'%'),field('Light tips','tips',0,100,'%'),detailed,preview,dye]))
+    resetEdits(ctx,ui,area)
   }
   if(ui.page==='Motion'){
+    const balance=button('Balance pins',()=>{
+      const stroke=balancePins(studio.styled,ui.zone)
+      if(!stroke)return ctx.notify('No extra hold needed in this section.')
+      redraw(g=>g.edits.push(stroke),'commit')
+      if(ctx.s.look.groom?.edits.at(-1)===stroke){
+        const n=stroke.hits.length
+        ctx.notify('Added hold to '+n+(n===1?' guide.':' guides.'))
+      }
+    },'Pin','secondary fill')
+    ctx.watch(()=>{balance.disabled=ctx.loading||!studio.root.visible||!studio.styled})
     area.append(titleRow('Dynamics'),status,rebuild,div('groom-row',
       button('Shake test',()=>studio.shake(),'Play','primary fill'),
       button('Rest',()=>{redraw(g=>g.wind=0,'commit');studio.stop();ctx.stage.render()},'Pause','secondary fill')),
@@ -329,7 +456,9 @@ export function hairPanel(ctx,colors){
       },'RefreshCw','secondary fill'),
       info('The shake test applies a lateral impulse to the guides. Wind keeps running until you press Rest.'),
       row('Section',select('Hold section',regions.map((v,i)=>[i,v]),ui.zone,v=>{ui.zone=+v;ctx.panel(true)})),
-      field('Root hold','hold',0,98,'%','zone'),field('Stiffness','stiffness',0,100,'%'),
+      field('Root hold','hold',0,98,'%','zone'),balance,
+      info('Adds one Pin stroke to the selected section. Stronger pins stay in place and the ends stay free.'),
+      field('Stiffness','stiffness',0,100,'%'),
       field('Damping','damping',1,100,'%'),field('Wind','wind',-100,100,'%'))
     if(s.renderMode!=='strands')area.append(field('Surface friction','friction',0,150,'%'),
       info('Higher friction lets the ends catch on skin and clothing before sliding. Set it to zero to see the same motion with free sliding.'))
@@ -363,6 +492,7 @@ export function hairPanel(ctx,colors){
     const gameDescription=()=>detail[ui.gameTarget]+' '+motion[ui.gameMotion]
     for(const [type,label,desc] of [
       ['style','Save editable style','Open this .hair file on another Humanoit character.'],
+      ['workspace','Workspace copy · ZIP','Extract the .hair and .jpg together into Projects/Hairstyles, then reopen the hair library.'],
       ['game','Game pack · ZIP',gameDescription()],
       ['live','Runtime data','Fitted fibers, motion rig, cards, texture maps and bindings in a ZIP.'],
       ['glb','Hair cards · GLB','Static cards with fitted tips, coverage and color in portrait space.'],
