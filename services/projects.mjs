@@ -9,7 +9,9 @@ import {valid,validate,thumbnail,limit,extensions,problem,conflict} from '../src
 import {hairstylesFolder,validHairstyle,hairstylePreview,hairstyleRows,hairstyleLimit,checkHairstyle,
   hairstyleBytes,hairstyleChanged} from '../src/platform/hairstyles.js'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
-const version=s=>digest([s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'))
+// On Windows a path stat can report device 0 where the same open file
+// reports its volume serial. A trip to the shelf must not age the book.
+const version=s=>digest([process.platform==='win32'?0:s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(':'))
 const metadata=(file,s,hasThumbnail)=>({
   file,name:file.replace(extensions,''),updated:Number(s.mtimeMs),size:Number(s.size),version:version(s),hasThumbnail
 })
