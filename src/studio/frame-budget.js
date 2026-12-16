@@ -5,6 +5,10 @@ export function pressureController(){
   let pressure=0,over=0,under=0,severe=0
   return {
     sample(cpu,gpu,late){
+      // Timer queries and fences are issued every third frame. A fast
+      // submission between observations says nothing about GPU headroom.
+      // CPU overruns still count immediately, even without a GPU result.
+      if(gpu==null&&late==null&&cpu<=8.1)return pressure
       const ms=Math.max(cpu,gpu||0)
       // Reserve the last step for sustained GPU overload on HiDPI
       // displays. A shader compile or CPU-only edit must not trigger it.
@@ -29,10 +33,10 @@ export function frameBudget(renderer,stats){
   const controller=pressureController(),pool=[],pending=[]
   let current,fence,previous=-Infinity,pressure=0,tick=0
   Object.assign(stats,{targetMs:1000/120,cpuMs:0,gpuMs:null,pressure:0,scale:1})
-  function begin(){
+  function begin(dragging=false){
     const now=performance.now(),elapsed=now-previous
     previous=now
-    let late=false,gpu=null
+    let late=null,gpu=null
     if(fence){
       late=gl.getSyncParameter(fence,gl.SYNC_STATUS)===gl.UNSIGNALED
       gl.deleteSync(fence);fence=null
@@ -54,7 +58,7 @@ export function frameBudget(renderer,stats){
         if(current)gl.beginQuery(ext.TIME_ELAPSED_EXT,current)
       }
     }
-    return active?pressure:0
+    return active||dragging?pressure:0
   }
   function end(start){
     if(current){

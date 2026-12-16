@@ -106,7 +106,7 @@ export const detailGLSL=`
 #ifdef FINE_STRANDS
 ${rootPigmentGLSL}
 uniform highp sampler3D extinction;
-uniform highp usampler2D orderedSpans;
+uniform highp usampler2D orderedSpans,spanIndices;
 uniform sampler2D fiberPath,fiberInfo;
 #ifdef FIBER_SHAPE
 uniform sampler2D fiberShape;
@@ -131,7 +131,10 @@ vec3 correction(int id){
 void sampleFiber(out vec3 p,out vec3 axis,out float station,out float arc,out float fade){
   // Full-detail R32UI reads zero in G. The viewport can supply a fitted
   // bend in that channel without changing the source paths or guide IDs.
-  uvec2 encoded=texelFetch(orderedSpans,ivec2(gl_InstanceID%1024,gl_InstanceID/1024),0).rg;
+  int address=gl_InstanceID;
+  if(textureSize(spanIndices,0).x>1)
+    address=int(texelFetch(spanIndices,ivec2(address%1024,address/1024),0).r);
+  uvec2 encoded=texelFetch(orderedSpans,ivec2(address%1024,address/1024),0).rg;
   int packedSpan=int(encoded.r&0x3fffffffu);
   spatialSpan=(encoded.r&0x40000000u)!=0u;
   curveWord=encoded.g;

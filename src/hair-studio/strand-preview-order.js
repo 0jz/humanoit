@@ -71,7 +71,24 @@ export function previewOrder(fibers,guideSamples){
   const guideDepth=new Float32Array(guideSamples)
   const words=new Uint32Array(Math.ceil(movingBudget/1024)*2048)
   const texture=new T.DataTexture(words,1024,words.length/2048,T.RGIntegerFormat,T.UnsignedIntType)
-  let x,y,z,offsets,slots
+  let x,y,z,offsets,slots,stored,indices
+  // Once the transition is over, each span has a stable address. Keep the
+  // two-word descriptors resident and stream just the live permutation.
+  function sortView(direction){
+    const plan=transition.target
+    if(transition.pending)throw Error('Cannot index a mixed strand plan')
+    if(stored!==plan){
+      const rows=Math.ceil(plan.words.length/2048)
+      if(indices?.image.height!==rows){
+        indices?.dispose()
+        indices=new T.DataTexture(new Uint32Array(rows*1024),1024,rows,T.RedIntegerFormat,T.UnsignedIntType)
+      }
+      words.set(plan.words)
+      texture.needsUpdate=true
+      stored=plan
+    }
+    return sort(direction,null,null,null,indices.image.data,true)
+  }
 
   function correction(p){
     const slot=slots?slots[p]-1:p
@@ -90,7 +107,7 @@ export function previewOrder(fibers,guideSamples){
     if(offsets)d+=t?correction(p)*(1-t)+correction(p+1)*t:correction(p)
     return d
   }
-  function sort(direction,delta,contact,directory,output=words){
+  function sort(direction,delta,contact,directory,output=words,indexed=false){
     x=direction.x*2000;y=direction.y*2000;z=direction.z*2000
     offsets=contact;slots=directory
     if(delta)for(let i=0,k=0;i<guideDepth.length;i++,k+=4)
@@ -123,8 +140,14 @@ export function previewOrder(fibers,guideSamples){
     for(let i=0;i<counts.length;i++){
       const n=counts[i]
       counts[i]=first
-      first+=2*n
+      first+=indexed?n:2*n
     }
+    if(indexed){
+      for(let i=0;i<size;i++)output[counts[keys[i]]++]=i
+      indices.needsUpdate=true
+      return size
+    }
+    stored=null
     let index=0
     for(let g=0;g<groups;g++){
       const {words:src,ranges}=transition.active[g]
@@ -138,5 +161,7 @@ export function previewOrder(fibers,guideSamples){
     texture.needsUpdate=true
     return size
   }
-  return {sort,transition,texture,dispose:()=>texture.dispose()}
+  return {sort,sortView,transition,texture,get indices(){return stored?indices:null},
+    direct(){stored=null},
+    dispose(){texture.dispose();indices?.dispose()}}
 }

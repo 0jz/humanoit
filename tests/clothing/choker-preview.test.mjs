@@ -93,3 +93,29 @@ test('perspective motion preview uses current positions without relying on frust
   p.needsUpdate=true
   assert.ok(draw(1080,camera).length>far.length)
 })
+
+test('alternating transmission and color sizes never dirties a stationary choker',()=>{
+  const {mesh,g,camera}=fixture()
+  const master=g.index,target={samples:4,texture:{generateMipmaps:true}}
+  function draw(height,pass){
+    const renderer={getRenderTarget:()=>pass,getCurrentViewport:v=>v.set(0,0,height,height)}
+    mesh.onBeforeRender(renderer,null,camera,g,mesh.material)
+    const index=g.index
+    mesh.onAfterRender()
+    return index
+  }
+  const refraction=draw(600,target),color=draw(2600,null)
+  assert.notEqual(refraction,color)
+  const versions=[refraction.version,color.version]
+  for(let i=0;i<8;i++){
+    assert.equal(draw(600,target),refraction)
+    assert.equal(draw(2600,null),color)
+  }
+  assert.deepEqual([refraction.version,color.version],versions)
+  assert.equal(g.index,master)
+  g.addEventListener('dispose',()=>{
+    assert.ok(Object.values(g.attributes).includes(refraction))
+    assert.ok(Object.values(g.attributes).includes(color))
+  })
+  g.dispose()
+})

@@ -216,3 +216,34 @@ test('the viewport starts small, stills borrow full order and leaving Strands re
     assert.equal(workers.length,1,'disabling the preview canceled its queued worker')
   }finally{view.dispose()}
 })
+
+test('static orbit streams indices with exactly the direct depth order, including ties',()=>{
+  const ids=new Uint16Array(329),out=new Float32Array(ids.length*N*3)
+  for(let i=0;i<out.length;i++)out[i]=.01*Math.sin(i%43)
+  const fibers={ids,out,inner:ids.map((_,i)=>i%2)}
+  const plan=initialSpans(fibers)
+  const direct=previewOrder(fibers,N),view=previewOrder(fibers,N)
+  try{
+    for(const o of [direct,view])o.transition.advance(plan,0,0)
+    for(const x of [0,1,-1]){
+      const dir=new T.Vector3(x,0,1).normalize()
+      const size=view.sortView(dir)
+      assert.equal(size,direct.sort(dir))
+      assert.equal(view.texture.version,1)
+      const addresses=view.indices.image.data
+      assert.ok(addresses.byteLength<view.texture.image.data.byteLength)
+      const actual=new Uint32Array(size*2)
+      for(let i=0;i<size;i++){
+        const k=2*addresses[i]
+        actual[2*i]=view.texture.image.data[k]
+        actual[2*i+1]=view.texture.image.data[k+1]
+      }
+      assert.deepEqual(actual,direct.texture.image.data.subarray(0,size*2))
+    }
+    const axis=new T.Vector3(0,0,-1)
+    view.sort(axis)
+    assert.equal(view.indices,null)
+    view.sortView(axis)
+    assert.deepEqual(view.texture.image.data.subarray(0,plan.words.length),plan.words)
+  }finally{view.dispose();direct.dispose()}
+})

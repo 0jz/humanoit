@@ -33,7 +33,7 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
   // Generate a second, lower-cost angular cover only if a sustained
   // close orbit exceeds budget. This one is independent of camera angle.
   const turnBudget=158000
-  let quick,requested=false
+  let quick,requested=false,dragging=false
   let anchor,turningUntil=0,settled=0,scale=1,anchorScale=1,orbitScale=1
   function redraw(){
     if(!frame)frame=requestAnimationFrame(()=>{frame=0;viewport.render()})
@@ -86,7 +86,7 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
           job.done=true
           job=null
         }
-        if(kind!=='continue')redraw()
+        if(kind!=='continue'&&!dragging)redraw()
         schedule()
       }
       worker.onerror=worker.onmessageerror=fail
@@ -94,7 +94,7 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
     }catch(e){fail(e)}
   }
   function schedule(){
-    if(!worker||busy)return
+    if(!worker||busy||dragging)return
     const delay=settled-performance.now()
     // If a turn stops, prioritize the new portrait over extra motion
     // coverage for the camera we just left.
@@ -119,7 +119,11 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
     job={scale,direction:latest.slice(),pass:0}
     post({direction:job.direction,scale})
   }
-  function select(axis,moving,groom,density=1750,underLoad=false){
+  function select(axis,moving,groom,density=1750,underLoad=false,drag=false){
+    // This draw already consumes any pending worker or transition update.
+    if(frame){cancelAnimationFrame(frame);frame=0}
+    const released=dragging&&!drag
+    dragging=drag
     scale=strandScale(density)
     if(failed)return false
     latest[0]=axis.x;latest[1]=axis.y;latest[2]=axis.z
@@ -133,7 +137,7 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
     }
     const now=performance.now()
     const jumped=anchor&&dot(anchor,latest)<cut
-    if(!anchor||dot(anchor,latest)<1-1e-10||!sameScale(anchorScale,scale)){
+    if(released||!anchor||dot(anchor,latest)<1-1e-10||!sameScale(anchorScale,scale)){
       anchorScale=scale
       if(anchor){
         if(dot(anchor,latest)<.99998)turningUntil=now+90
@@ -145,13 +149,13 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
     let best,score=-1
     // Do not start a portrait handoff on every revolution through the
     // cached angle. The orbit draw already covers the whole head.
-    if(now>=turningUntil)for(const v of views){
+    if(!dragging&&now>=turningUntil)for(const v of views){
       if(!sameScale(v.scale,scale))continue
       const d=dot(v.direction,latest)
       if(d>score){score=d;best=v}
     }
     const portrait=best&&score>=close&&!moving&&best.portrait
-    const fastTurn=underLoad&&now<turningUntil&&orbit.words.length>2*turnBudget*1.15
+    const fastTurn=underLoad&&(dragging||now<turningUntil)&&orbit.words.length>2*turnBudget*1.15
     if(fastTurn&&!requested&&worker&&!busy){
       requested=true
       post({turnBudget,scale})
@@ -161,10 +165,11 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
     // Never carry front-only coverage through a large camera cut.
     const duration=jumped||plan===cover&&best&&score<cut?0:plan===cover?80:125
     const changed=transition.advance(plan,now,duration)
-    if(transition.pending)redraw()
+    if(transition.pending&&!dragging)redraw()
     return changed
   }
   return {order,select,get ready(){return !failed&&!!transition.target},
+    get orbiting(){return transition.target===orbit||transition.target===quick},
     get failed(){return failed},
     dispose(){
       stop()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import {PlaneGeometry} from 'three'
 import {buildPatches} from '../../src/clothing/preview-patches.js'
 import {choosePatch} from '../../src/clothing/preview-geometry.js'
-import {pressureController} from '../../src/studio/frame-budget.js'
+import {frameBudget,pressureController} from '../../src/studio/frame-budget.js'
 import {tearMip} from '../../src/clothing/tear-mip.js'
 import {spanBudget,strandScale,sameScale,movingBudget} from '../../src/hair-studio/strand-budget.js'
 import {envelope} from '../../src/motion/preview-bounds.js'
@@ -47,6 +47,34 @@ test('only sustained work changes the budget, and quiet frames recover it',()=>{
   assert.equal(c.sample(1,7,false),3)
   for(let i=0;i<180;i++)c.sample(2,4,false)
   assert.equal(c.sample(1,6,false),0)
+})
+
+test('sparse timer and fence observations survive fast intervening submissions',()=>{
+  for(const timer of [true,false]){
+    let slow=true
+    const gl={
+      getExtension:()=>timer?{}:null,
+      getParameter:()=>false,getQuery:()=>null,
+      createQuery:()=>({}),beginQuery(){},endQuery(){},deleteQuery(){},
+      QUERY_RESULT_AVAILABLE:1,QUERY_RESULT:2,
+      getQueryParameter:(_,what)=>what===1?true:(slow?30000000:3000000),
+      fenceSync:()=>({}),deleteSync(){},UNSIGNALED:1,getSyncParameter:()=>slow?1:0
+    }
+    const stats={},budget=frameBudget({getContext:()=>gl},stats)
+    function tick(){
+      stats.cpuMs=2
+      const level=budget.begin()
+      budget.end(performance.now())
+      return level
+    }
+    try{
+      for(let i=0;i<40;i++)tick()
+      assert.equal(tick(),3)
+      slow=false
+      for(let i=0;i<600;i++)tick()
+      assert.equal(tick(),0)
+    }finally{budget.dispose()}
+  }
 })
 
 test('the tear mip filters each layer in isolation and stops on release',async()=>{

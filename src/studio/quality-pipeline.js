@@ -1,3 +1,4 @@
+import {glassesPass} from '../clothing/night/glasses-pass.js'
 import {frameBudget} from './frame-budget.js'
 import * as T from 'three'
 import {vertexShader,glareShader,compositeShader,resolveShader} from './quality-glsl.js'
@@ -10,6 +11,7 @@ const shader=(fragmentShader,bindings)=>{
     blending:T.NoBlending,transparent:false,toneMapped:false})
 }
 export function qualityPipeline(renderer){
+  const glasses=glassesPass(renderer)
   const float=renderer.extensions.has('EXT_color_buffer_float')
   const type=float?T.HalfFloatType:T.UnsignedByteType
   function target(depth=false){
@@ -39,8 +41,15 @@ export function qualityPipeline(renderer){
     lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),
     perspective:true,indirectLight:true,smoothEdges:true,blur:0,blurLimit:0,blueFix:0,motion:new T.Matrix4()
   })
-  const quad=new T.Mesh(geometry,composite)
+  const quad=new T.Mesh(geometry,present)
   quad.frustumCulled=false
+  // Resolve the display blit's uniforms before any expensive scene draws
+  // are queued. Otherwise the first adaptive frame synchronously waits for
+  // all of them when Three queries the new program's link status.
+  if(renderer.getPixelRatio()>1.25){
+    renderer.compile(quad,view)
+    renderer.properties.get(present).currentProgram.getUniforms()
+  }
   const previous=new T.Matrix4(),now=new T.Matrix4(),inverse=new T.Matrix4(),original=new T.Matrix4()
   const u=composite.uniforms
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
@@ -81,17 +90,24 @@ export function qualityPipeline(renderer){
     const output=renderer.getRenderTarget()
     const adaptive=!still&&!output
     const start=performance.now()
-    const pressure=adaptive?budget.begin():0
+    const dragging=adaptive&&orbit.state>=0
+    const pressure=adaptive?budget.begin(dragging):0
     function paint(level){
       const transmission=renderer.transmissionResolutionScale
       renderer.transmissionResolutionScale=level?Math.min(transmission,.5):transmission
+      camera.userData.dragging=dragging
       camera.userData.previewError=1+.18*level
       stats.pressure=level
       try{renderScene(scene,camera,orbit,look,still,level,output)}
-      finally{renderer.transmissionResolutionScale=transmission;camera.userData.previewError=1;camera.userData.previewScale=1}
+      finally{
+        renderer.transmissionResolutionScale=transmission
+        camera.userData.dragging=false
+        camera.userData.previewError=1
+        camera.userData.previewScale=1
+      }
     }
     try{paint(pressure)}finally{if(adaptive)budget.end(start)}
-    if(pressure)delayed=setTimeout(()=>{request=requestAnimationFrame(()=>paint(0))},145)
+    if(pressure&&!dragging)delayed=setTimeout(()=>{request=requestAnimationFrame(()=>paint(0))},145)
   }
   function renderScene(scene,camera,orbit,look,still,pressure,output){
     const profile=currentQuality(look?.quality)
@@ -104,7 +120,7 @@ export function qualityPipeline(renderer){
     const [frame,temp,light]=scale<1?fast:full
     if(output||!profile&&scale===1){
       stats.width=canvas.width;stats.height=canvas.height;stats.samples=1;stats.processing=false
-      renderer.render(scene,camera);return
+      glasses.render(scene,camera,!output&&!still);return
     }
     if(!profile){
       const w=Math.max(1,Math.round(canvas.width*scale)),h=Math.max(1,Math.round(canvas.height*scale))
@@ -112,7 +128,7 @@ export function qualityPipeline(renderer){
       display.setSize(w,h)
       try{
         renderer.setRenderTarget(display)
-        renderer.render(scene,camera)
+        glasses.render(scene,camera,!output&&!still)
         present.uniforms.image.value=display.texture
         pass(present,output)
       }finally{renderer.setRenderTarget(output)}
@@ -122,7 +138,7 @@ export function qualityPipeline(renderer){
     resolve.uniforms.incoming.value=frame.texture
     const {flags:f,post:p,optics:o}=profile
     const [w,h]=renderDimensions(canvas.width*scale,canvas.height*scale,profile,renderer.capabilities.maxTextureSize,still)
-    const canAccumulate=f.bTemporalAA&&!pressure&&!still&&w*h<=6000000
+    const canAccumulate=f.bTemporalAA&&!camera.userData.dragging&&!pressure&&!still&&w*h<=6000000
     if(frame.width!==w||frame.height!==h)valid=false
     frame.setSize(w,h)
     // Three replaces an attached DepthTexture on a render target resize.
@@ -175,7 +191,7 @@ export function qualityPipeline(renderer){
           camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
         }
         renderer.setRenderTarget(frame)
-        renderer.render(scene,camera)
+        glasses.render(scene,camera,!output&&!still)
         let src=frame.texture
         if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture

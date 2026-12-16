@@ -332,11 +332,22 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     render()
   }
   const observer=new ResizeObserver(resize);observer.observe(host);resize()
+  let dragging=false
+  function requestOrbit(){
+    if(!orbitFrame)orbitFrame=requestAnimationFrame(()=>{orbitFrame=0;render()})
+  }
   orbit.addEventListener('change',()=>{
+    if(orbit.state>=0)dragging=true
     // Camera tools call update() and then render() synchronously. Let that
     // draw (or a playing animation) consume the change. Raw pointer and
     // wheel events share one pending draw even on an otherwise idle stage.
-    if(!orbitFrame)orbitFrame=requestAnimationFrame(()=>{orbitFrame=0;render()})
+    requestOrbit()
+  })
+  orbit.addEventListener('end',()=>{
+    // A drag can pause for longer than the idle timer. Finish refinement
+    // on release, even if the last pointer move was drawn long ago.
+    if(dragging)requestOrbit()
+    dragging=false
   })
   function setPreview(draw){
     preview=draw

@@ -13,10 +13,10 @@ export function adaptiveCords(mesh,rings,quarter,sides){
   const full=new Uint16Array(geo.index.array)
   const index=new BufferAttribute(full,1)
   geo.setIndex(index)
-  const compact=previewIndexBuffer(geo),preview=compact.array
-  const errors=new Float32Array(points),split=new Uint8Array(points)
+  const errors=new Float32Array(points)
   const center=new Vector3(),viewport=new Vector4()
-  let version=-1,lastScale=0,count=0
+  let version=-1,transmission
+  const color=detail('_cordColor')
 
   // Each possible split has its own unique midpoint. Cache squared errors
   // across camera moves, but recompute them after deformation or a refit.
@@ -35,45 +35,52 @@ export function adaptiveCords(mesh,rings,quarter,sides){
     return max
   }
 
-  let limit,changed
-  function span(start,end,length){
-    if(length>1){
-      const half=length/2,mid=start+half
-      if(errors[mid]<0)errors[mid]=measure(start,end,length)
-      // Refine at 0.35 pixels. Coarsen only below 0.28 to avoid flicker.
-      const next=errors[mid]>limit*(split[mid] ? .64 : 1)?1:0
-      if(split[mid]!==next){split[mid]=next;changed=true}
-      if(next){
-        span(start,mid,half)
-        span(mid,end,half)
-        return
+  // The refraction pass can be half the height of the color pass. Share
+  // the shape measurements, but keep independent hysteresis and GPU lists.
+  function detail(name){
+    const compact=previewIndexBuffer(geo,name),preview=compact.array
+    const split=new Uint8Array(points)
+    let lastVersion=-1,lastScale=0,count=0
+    let limit,changed
+    function span(start,end,length){
+      if(length>1){
+        const half=length/2,mid=start+half
+        if(errors[mid]<0)errors[mid]=measure(start,end,length)
+        // Refine at 0.35 pixels. Coarsen only below 0.28 to avoid flicker.
+        const next=errors[mid]>limit*(split[mid] ? .64 : 1)?1:0
+        if(split[mid]!==next){split[mid]=next;changed=true}
+        if(next){
+          span(start,mid,half)
+          span(mid,end,half)
+          return
+        }
+      }
+      const a=start*sides,b=end*sides
+      for(let j=0;j<sides;j++){
+        const k=(j+1)%sides
+        preview[count++]=a+j;preview[count++]=a+k;preview[count++]=b+k
+        preview[count++]=a+j;preview[count++]=b+k;preview[count++]=b+j
       }
     }
-    const a=start*sides,b=end*sides
-    for(let j=0;j<sides;j++){
-      const k=(j+1)%sides
-      preview[count++]=a+j;preview[count++]=a+k;preview[count++]=b+k
-      preview[count++]=a+j;preview[count++]=b+k;preview[count++]=b+j
-    }
-  }
 
-  function update(scale){
-    if(version!==position.version)errors.fill(-1)
-    else if(Math.abs(scale-lastScale)<=.005*lastScale)return
-    lastScale=scale
-    version=position.version
-    limit=(.35/scale)**2
-    count=0
-    changed=false
-    for(let i=0;i<points;i+=quarter){
-      const end=i+quarter
-      span(i,end%rings?end:end-rings,quarter)
+    function update(scale){
+      if(lastVersion===version&&Math.abs(scale-lastScale)<=.005*lastScale)return
+      lastScale=scale
+      lastVersion=version
+      limit=(.35/scale)**2
+      count=0
+      changed=false
+      for(let i=0;i<points;i+=quarter){
+        const end=i+quarter
+        span(i,end%rings?end:end-rings,quarter)
+      }
+      if(changed||!compact.version){
+        compact.clearUpdateRanges()
+        compact.addUpdateRange(0,count)
+        compact.needsUpdate=true
+      }
     }
-    if(changed||!compact.version){
-      compact.clearUpdateRanges()
-      compact.addUpdateRange(0,count)
-      compact.needsUpdate=true
-    }
+    return {update,compact,get count(){return count}}
   }
 
   mesh.onBeforeShadow=()=>geo.setIndex(index)
@@ -90,7 +97,15 @@ export function adaptiveCords(mesh,rings,quarter,sides){
       center.copy(sphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
       scale/=Math.max(camera.near,-center.z-world*sphere.radius)
     }
-    update(scale)
+    if(version!==position.version){
+      errors.fill(-1)
+      version=position.version
+    }
+    const target=renderer.getRenderTarget?.()
+    const pass=target?.samples===4&&target.texture.generateMipmaps?
+      (transmission??=detail('_cordTransmission')):color
+    pass.update(scale)
+    const {count,compact}=pass
     if(count===full.length)return geo.setIndex(index)
     geo.setIndex(compact)
     geo.setDrawRange(0,count)

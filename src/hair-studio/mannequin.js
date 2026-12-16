@@ -65,6 +65,7 @@ function portrait(renderer,view,color){
   }
   // The portrait temporarily selects the near atlas during wide playback.
   if(src.orderedSpans)u.orderedSpans=src.orderedSpans
+  if(src.spanIndices)u.spanIndices=src.spanIndices
   u.motion.value.source=new T.Source({...u.motion.value.image,data:new Float32Array(u.motion.value.image.data.length)})
   u.offsetMode.value=0
   u.moving.value=false

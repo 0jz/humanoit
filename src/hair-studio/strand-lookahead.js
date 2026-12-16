@@ -63,6 +63,7 @@ export function strandLookahead({ids,inner,times},guideSamples){
       return null
     }
     stats.hits++
+    order.direct()
     order.texture.image.data.set(result.words.subarray(0,result.size*2))
     order.texture.needsUpdate=true
     return result.size

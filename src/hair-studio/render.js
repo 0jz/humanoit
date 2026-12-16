@@ -228,6 +228,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   }
   const uniforms={useTaper:{value:!!fibers.widths},offsetMode:{value:0},offsets:{value:emptyOffsets},slotMap:{value:emptySlots},bodyField:{value:volume},fieldOrigin:{value:new T.Vector3(...origin)},fieldSize:{value:new T.Vector3(...size)},skinRadius:{value:skin},skinOrigin:{value:new T.Vector3(...scalpOrigin)},viewportHeight:{value:1},motion:{value:motion},tint:{value:new T.Color()},accent:{value:new T.Color()},finish:{value:new T.Vector4()},sun:{value:new T.Vector3()},power:{value:1}}
   Object.assign(uniforms,detailUniforms())
+  uniforms.spanIndices={value:emptySlots}
   uniforms.moving={value:false}
   uniforms.hairCover={value:new T.Vector4()}
   if(canShare){
@@ -469,6 +470,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     if(!borrowed)return
     mesh.geometry.instanceCount=borrowed
     uniforms.orderedSpans.value=preview.order.texture
+    uniforms.spanIndices.value=preview.order.indices??emptySlots
     borrowed=0
   }
   function prepareOrder(world,sample,slots){
@@ -485,6 +487,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
   function releasePreview(){
     stopLookahead()
     restorePreview()
+    uniforms.spanIndices.value=emptySlots
     preview?.dispose()
     preview=null
     if(reduced)motionVersion=undefined
@@ -494,6 +497,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     const mode=uniforms.offsetMode.value
     const offsets=mode===1||mode===2?uniforms.offsets.value.image.data:null
     const slots=mode===2?directory:null
+    uniforms.spanIndices.value=emptySlots
     if(stillAxis){
       borrowed=mesh.geometry.instanceCount
       order(false,stillAxis,motion.image.data,offsets,slots)
@@ -501,8 +505,13 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     }
     if(reduced){
       const delta=motion.version!==restVersion?motion.image.data:null
-      mesh.geometry.instanceCount=lookahead?.consume(ticket,preview.order,direction)??
-        preview.order.sort(direction,delta,offsets,slots)
+      const plan=preview.order
+      if(!playback&&!delta&&!mode&&preview.orbiting&&!plan.transition.pending){
+        mesh.geometry.instanceCount=plan.sortView(direction)
+        uniforms.spanIndices.value=plan.indices
+      }else{
+        mesh.geometry.instanceCount=lookahead?.consume(ticket,plan,direction)??plan.sort(direction,delta,offsets,slots)
+      }
       uniforms.orderedSpans.value=preview.order.texture
     }else order(wide,direction,motion.image.data,offsets,slots)
     motionVersion=motion.version
@@ -521,6 +530,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
     if(!direction&&!wide)return draw()
     if(reduced)borrowed=mesh.geometry.instanceCount
     try{
+      uniforms.spanIndices.value=emptySlots
       order(false,direction&&camera.getWorldDirection(axis).negate(),still)
       return draw()
     }finally{
@@ -597,7 +607,7 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         const moving=playback||uniforms.moving.value||uniforms.offsetMode.value!==0
         // Keep asynchronous view keys independent of temporary render sizes.
         const scale=camera.userData.previewScale||1
-        if(preview?.select(axis,moving,finish,density/scale,scale<1))motionVersion=undefined
+        if(preview?.select(axis,moving,finish,density/scale,scale<1,camera.userData.dragging))motionVersion=undefined
       }
       const next=!!(live&&preview?.ready)
       if(next!==reduced){reduced=next;motionVersion=undefined}

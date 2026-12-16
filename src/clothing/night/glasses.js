@@ -88,8 +88,13 @@ const optics=/* glsl */`
     }
   #endif
 `
+// Keep the live preview policy out of the serialized material and shader key.
+const previewParts=new WeakMap()
+export function previewPart(material){return previewParts.get(material)}
+
 export function finish(material,region){
   const lens=region==='lenses',metal=region==='hardware'
+  if(lens||region==='whole')previewParts.set(material,region)
   const fabric=material.onBeforeCompile
   // The thin cheek wall transmits more light than the bridge and hinges.
   // Filter the scene through the resin, with a diffuse fallback for renderers
