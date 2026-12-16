@@ -1,12 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {notices} from '../../scripts/licenses.mjs'
+import {notices,sameNotice} from '../../scripts/licenses.mjs'
 
 const read=file=>readFileSync(new URL('../../'+file,import.meta.url),'utf8')
+test('notice checks allow CRLF but still detect changed text',()=>{
+  assert.ok(sameNotice('author\r\nterms\r\n','author\nterms\n'))
+  assert.ok(!sameNotice('author\r\n','author\nterms\n'))
+})
+
 test('generated notices match installed runtime packages and scoped license',()=>{
   for(const [file,expected] of Object.entries(notices())){
-    assert.ok(read('public/licenses/'+file)===expected,file+' is stale. Run npm run licenses:generate.')
+    assert.ok(sameNotice(read('public/licenses/'+file),expected),file+' is stale. Run npm run licenses:generate.')
   }
   const deps=read('public/licenses/Dependencies.txt')
   for(const pkg of Object.keys(JSON.parse(read('package.json')).dependencies)){
