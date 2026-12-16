@@ -1,10 +1,15 @@
+import {toes as digitIds} from './controls.js'
 import {ankleNormalGLSL,fineContourGLSL} from './dorsal-contours.js'
 import {lateralGLSL} from './lateral-relief.js'
 import {footVeinGLSL} from './foot-veins.js'
 // Supply side-specific values without adding another vertex attribute.
-export function updateFootFinish(target,detail,toes){
+export function updateFootFinish(target,detail,toes,joints){
   const amount=(value,min=0)=>Number.isFinite(value)?Math.max(min,Math.min(1,value*.01)):0
   toes?.set(amount(detail?.left?.toeMatte),amount(detail?.right?.toeMatte))
+  if(joints)for(const [i,id] of digitIds.entries()){
+    const key=id+'JointRelief'
+    joints[i].set(amount(detail?.left?.[key]),amount(detail?.right?.[key]))
+  }
   return target.set(amount(detail?.left?.matte),amount(detail?.left?.rose,-1),
     amount(detail?.right?.matte),amount(detail?.right?.rose,-1))
 }
@@ -14,6 +19,7 @@ export function updateFootFinish(target,detail,toes){
 export const footSkinGLSL=`
 uniform vec4 footFinish;
 uniform vec2 toeMatte;
+uniform vec2 toeJoints[5];
 varying vec4 vFootField,vFootVein;
 varying vec4 vFootStyle;
 varying vec4 vFootRelief;
@@ -26,6 +32,44 @@ ${footVeinGLSL}
 // Its dimensionless slope feeds both the live normal and UV baking passes.
 vec3 footSlope(vec2 gradient,float side){
   return vec3(side*gradient.x,-.47*gradient.y,gradient.y);
+}
+// Each toe has a short dorsal depression, a rounded shoulder and a pair
+// of shallow creases. Evaluate the slopes in the rest skin so they follow
+// the hinges. No horizontal color stroke or baked direction of lighting.
+vec2 jointSlope(vec3 q,float pixel,float textureNoise,float compression,float side){
+  if(q.z<125.||q.y<9.||q.y>33.||pixel>=2.)return vec2(0.);
+  vec2 gain;
+  vec3 center;
+  float scale,skew;
+  if(q.x<154.){
+    gain=toeJoints[0];center=vec3(137.,23.,182.);scale=1.33;skew=.24;
+  }else if(q.x<175.){
+    gain=toeJoints[1];center=vec3(166.6,17.,183.);scale=1.;skew=.10;
+  }else if(q.x<189.){
+    gain=toeJoints[2];center=vec3(182.5,16.9,171.);scale=.84;skew=.32;
+  }else if(q.x<201.){
+    gain=toeJoints[3];center=vec3(194.7,16.,156.);scale=.72;skew=.41;
+  }else{
+    gain=toeJoints[4];center=vec3(205.6,15.4,138.);scale=.60;skew=.18;
+  }
+  float strength=side>0.?gain.x:gain.y;
+  if(strength<=0.)return vec2(0.);
+  vec3 d=(q-center)/scale;
+  float mask=smoothstep(-4.,0.,d.y)*(1.-smoothstep(5.,7.,abs(d.x)))
+    *(1.-smoothstep(8.,11.,abs(d.z)));
+  if(mask<=0.)return vec2(0.);
+  // Two flanking transitions around the joint. The narrower transverse
+  // creases use their own curved axes and fade first at a distance.
+  vec2 t=d.xz;
+  vec2 joint=-dorsalSection(t,vec2(.14,-2.1),vec2(3.3,5.35),vec2(.13,0.)).yz
+    +.48*dorsalSection(t,vec2(3.4,-3.2),vec2(2.45,5.8),vec2(.2,0.)).yz
+    -.42*dorsalSection(t,vec2(-2.4,-2.5),vec2(2.85,5.88),vec2(.14,0.)).yz;
+  vec2 u=t.yx+vec2(.14*textureNoise,0.);
+  vec2 crease=-.36*dorsalSection(u,vec2(.44,-.5),vec2(.94,5.07),vec2(-skew,.038)).zy
+    -.14*dorsalSection(u,vec2(-1.81,1.),vec2(.79,3.9),vec2(.17-skew,.018)).zy;
+  float footprint=pixel/scale;
+  float folds=(.87+.34*clamp(compression,0.,1.))*(1.-smoothstep(.39,1.36,footprint));
+  return strength*mask*((1.-smoothstep(1.15,2.,footprint))*joint+folds*crease);
 }
 void footSkin(inout SkinSample s,vec3 p,inout float specular,out float recess){
   recess=0.;
@@ -123,6 +167,8 @@ void footSkin(inout SkinSample s,vec3 p,inout float specular,out float recess){
     s.height-=4.1*gain*fold;
     s.pigment*=1.-min(.35,.22*gain*fold);
   }
+  vec2 joint=jointSlope(q,pixel,fleck,vFootField.z,p.x);
+  s.relief.slope+=vec3(sign(p.x)*joint.x,0.,joint.y);
   // Only compressed dorsal skin bunches into small folds. No transverse
   // stroke through the relaxed toes, even with flexion lines turned up.
   if(vFootField.z>.6&&z>122.&&pixel<1.4){

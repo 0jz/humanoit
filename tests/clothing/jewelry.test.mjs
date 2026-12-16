@@ -85,6 +85,37 @@ function fixture(){
   return {body,frame:{positions,joints,rotations,restPositions:positions,restJoints:joints,restRotations:rotations}}
 }
 
+test('a stack follows a skewed toe section without shifting its projected band rows',()=>{
+  const {body,frame}=fixture()
+  const {jointIds,jointNames}=body
+  const slope=.28
+  for(let i=0;i<jointIds.length;i++){
+    if(jointIds[i]!==jointNames.indexOf('bigtoe_01_r'))continue
+    frame.positions[3*i]+=slope*frame.positions[3*i+2]
+  }
+  const item=createGarment('silverStack',{side:'right'})
+  const layer=createLayer(body,item,frame,0,()=>frame)
+  layer.update(frame,item)
+  const mesh=layer.group.children[0],p=mesh.geometry.attributes.position
+  const bands=item.accessory.design.bands
+  const count=p.count/bands.length
+  for(const [i,band] of bands.entries()){
+    let min=Infinity,max=-Infinity,z
+    const point=new Vector3()
+    for(let j=i*count+24;j<(i+1)*count;j+=32){
+      point.fromBufferAttribute(p,j)
+      min=Math.min(min,point.x)
+      max=Math.max(max,point.x)
+      z=point.z
+      assert.ok(Math.abs(point.applyMatrix4(mesh.projection).y-band.y/84)<1e-5)
+    }
+    // Every full section of this deliberately skewed cylinder has the
+    // same radius, with the centre shifted in proportion to its height.
+    assert.ok(Math.abs((min+max)/2-slope*z)<.0002)
+  }
+  layer.dispose()
+})
+
 test('each digit fits independently on both sides and follows joint rotation without resizing',()=>{
   const {body,frame}=fixture()
   const item=createGarment('silverRing',{side:'both'})
@@ -111,6 +142,29 @@ test('each digit fits independently on both sides and follows joint rotation wit
   assert.equal(layer.group.children.length,1)
   layer.dispose()
   assert.equal(layer.group.children.length,0)
+})
+
+test('a toe band follows lateral contact without sliding along the shaft or resizing',()=>{
+  const {body,frame}=fixture(),item=createGarment('silverRing',{digit:'indextoe',side:'both'})
+  const layer=createLayer(body,item,frame,0,()=>frame)
+  layer.update(frame,item)
+  const [left,right]=layer.group.children
+  const l=left.position.clone(),r=right.position.clone(),bore=right.geometry.attributes.position.array.slice()
+  const p=frame.positions.slice(),joint=right.joint
+  for(let i=0;i<body.jointIds.length;i++){
+    if(body.jointIds[i]!==joint)continue
+    p[3*i]+=.002;p[3*i+1]-=.00035;p[3*i+2]+=.003
+  }
+  const expected=r.clone().add(new Vector3(.002,-.00035,0))
+  for(let i=0;i<2;i++){
+    layer.update({...frame,positions:p},item)
+    assert.ok(left.position.distanceTo(l)<1e-9)
+    assert.ok(right.position.distanceTo(expected)<1e-9)
+    assert.deepEqual(right.geometry.attributes.position.array,bore)
+  }
+  layer.update(frame,item)
+  assert.deepEqual(right.position,r)
+  layer.dispose()
 })
 
 test('toe band tilt mirrors across feet and recuts the bore in the shadow projection frame',()=>{

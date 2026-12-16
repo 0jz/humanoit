@@ -62,7 +62,11 @@ export function createToeOcclusion({anchor,triangles},active,settings){
     const r=anchor[3*i]>0?left:right
     min=Math.min(min,r);max=Math.max(max,r)
   }
-  const r2=max*max,invCell=2/max
+  // Short ranges produce many almost-empty cells. Search 27 wider cells
+  // there and 125 finer ones at longer ranges, where each cell is denser.
+  // Both grids cover the full radius, with the same exact pair tests.
+  const span=max<=.0075?1:2
+  const r2=max*max,invCell=span/max
   const limits=min<max?new Float32Array(active.length):null
   if(limits)for(const i of ids)limits[i]=(anchor[3*i]>0?left:right)**2
   for(let f=0;f<triangles.length;f+=3){
@@ -128,7 +132,7 @@ export function createToeOcclusion({anchor,triangles},active,settings){
     const count=group(p,n)
     for(let c=0;c<count;c++){
       const h=keys[c],i=6*c,gx=h&31,gy=(h>>5)&31,gz=h>>10
-      for(let z=gz-2;z<=gz+2;z++)for(let y=gy-2;y<=gy+2;y++)for(let x=gx-2;x<=gx+2;x++){
+      for(let z=gz-span;z<=gz+span;z++)for(let y=gy-span;y<=gy+span;y++)for(let x=gx-span;x<=gx+span;x++){
         const d=index[cell(x,y,z)]
         if(d<c)continue
         const j=6*d

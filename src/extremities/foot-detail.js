@@ -11,6 +11,8 @@ const toeTone=toes.flatMap((id,i)=>[
   [id+'PadLightness',toeLabels[i]+' pad lightness',0,-100,100]
 ])
 export const toeToneIds=toeTone.map(([id])=>id)
+const toeJoints=toes.map((id,i)=>[id+'JointRelief',toeLabels[i]+' joint relief',0,0,100])
+export const toeJointIds=toeJoints.map(([id])=>id)
 
 export const footFields=[
   ['tendon','Extensor tendons',86],['tendonFlex','Tendon response',0],['muscle','Muscle fullness',67],
@@ -27,6 +29,7 @@ export const footFields=[
   ['pattern','Vein layout',0,0,100],['branches','Fine branches',100],
   ['veinRelief','Vein relief',100],['veinColor','Vein color',100],
   ['lightness','Foot lightness',0,-100,100],['saturation','Foot saturation',0,-100,100],
+  ['toneHeight','Tone blend height',200,130,200,'mm'],
   ['warmth','Toe and heel warmth',78],['tipWarmth','Toe tips',0,-100,100],
   ['knuckleWarmth','Toe knuckles',0,-100,100],['cuticleWarmth','Nail folds',0,-100,100],['soleWarmth','Sole warmth',0,-100,100],
   ['nailOcclusion','Nail fold occlusion',0,0,100],['toeOcclusion','Shadows between toes',0,0,100],
@@ -34,7 +37,7 @@ export const footFields=[
   ['pigment','Pigment variation',77],['matte','Matte finish',0,0,100],
   ['toeMatte','Matte toes',0,0,100],['rose','Rosy instep',0,-100,100],
   ['wrinkles','Flexion lines',88],['roughness','Local roughness',64],
-  ...toeTone,
+  ...toeTone,...toeJoints,
   ['pressure','Pressure response',82],['recovery','Recovery time',.72,.1,3,'s']
 ].map(([id,label,value,min=0,max=150,unit='%'])=>({id,label,value,min,max,unit,step:unit==='s'?.01:id==='toeShadowRange'?.5:1}))
 const preset=Object.fromEntries(footFields.map(f=>[f.id,f.value]))
@@ -230,6 +233,9 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     const margin=fade(y,Math.max(9,57-.48*chart),Math.max(23,74-.48*chart))
     const vessel=.01*d.veins*margin*fade(z,2,29)*fade(chart,172,148)*fade(y,150,104)
     p.warmth+=tone?.flush??0
+    // Blend back into the body tone independently of the structural
+    // relief. Height is measured above the neutral sole in millimetres.
+    p.toneMask=fade(y,d.toneHeight,d.toneHeight-47)
     p.lightness=d.lightness*.01+(tone?tone.lift+tone.pad:0)
     points.push({...p,d,i,j,vessel,load:0,links:[],shift:0})
     active[i]=1
@@ -366,8 +372,8 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
       const exposed=fade(floor,.001,.008)*(1-contact)
       const crest=(rise+.60*p.outer)*exposed*(covered?.28:1)
       const lift=.006*d.tendonLight*crest/(1.35+crest)
-      footRelief.array[i*4+2]=(p.lightness+lift)*mask
-      footRelief.array[i*4+3]=d.saturation*.01*mask
+      footRelief.array[i*4+2]=p.lightness*p.toneMask+lift*mask
+      footRelief.array[i*4+3]=d.saturation*.01*p.toneMask
       const mm=p.relief+rise
       p.shift=Math.min(covered?.28:3,Math.max(-1.6,mm))*.001*exposed
     }

@@ -143,3 +143,37 @@ test('warm and fresh nail seats agree after local pad motion and a new outline',
   }
   dispose()
 })
+
+test('each nail margin trims only the plate and follows the same seated pad',()=>{
+  const {frame,mesh,update,dispose}=subject()
+  const original=frame.positions.slice(),digits=frame.digits.left
+  digits.indextoeNailSeat=25
+  const geometry=name=>mesh.getObjectByName(name+' nail').geometry
+  function plateBounds(){
+    const g=geometry('left indextoe'),box=new T.Box3(),v=new T.Vector3()
+    const {start,count}=g.groups[0]
+    for(let i=start;i<start+count;i++)
+      box.expandByPoint(v.fromBufferAttribute(g.attributes.position,g.index.getX(i)))
+    return box
+  }
+  const initial=update().positions.slice()
+  const before=plateBounds()
+  const other=geometry('right indextoe').attributes.position.array.slice()
+  const neighbor=geometry('left middletoe').attributes.position.array.slice()
+  digits.indextoeNailInset=.4
+  const current=update()
+  checkPatch(current)
+  const after=plateBounds()
+  assert.ok(Math.abs(after.min.x-before.min.x-.0004)<1e-6)
+  assert.ok(Math.abs(before.max.x-after.max.x-.0004)<1e-6)
+  assert.equal(after.min.y,before.min.y)
+  assert.equal(after.max.y,before.max.y)
+  assert.deepEqual(frame.positions,original)
+  assert.notDeepEqual(current.positions,initial)
+  assert.deepEqual(geometry('right indextoe').attributes.position.array,other)
+  assert.deepEqual(geometry('left middletoe').attributes.position.array,neighbor)
+  digits.indextoeNailInset=0
+  assert.deepEqual(update().positions,initial)
+  assert.deepEqual(plateBounds(),before)
+  dispose()
+})

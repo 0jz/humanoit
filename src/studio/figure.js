@@ -148,6 +148,7 @@ export async function createFigure(body) {
   }
   let detail,detailKey,detailRest,detailPositions,detailNormals
   function update(m,look=studioLook,contactOnly=false){
+    surface.uniforms.shinDefinition.value=m.shinDefinition??0
     const settings=body.engine==='epic'&&look.footDetail
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
     if(key!==detailKey||key&&detailRest!==m.restPositions){

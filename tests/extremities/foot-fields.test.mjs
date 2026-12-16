@@ -302,3 +302,39 @@ test('the lateral hollow and shoulder move in opposite directions with no added 
   assert.deepEqual(positions.slice(18),original.positions.slice(18))
   assert.deepEqual(lean.sample(lean.anchor.slice(),1).positions,original.positions)
 })
+
+test('tone blend height fades local color without changing ankle shape or vein location',()=>{
+  const points=[[131,54,34],[134,153,38],[132,181,36]]
+  const get=toneHeight=>{
+    const cfg={lightness:-60,saturation:-20,toneHeight,ankleRidge:70,tendonLight:0}
+    const {attributes,layer,sample}=patch(points,cfg,[0,1,2])
+    const {positions}=sample()
+    const relief=Array.from(attributes.footRelief.array)
+    const vein=Array.from(attributes.footVein.array)
+    layer.dispose()
+    return {positions,relief,vein}
+  }
+  const legacy=get(undefined),local=get(170)
+  assert.deepEqual(legacy,get(200))
+  assert.deepEqual(legacy.positions,local.positions)
+  assert.deepEqual(legacy.vein,local.vein)
+  assert.deepEqual(legacy.relief.slice(0,4),local.relief.slice(0,4))
+  assert.ok(local.relief[6]>legacy.relief[6]&&local.relief[6]<0)
+  assert.ok(legacy.relief[10]<0&&legacy.relief[11]<0)
+  assert.ok(local.relief[10]===0&&local.relief[11]===0)
+})
+
+test('dorsal joint detail is opt-in, per toe and per foot, and clears on a skin change',()=>{
+  const source=checkedFootDetail({
+    left:{indextoeJointRelief:88,littletoeJointRelief:-3},
+    right:{bigtoeJointRelief:110,middletoeJointRelief:17,ringtoeJointRelief:49}
+  })
+  const pairs=Array.from({length:5},()=>new Vector2())
+  const set=detail=>updateFootFinish(new Vector4(),detail,new Vector2(),pairs)
+  set(source)
+  assert.deepEqual(pairs.map(v=>v.toArray()),[[0,1],[.88,0],[0,.17],[0,.49],[0,0]])
+  set(null)
+  assert.ok(pairs.every(v=>v.lengthSq()===0))
+  set(checkedFootDetail({left:{veins:72}}))
+  assert.ok(pairs.every(v=>v.lengthSq()===0))
+})
