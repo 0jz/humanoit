@@ -12,7 +12,9 @@ const users=new Set(),bindings=new WeakMap()
 let atlas,controller,loading,full,half
 function activate(next){
   if(next===atlas)return
-  atlas.dispose()
+  // Keep both zoom levels resident while there are visible tears. Only
+  // the temporary low-resolution placeholder is replaced permanently.
+  if(atlas!==full&&atlas!==half)atlas.dispose()
   atlas=next
   for(const state of users)for(const u of state.slots)u.g_tearAtlas.value=atlas
 }
@@ -81,7 +83,7 @@ function release(state){
   if(!users.size){
     controller.abort()
     controller=loading=null
-    atlas.dispose()
+    for(const tex of new Set([atlas,full,half]))tex?.dispose()
     atlas=full=half=null
     setTearPixels(null)
   }
@@ -102,6 +104,7 @@ export async function withTearPixels(items,bake){
 export function bindTears(materials,runs,refresh,mesh){
   if(!stockingDetail||typeof document==='undefined'||!runs)return
   let state=bindings.get(materials)
+  if(state)state.mesh=mesh
   if(state?.runs===runs)return
   if(!runs.some(r=>r.pattern)){
     if(state){state.runs=runs;release(state)}

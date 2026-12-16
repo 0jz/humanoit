@@ -44,6 +44,14 @@ export function prepareLibrary(ctx){
     programs?.dispose()
     programs=stage=null
   }
+  function shadersForStage(){
+    if(stage!==ctx.stage){
+      programs?.dispose()
+      stage=ctx.stage
+      programs=createGarmentPrograms(stage)
+    }
+    return programs
+  }
   function connect(card,recipe){
     const apply=card.onclick
     const profile=profileView(card)
@@ -55,14 +63,9 @@ export function prepareLibrary(ctx){
       if(ready)return ready
       const items=recipe().items.filter(item=>item.visible)
       const fresh=items.filter(item=>!ctx.s.wardrobe?.items.some(i=>i.id===item.id))
-      if(stage!==ctx.stage){
-        programs?.dispose()
-        stage=ctx.stage
-        programs=createGarmentPrograms(stage)
-      }
       // Start both before awaiting either. No garment IDs, motion bakes or
       // project state are committed by merely hovering over the library.
-      const shaders=programs.warm(items)
+      const shaders=shadersForStage().warm(items)
       const {model}=ctx,body=ctx.runtime.root
       let work
       if(!ctx.motion.active&&!ctx.motion.dynamic){
@@ -113,5 +116,5 @@ export function prepareLibrary(ctx){
     }
     return card
   }
-  return {connect,read:fits.read,clear}
+  return {connect,read:fits.read,clear,warmStockings:items=>shadersForStage().warmStockings(items)}
 }

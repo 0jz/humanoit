@@ -135,7 +135,11 @@ export async function loadHead(data,options={}){
   const compress=smileCorrective(db,anchor),blendNeck=neckBlend(anchor)
   const base=toAnchor(anchor,db,db.native)
   const precision=precisionLayer(db,anchor),closeLids=lidClosure(db,anchor)
-  let relax,unfiltered,smoothingKey
+  // Keep the field attached to the displayed head. A thumbnail or a
+  // comparison may have evaluated a different identity since the last draw.
+  const fields=new WeakMap()
+  const facePreview=head=>({levels:fields.get(head?.anchor)})
+  let relax,unfiltered,smoothingKey,fieldState
   const support=createSupport(db,anchor)
   const sculpt=createAnatomy(db,anchor),jaw=jawFit(db,anchor),orbit=ocularFit(db,anchor)
   let socket,patches
@@ -173,8 +177,8 @@ export async function loadHead(data,options={}){
   function hasIdentity(id){
     return Object.hasOwn(allPresets,id)||!!nativeIdentity(db,id)
   }
-  function fit(settings){
-    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,...shape}=settings
+  function fit(settings,preview){
+    const {expression,rawExpression,tissue,smileCompression,smileStyle,teeth,lashes,precision:points,smoothing,anatomy,hfVariant,hfStrength,hfRegions,hfIterations,neckFit,...shape}=settings
     const key=JSON.stringify(shape)
     if(key!==shapeKey){
       const entry=importedNeutral(db,shape)
@@ -191,17 +195,18 @@ export async function loadHead(data,options={}){
       smoothingKey=undefined
       identityKey=id
     }
-    const finish=JSON.stringify(smoothing??null)
+    const finish=JSON.stringify([smoothing,!!preview])
     if(finish!==smoothingKey){
       imported=importedNeutral(db,shape)
       delta=unfiltered
+      fieldState=preview??{}
       if(smoothing){
         relax??=smoothingLayer(db,anchor,data.triangles)
         const pins=settings.pins?.length?pinnedVertices(listing.markers(settings),settings):new Set()
         if(points?.strength!==0)for(const [i,v] of Object.entries(points?.points??{})){
           if(v?.[0]===0&&v[1]===0&&v[2]===0)pins.add(+i)
         }
-        delta=relax(delta,smoothing,pins)
+        delta=relax(delta,smoothing,pins,fieldState)
       }
       if(imported&&delta!==projected)imported.clean=false
       smoothingKey=finish
@@ -254,10 +259,13 @@ export async function loadHead(data,options={}){
   function previewPose(settings){
     return poseFromFit(db,anchor,settings,previewState(settings),rig,closeLids,compress)
   }
-  function presentation(settings,inspectTeeth){
-    const key=JSON.stringify([settings,inspectTeeth])
+  function presentation(settings,inspectTeeth,preview){
+    // The body solver owns neck placement. It does not alter the local
+    // identity, facial smoothing, eyelashes or expression.
+    const {neckFit,...local}=settings
+    const key=JSON.stringify([local,inspectTeeth,!!preview])
     if(key!==geometryKey){
-      let fitted=fit(settings)
+      let fitted=fit(settings,preview)
       // Only the named muscle controls switch to the volume. Direct joint
       // edits, gaze and the legacy brow channels retain their native behavior.
       // Bind to the resting surface before the lid or pose correctives run.
@@ -274,18 +282,19 @@ export async function loadHead(data,options={}){
       const part=(lo,hi)=>p.subarray(3*lo,hi===undefined?p.length:3*hi)
       cached={brows:settings.anatomy,scale:clamp(Number(settings.scale??1),.75,1.3),anchor:part(0,HEAD),teeth:part(HEAD,LEFT),eyeLeft:part(LEFT,RIGHT),eyeRight:part(RIGHT,LIDS),
         lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
+      if(fieldState.levels)fields.set(cached.anchor,fieldState.levels)
       recipe={projected}
       geometryKey=key
     }
   }
-  function couple(rest,settings={},inspectTeeth=false){
+  function couple(rest,settings={},inspectTeeth=false,preview){
     if(!db.regions)throw Error('Load the Creator solver before fitting a face to a body.')
     weld??=createWeld(db,createCoupling(db,data),anchor,toAnchor)
-    presentation(settings,inspectTeeth)
+    presentation(settings,inspectTeeth,preview)
     return weld(rest,cached,recipe)
   }
-  function apply(rest,settings={},inspectTeeth=false){
-    presentation(settings,inspectTeeth)
+  function apply(rest,settings={},inspectTeeth=false,preview){
+    presentation(settings,inspectTeeth,preview)
     const p=rest.positions.slice(),d=cached.anchor
     const m=frame(p).multiply(bindInverse).elements
     for(let i=0;i<d.length;i+=3){
@@ -310,7 +319,7 @@ export async function loadHead(data,options={}){
   }
   options.onProgress?.(1)
   return {controls,presets,nativePresets,expressions,expressionPresets,teethControls,lashes,rawControls:db.raw,reliefCount:db.reliefCount??0,
-    precisionOffset:precision.offset,
+    precisionOffset:precision.offset,facePreview,
     ...listing,stroke,enableCreator,enablePicking,get picker(){return picker},transformInfo,editRegion,get direct(){return !!db.dmt},mirrorVertex:id=>db.mirror[id],canDetail:id=>id>=0&&id<HEAD&&db.mask[id]>=.9,apply,couple,previewPose,previewState,motionTables,neutral,binding,archiveFace,openFaceState,hasIdentity,registerNeutral,measure:measurements(db)}
 }
 

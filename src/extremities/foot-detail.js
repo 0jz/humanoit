@@ -412,5 +412,14 @@ export function createFootDetail({body,mesh,rest=body.anchor,settings=sourceFoot
     footRelief.needsUpdate=footField.needsUpdate=footVein.needsUpdate=true
     if(footStyle)footStyle.needsUpdate=true
   }
-  return {update,shade,dispose}
+  function sameRest(next=body.anchor){
+    // All strain edges and tendon samples belong to this fixed patch.
+    // A new head or hand allocates a new rest array with identical feet.
+    for(const i of triangles){
+      const j=3*i
+      if(rest[j]!==next[j]||rest[j+1]!==next[j+1]||rest[j+2]!==next[j+2])return false
+    }
+    return true
+  }
+  return {update,shade,dispose,sameRest}
 }

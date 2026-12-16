@@ -110,12 +110,16 @@ function bindHand(body,side,d,rest,attrs,raised){
   }
   // Compare an intact dorsal span before adding relief. A shorter projected
   // length due to the camera alone must never tighten a tendon.
-  for(const ray of drivers.values()){
-    const {a,b}=ray
-    ray.rest=length(rest,a.k,b.k)
+  let span
+  function rebind(positions){
+    for(const ray of drivers.values()){
+      ray.rest=length(positions,ray.a.k,ray.b.k)
+      ray.drive=0
+    }
+    span=folds.length?length(positions,web.thumb.k,web.index.k):0
   }
+  rebind(rest)
   for(const entry of entries)entry.driver=drivers.get(entry.owner)
-  const span=folds.length?length(rest,web.thumb.k,web.index.k):0
   let previous=0
   function flush(positions){
     if(!(span>.001))return false
@@ -150,7 +154,7 @@ function bindHand(body,side,d,rest,attrs,raised){
     }
     return colorChanged
   }
-  return {side,samples,entries,update}
+  return {side,samples,entries,update,rebind}
 }
 
 export function raisedFingernails(digits,side){
@@ -167,6 +171,7 @@ export function createHandDetail({body,mesh,rest=body.anchor,settings=sourceHand
   for(const f of fields)f.needsUpdate=true
   return {
     displaced,
+    rebind(positions=body.anchor){for(const hand of hands)hand.rebind(positions)},
     shade(positions,source,out){
       if(!patch){
         const cache=patches.get(body)??{}

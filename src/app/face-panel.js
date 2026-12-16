@@ -109,7 +109,7 @@ export function headPanel(ctx){
         if(value)fit[control.id]=value
         else delete fit[control.id]
         if(!Object.keys(fit).length)delete s.head.neckFit
-      },phase),{saved:read})
+      },phase,{neck:true}),{saved:read})
     })
     function changeHead(id){
       ctx.edit(s=>{s.head=faceSettings(id,s.head)},'commit',{panel:true})

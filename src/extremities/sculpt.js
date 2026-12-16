@@ -4,7 +4,7 @@ import {Quaternion,Vector3} from 'three'
 import {clamp,smooth,topology,normals} from '../math/mesh.js'
 import {fingerProportions,fingerSections,thumbWeb} from './finger-shape.js'
 import {toeSections} from './toe-sections.js'
-import {controlsFor,fingers,toes} from './controls.js'
+import {controlsFor,digitControls,fingers,toes} from './controls.js'
 
 const bell=(v,c,r)=>Math.exp(-((v-c)**2)/(r*r))
 const band=(v,a,b,c,d)=>smooth(a,b,v)*smooth(d,c,v)
@@ -66,7 +66,8 @@ function domain(data,hand,sign){
       web.push({i,weight,ridge,ids:Uint32Array.from(ids),weights:Float32Array.from(weights,v=>v/sum)})
     }
   }
-  return {hand,sign,names,bone,root,vertices,joints,pieces,web}
+  const controls=digitControls.filter(c=>c.kind==='shape'&&c.area===(hand?'Hands':'Feet')).map(c=>c.id)
+  return {hand,sign,names,bone,root,vertices,joints,pieces,web,controls}
 }
 
 function digitFrame(rest,domain,d,controls,adjacency,acrossAxis){
@@ -369,6 +370,7 @@ export function createDigitSculpt(data){
       const c=controls[h]
       if(!c)continue
       for(const site of sites[h]){
+        if(!site.controls.some(id=>c[id]))continue
         const {hand}=site
         const frame=hand?handWarp(rest,site,c):footWarp(rest,site,c)
         const columns=site.names.map((_,i)=>digitFrame(rest,site,i,c,adjacency,frame.across))

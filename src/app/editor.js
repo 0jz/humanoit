@@ -125,7 +125,8 @@ const ctx={
     // Reuse the fitted hair and tissue preview during a drag without
     // overriding the user's viewport material or outfit visibility.
     const look=ctx.hairPreview?.state===ctx.s?{...ctx.s.look,...ctx.hairPreview.look}:ctx.s.look
-    const preview=dragging?{...look,bodyEditing:true}:look
+    const preview=dragging?{...look,bodyEditing:true,
+      fixedGround:ctx.tab==='Face'||ctx.tab==='Eyes'||ctx.tab==='Hands'&&!ctx.bodyPreview.fit}:look
     if(ctx.motion.dynamic&&ctx.motion.active)return ctx.motion.refresh()
     if(dragging&&!ctx.footLift.active){
       const {base,delta}=ctx.bodyPreview
@@ -170,9 +171,11 @@ const ctx={
         ctx.panel(true);ctx.repaint();ctx.notify(lockMessage)
         return
       }
-      // All static Body gestures share a preview lifetime. A local sculpt
+      // Static shape gestures share a preview lifetime. A local sculpt
       // keeps its fitted skeleton. Global edits still solve the moving pins.
-      const modeling=ctx.tab==='Body'||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Shape'
+      const face=ctx.tab==='Face'||ctx.tab==='Eyes'
+      const digits=(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Shape'
+      const modeling=ctx.tab==='Body'||digits||face
       // Pose gestures move the fitted skeleton. Keep the identity cache
       // intact and carry clothing with the skin until the final contact fit.
       const pose=posing(ctx)||(ctx.tab==='Hands'||ctx.tab==='Feet')&&ctx.sub==='Pose'
@@ -189,8 +192,12 @@ const ctx={
             ctx.bodyPreview={region,render}
           }else{
             const base=ctx.model.positions.slice()
-            ctx.bodyPreview={base,delta:new Float32Array(base.length),scale:1,
-              ...(pose?{pose:{}}:{fit:{fixedSculpt:!!measure}})}
+            // Face and digit controls leave body measurements alone. The
+            // neck is the exception because it moves the skeleton as well.
+            ctx.bodyPreview={base,delta:new Float32Array(base.length),scale:1}
+            if(!measure&&!options.neck&&(face||pose||digits)){
+              ctx.bodyPreview.pose=face?{face:ctx.body.head.facePreview(ctx.model.head)}:{}
+            }else ctx.bodyPreview.fit={fixedSculpt:!!measure}
           }
         }
         const {region,render}=ctx.bodyPreview

@@ -157,21 +157,24 @@ export async function createFigure(body) {
     surface.uniforms.shinDefinition.value=m.shinDefinition??0
     const settings=body.engine==='epic'&&look.footDetail
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
-    if(key!==detailKey||key&&detailRest!==m.restPositions){
+    if(key!==detailKey||key&&detailRest!==m.restPositions&&!detail.sameRest(m.restPositions)){
       detail?.dispose()
-      detailRest=m.restPositions
       detailKey=key
-      detail=key?createFootDetail({body,mesh:{geometry},rest:detailRest,settings}):null
+      detail=key?createFootDetail({body,mesh:{geometry},rest:m.restPositions,settings}):null
     }
+    detailRest=m.restPositions
     const skin=body.engine==='epic'&&look.handDetail
     const handSettings=skin&&Object.keys(skin).length?JSON.stringify([
       skin,raisedFingernails(m.digits,'left'),raisedFingernails(m.digits,'right')
     ]):''
-    if(handKey!==handSettings||handSettings&&handRest!==m.restPositions){
+    if(handKey!==handSettings){
       hands?.dispose()
       handRest=m.restPositions
       handKey=handSettings
       hands=handSettings?createHandDetail({body,mesh:{geometry},rest:handRest,settings:skin,digits:m.digits}):null
+    }else if(hands&&handRest!==m.restPositions){
+      handRest=m.restPositions
+      hands.rebind(handRest)
     }
     if(hands&&!hands.displaced)hands.update(m)
     if(detail||hands?.displaced){

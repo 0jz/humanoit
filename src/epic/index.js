@@ -32,12 +32,12 @@ export async function loadEpic(options={}){
   const digits=createExtremities(data)
   const solve=identityMixer(data,fitter,presets)
   const normal=new Float32Array(data.base.length)
-  let key='',rest,head,loadingHead,fitKey='',base,anatomyKey='',anatomy
+  let key='',rest,head,loadingHead,fitKey='',base,anatomyKey='',anatomy,digitKey,digitRest
   let native,loadingNative
   async function enableReference(){
     if(native)return native
     loadingNative??=import('./native.js').then(mod=>mod.createNativeBody(data,{shape:fitter,rangeFor:ranges})).then(mod=>{
-      native=mod;key=fitKey=anatomyKey='';return mod
+      native=mod;key=fitKey=anatomyKey=digitKey='';return mod
     }).catch(err=>{loadingNative=null;throw err})
     return loadingNative
   }
@@ -103,10 +103,16 @@ export async function loadEpic(options={}){
     // overrides of mirrored values. Gestures and raised nail plates use the
     // current settings below without invalidating the fitted skin.
     const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
-    const cache=JSON.stringify([shapeKey,digitShape,options.head,!!options.inspectTeeth])
+    const sculptKey=JSON.stringify([shapeKey,digitShape])
+    if(sculptKey!==digitKey){
+      digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
+      digitKey=sculptKey
+    }
+    const facePreview=options.posePreview?.face
+    const cache=JSON.stringify([sculptKey,options.head,!!options.inspectTeeth,!!facePreview])
     if(cache!==key){
-      rest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
-      if(head&&options.head)rest=head.apply(rest,options.head,!!options.inspectTeeth)
+      rest=digitRest
+      if(head&&options.head)rest=head.apply(rest,options.head,!!options.inspectTeeth,facePreview)
       key=cache
     }
     const opts=options.digits?{...options,angles:digits.angles(options.digits,options.angles,poseId,options.amount)}:options

@@ -64,6 +64,16 @@ export function createGarmentPrograms(stage){
     try{
       if(linear)renderer.setRenderTarget(target??=new WebGLRenderTarget(1,1))
       renderer.compile(mesh,stage.camera,stage.scene)
+      // Resting hosiery draws both sides in one pass. Pulling it off the
+      // skin needs ordered back/front passes. Link those on the same
+      // compile-only materials before the first pointer move.
+      const knit=materials.filter(m=>m.defines.CLOTH_KNIT&&m.transparent&&m.side===DoubleSide&&m.forceSinglePass)
+      if(knit.length){
+        mesh.material=knit
+        for(const m of knit)m.forceSinglePass=false
+        try{renderer.compile(mesh,stage.camera,stage.scene)}
+        finally{for(const m of knit)m.forceSinglePass=true}
+      }
       // Even when the main view draws directly to the canvas, the glasses
       // and eye shell see opaque garments through a separate linear pass.
       if(!linear&&transmission){
@@ -84,7 +94,7 @@ export function createGarmentPrograms(stage){
       if(renderer.getRenderTarget())renderer.setRenderTarget(null)
     }
   }
-  async function link(items){
+  async function link(items,only){
     if(disposed||renderer.getRenderTarget()||renderer.getContext().isContextLost())return false
     const linear=!!stage.quality.stats.processing
     const entries=[],fresh=[]
@@ -94,7 +104,7 @@ export function createGarmentPrograms(stage){
         if(o.material?.transmission>0)transmission=true
       })
       for(const {type,regions,visible} of items){
-        if(!visible||!supported.has(type))continue
+        if(!visible||only&&type!==only||!supported.has(type))continue
         const layers=receivesLayerLight(type,items)
         const parts=Object.entries(regions).map(([id,r])=>[id,variant(r.material)])
         const key=JSON.stringify([type,layers,parts,linear,transmission,renderer.shadowMap.enabled])
@@ -147,5 +157,5 @@ export function createGarmentPrograms(stage){
     await tiles
     return ready&&!disposed
   }
-  return {warm,dispose}
+  return {warm,warmStockings:items=>link(items,'stocking'),dispose}
 }

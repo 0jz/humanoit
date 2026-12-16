@@ -688,6 +688,8 @@ export function clothingWorkspace(ctx){
       if(running){running=false;paused=false}
     }
     if(!supportsTool(item,mode)||!item?.visible||playback()&&!ctx.motion.clothing)mode='select'
+    // A saved project can reach the grip tools without visiting the library.
+    if(visible&&item.visible&&item.type==='stocking'&&(changed||toolbar.hidden))library.warmStockings(ctx.s.wardrobe.items)
     toolbar.hidden=!visible
     const next=split?{id:item.id,region:item.region}:null
     if(highlight?.id!==next?.id||highlight?.region!==next?.region){

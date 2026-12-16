@@ -98,13 +98,20 @@ export function createTailored(body,item,{refresh,identity,prepared}={}){
     const t=body.triangles,attr=mesh.geometry.attributes.position
     const out=previewPositions??=new Float32Array(positions.length)
     out.set(positions)
+    let moved=false
     for(let i=0;i<contacts.length;i+=3){
       const f=contacts[i]
       if(f<0)continue
       const a=t[f]*3,b=t[f+1]*3,c=t[f+2]*3
       const u=contacts[i+1],v=contacts[i+2],w=1-u-v
-      for(let j=0;j<3;j++)out[i+j]+=scale*(w*delta[a+j]+u*delta[b+j]+v*delta[c+j])
+      for(let j=0;j<3;j++){
+        out[i+j]+=scale*(w*delta[a+j]+u*delta[b+j]+v*delta[c+j])
+        if(out[i+j]!==positions[i+j])moved=true
+      }
     }
+    // A local edit may not move any contact. After a previous displacement
+    // still publish the return to zero and restore its normals.
+    if(!moved&&!previewNormals)return
     attr.array=out;attr.needsUpdate=true
     const normal=mesh.geometry.attributes.normal
     previewNormals??=normal.array
@@ -275,8 +282,9 @@ export function createTailored(body,item,{refresh,identity,prepared}={}){
       const {position:attr,normal}=mesh.geometry.attributes
       attr.array=positions;attr.needsUpdate=true
       normal.array=previewNormals;normal.needsUpdate=true
-      previewPositions=previewNormals=null
+      previewNormals=null
     }
+    previewPositions=null
     if(!moved&&!dirty)return
     if(moved){
       if(!last)last=p.slice()

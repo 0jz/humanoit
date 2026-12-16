@@ -30,8 +30,8 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
   const order=previewOrder(fibers,guideSamples)
   const {transition}=order,views=[],latest=[0,0,1]
   let worker,orbit=initialSpans(fibers),job,busy=false,failed=false,frame=0,timer,refresh,signature,settings
-  // Generate a second, lower-cost angular cover only if a sustained
-  // close orbit exceeds budget. This one is independent of camera angle.
+  // Have the camera-independent turn ready before a close orbit starts.
+  // The worker finishes the still view first.
   const turnBudget=158000
   let quick,requested=false,dragging=false
   let anchor,turningUntil=0,settled=0,scale=1,anchorScale=1,orbitScale=1
@@ -93,6 +93,12 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
       post({scale,source:source(u,subdivisions,styled,scalp,contact,viewport.body(),settings)})
     }catch(e){fail(e)}
   }
+  function prepareTurn(){
+    if(!requested&&worker&&!busy&&orbit.words.length>2*turnBudget*1.15){
+      requested=true
+      post({turnBudget,scale})
+    }
+  }
   function schedule(){
     if(!worker||busy||dragging)return
     const delay=settled-performance.now()
@@ -113,6 +119,7 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
       return
     }
     if(views.some(v=>v.done&&sameScale(v.scale,scale)&&dot(v.direction,latest)>=close)){
+      prepareTurn()
       redraw()
       return
     }
@@ -155,11 +162,8 @@ export function strandPreview(fibers,guideSamples,u,subdivisions,styled,scalp,co
       if(d>score){score=d;best=v}
     }
     const portrait=best&&score>=close&&!moving&&best.portrait
-    const fastTurn=underLoad&&(dragging||now<turningUntil)&&orbit.words.length>2*turnBudget*1.15
-    if(fastTurn&&!requested&&worker&&!busy){
-      requested=true
-      post({turnBudget,scale})
-    }
+    const fastTurn=(dragging||underLoad&&now<turningUntil)&&orbit.words.length>2*turnBudget*1.15
+    if(fastTurn)prepareTurn()
     const cover=fastTurn&&quick||orbit
     const plan=portrait||(best&&score>=turn&&best.moving)||cover
     // Never carry front-only coverage through a large camera cut.

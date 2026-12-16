@@ -26,7 +26,7 @@ function studio(){
       assert.equal(camera,stage.camera)
       assert.equal(scene,stage.scene)
       assert.equal(mesh.parent,null)
-      calls.push({target,materials:mesh.material.slice(),sides:mesh.material.map(m=>m.side)})
+      calls.push({target,materials:mesh.material.slice(),sides:mesh.material.map(m=>m.side),single:mesh.material.map(m=>m.forceSinglePass)})
       for(const m of mesh.material){
         const {programs}=objects.get(m)??{programs:new Map()}
         programs.set(m.side,{isReady:()=>true,getUniforms(){this.inspected=true}})
@@ -62,6 +62,24 @@ test('library shaders warm without requesting images, fitting, drawing or retain
   stage.quality.stats.processing=false
   await programs.warm([top])
   assert.equal(calls[1].target,null)
+  programs.dispose()
+})
+
+test('the first stocking grip has both resting and lifted programs ready',async()=>{
+  const {calls,programs}=studio()
+  const outfit=[piece('tights'),piece('hoodie')]
+  await programs.warmStockings(outfit)
+  assert.equal(calls.length,2)
+  const [rest,lift]=calls
+  assert.ok(lift.materials.length)
+  assert.ok(lift.single.every(v=>!v))
+  for(const m of lift.materials){
+    assert.ok(m.defines.CLOTH_KNIT)
+    assert.equal(rest.single[rest.materials.indexOf(m)],true)
+    assert.equal(m.forceSinglePass,true)
+  }
+  await programs.warmStockings(outfit)
+  assert.equal(calls.length,2)
   programs.dispose()
 })
 

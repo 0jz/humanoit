@@ -321,7 +321,9 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     }
     floor.floor.visible=look.floor!==false
     if(reference)reference.floor.floor.visible=floor.floor.visible
-    lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now(),figure.group)
+    // A local edit above the ground leaves the contact patch alone.
+    // Keep the main shadow live and refresh ground contact on release.
+    if(!look.fixedGround)lastFloor=updateFloorShadow(floor,figure.geometry,m,lastFloor,performance.now(),figure.group)
     renderer.shadowMap.needsUpdate=true
     ready=true
     if(fit)frame()

@@ -79,7 +79,7 @@ function surface(p,triangles){
 // broad curvature without the shrinkage of averaging vertex positions.
 function pass(p,triangles,rows,sigma){
   const {n,area}=surface(p,triangles),out=p.slice()
-  const a=new Float64Array(42),basis=new Float64Array(7)
+  const a=new Float64Array(42)
   const radius=2.9*sigma
   const buckets=new Map()
   const cell=j=>Math.floor(p[j]/radius)+256*Math.floor(p[j+1]/radius)+65536*Math.floor(p[j+2]/radius)
@@ -106,12 +106,17 @@ function pass(p,triangles,rows,sigma){
         if(alignment<=.35)continue
         const w=area[j/3]*Math.exp(-.5*r2/(sigma*sigma))*smooth(.35,.8,alignment)
         const u=(ux*x+uz*z)/sigma,v=(ny*uz*x+(nz*ux-nx*uz)*y-ny*ux*z)/sigma
-        basis[0]=1;basis[1]=u;basis[2]=v;basis[3]=u*u;basis[4]=u*v;basis[5]=v*v
-        basis[6]=nx*x+ny*y+nz*z
-        for(let k=0;k<6;k++){
-          const wk=w*basis[k]
-          for(let l=k;l<7;l++)a[7*k+l]+=wk*basis[l]
-        }
+        // Upper triangle of the weighted normal matrix for
+        // [1, u, v, u², uv, v² | height]. This loop visits millions of
+        // neighbours per fit. Keep the products in registers.
+        const uu=u*u,uv=u*v,vv=v*v,h=nx*x+ny*y+nz*z
+        const wu=w*u,wv=w*v,wuu=w*uu,wuv=w*uv,wvv=w*vv
+        a[0]+=w;a[1]+=wu;a[2]+=wv;a[3]+=wuu;a[4]+=wuv;a[5]+=wvv;a[6]+=w*h
+        a[8]+=wu*u;a[9]+=wu*v;a[10]+=wu*uu;a[11]+=wu*uv;a[12]+=wu*vv;a[13]+=wu*h
+        a[16]+=wv*v;a[17]+=wv*uu;a[18]+=wv*uv;a[19]+=wv*vv;a[20]+=wv*h
+        a[24]+=wuu*uu;a[25]+=wuu*uv;a[26]+=wuu*vv;a[27]+=wuu*h
+        a[32]+=wuv*uv;a[33]+=wuv*vv;a[34]+=wuv*h
+        a[40]+=wvv*vv;a[41]+=wvv*h
       }
     }
     const d=mask*.65*Math.tanh(intercept(a)/.65)
@@ -152,9 +157,13 @@ export function smoothingLayer(db,anchor,triangles){
     }
     source=delta;levels=buffers
   }
-  return (delta,layer,pins)=>{
+  return (delta,layer,pins,fieldState={})=>{
     if(!layer||!smoothRegions.some(k=>percent(layer[k]))&&!layer.paint)return delta
-    if(delta!==source)prepare(delta)
+    // During a shape drag transport the settled local offsets on the new
+    // surface. Keep this gesture's field even if another view is evaluated.
+    // A committed fit always derives its own levels from the final shape.
+    if(!fieldState.levels&&delta!==source)prepare(delta)
+    const field=fieldState.levels??=levels
     const out=delta.slice(),v=new Vector3()
     for(const row of rows){
       const {id}=row
@@ -162,8 +171,8 @@ export function smoothingLayer(db,anchor,triangles){
       const base=regionalStrength(layer,row)
       const t=percent(base+(Number(layer.paint?.[id])||0))*.03
       if(!t)continue
-      const i=3*id,l=Math.min(2,Math.floor(t)),a=levels[l],b=levels[l+1]
-      const offset=j=>a[j]+(b[j]-a[j])*(t-l)-levels[0][j]
+      const i=3*id,l=Math.min(2,Math.floor(t)),a=field[l],b=field[l+1]
+      const offset=j=>a[j]+(b[j]-a[j])*(t-l)-field[0][j]
       v.set(offset(i),offset(i+1),offset(i+2)).multiplyScalar(.1/db.mask[id]).applyMatrix3(inverse)
       out[origin+i]+=v.x;out[origin+i+1]+=v.y;out[origin+i+2]+=v.z
     }

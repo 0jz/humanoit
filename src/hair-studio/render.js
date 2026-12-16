@@ -607,7 +607,8 @@ export function strands(base,styled,s,field,fibers=children(base,styled,s),conta
         const moving=playback||uniforms.moving.value||uniforms.offsetMode.value!==0
         // Keep asynchronous view keys independent of temporary render sizes.
         const scale=camera.userData.previewScale||1
-        if(preview?.select(axis,moving,finish,density/scale,scale<1,camera.userData.dragging))motionVersion=undefined
+        const underLoad=scale<1||camera.userData.previewError>1
+        if(preview?.select(axis,moving,finish,density/scale,underLoad,camera.userData.dragging))motionVersion=undefined
       }
       const next=!!(live&&preview?.ready)
       if(next!==reduced){reduced=next;motionVersion=undefined}

@@ -240,7 +240,10 @@ export function createFitted(body,initial,options={}){
   function build(shape){
     patch=frame.refinement
     shell=buildShell(body,patch,shape)
-    const reuse=shape.ribbon&&mesh?.material.length===1&&shell.keys.length===1?mesh.material:null
+    // A new pressure patch changes the mesh, not the knit shaders,
+    // textures or live tear atlas. Keep them when the groups still match.
+    const reuse=mesh&&mesh.material.length===shell.keys.length&&
+      shell.keys.every((name,i)=>mesh.material[i].name===name)?mesh.material:null
     clear(!!reuse)
     shell.samples=new Uint8Array(shell.count)
     if(knit){

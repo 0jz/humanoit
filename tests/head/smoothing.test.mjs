@@ -38,6 +38,22 @@ test('smoothing damps a bump on the neutral cheek without accumulating or moving
   assert.equal(delta[index],.1)
 })
 
+test('shape previews carry the displayed field and release solves the exact final surface',()=>{
+  const {apply,delta,index,center}=fixture(),pins=new Set(),field={}
+  const layer={cheeks:100}
+  const start=apply(delta,layer,pins,field)
+  const moved=delta.slice()
+  moved[index]+=.04
+  const preview=apply(moved,layer,pins,field)
+  assert.ok(Math.abs(preview[index]-start[index]-.04)<1e-9)
+  assert.equal(apply(moved,layer,new Set([center]),field)[index],moved[index])
+  const committed=apply(moved,layer,pins)
+  assert.notDeepEqual(committed,preview)
+  assert.deepEqual(committed,fixture().apply(moved,layer,pins))
+  assert.deepEqual(apply(moved,layer,pins,field),preview)
+  assert.deepEqual(apply(moved,layer,pins,{}),committed)
+})
+
 test('mirrored strokes have bounded falloff and do not build up during a drag',()=>{
   const {anchor,center}=fixture()
   const other=700
