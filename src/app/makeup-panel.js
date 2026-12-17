@@ -1,6 +1,6 @@
 import {Color} from 'three'
 import {div,h,span,button,tool,toggle,row,slider,section,pressed,attr} from './ui.js'
-import {makeupTypes,makeupAsset,makeupFor,checkedMakeup,namedMakeup,skinLinear,shiftFoundation,hasMakeup} from '../portrait/makeup.js'
+import {makeupTypes,makeupFor,checkedMakeup,namedMakeup,skinLinear,shiftFoundation,hasMakeup} from '../portrait/makeup.js'
 import {prepareMakeup,masksReady} from '../portrait/makeup-material.js'
 import './makeup-panel.css'
 
@@ -61,7 +61,7 @@ export function makeupPanel(ctx){
   const area=(group,contents)=>{
     const grid=div('mk-grid'),value=layer(group).Type
     for(const id of makeupTypes[group]){
-      const label=title(id),thumb=id==='None'?span('mk-off'):attr(h('img'),{src:makeupAsset(id+'.webp'),alt:'',draggable:false})
+      const label=title(id),thumb=id==='None'?span('mk-off'):attr(h('img'),{src:'./thumbs/features/'+id+'.webp',alt:'',draggable:false})
       const tile=pressed(attr(h('button','mk-tile',thumb),{type:'button',title:label,'aria-label':group+' · '+label}),id===value)
       tile.onclick=()=>put(group,{Type:id},'commit',true)
       grid.append(tile)

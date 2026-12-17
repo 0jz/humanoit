@@ -387,6 +387,8 @@ def slots(data, cpp):
         else:
             field = aliases.get(key, key) + 'Material'
             field += {'Eyelashes': 'LOD0', 'EyelashesHiLods': 'HiLODs'}.get(key, '')
+        if key == 'Teeth':
+            continue  # The editor supplies this slot with its procedural material.
         path = assignments[field]
         digest = asset_id(data.raw(Path(path).name + '.uasset'))
         levels_used = [level for level, entries in active.items() if key == 'Body' or symbol in entries]

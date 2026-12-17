@@ -1,6 +1,9 @@
 import {Color,Vector4} from 'three'
 import epicTables from '../epic/tables.js'
-const catalog=epicTables['studio/slot-index.json']
+const installed=epicTables['studio/slot-index.json']
+// Older tables name the retired external material. Preserve the editable slot.
+const catalog={...installed,Teeth:{slot:'Teeth',material:'Humanoit/Enamel and gums',
+  levels:Object.keys(installed).filter(k=>k.startsWith('LOD'))}}
 import {eyeGraph,graphParameters,graphFields} from '../portrait/eye-graph.js'
 import {lashColor} from '../portrait/lash-color.js'
 export {catalog}

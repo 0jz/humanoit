@@ -174,6 +174,7 @@ leg-widths.json
 *.npy
 *.npz
 
+!/public/thumbs/features/*.webp
 !/public/thumbs/garments/*.webp
 
 # Reviewed guide screenshots. The package audit also pins their contents.

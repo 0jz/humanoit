@@ -14,7 +14,6 @@ import {confirmHairExport} from '../hair-studio/export-terms.js'
 import {stateType} from '../epic/identity-files.js'
 import {identityKey,isRigged,checkRig,lockMessage} from '../rig/schema.js'
 import {resetPoint,restoreTab} from './reset.js'
-import {loadDental,dentalReady} from '../head/dental.js'
 import {eyePresets,checkedPair} from '../portrait/creator-eyes.js'
 import {eyePlayback} from '../app/eye-playback.js'
 import {dynamics,isLab} from './dynamics.js'
@@ -114,7 +113,7 @@ const ctx={
     const dragging=bodyEditing&&!ctx.motion.active&&!ctx.motion.dynamic
     const sample=dragging&&ctx.bodyPreview.fit?.sample
     const m=ctx.fitIdentity(follow,sample?{...state,targets:sample.targets}:state,{
-      inspectTeeth:ctx.showDental()&&!pose&&dentalReady(),
+      inspectTeeth:ctx.showDental()&&!pose,
       measurementPreview:dragging?ctx.bodyPreview.fit:undefined,
       posePreview:dragging?ctx.bodyPreview.pose:undefined,
       blendPreview:dragging?blendPreview:undefined
@@ -312,7 +311,6 @@ const ctx={
     ctx.tab=validTab(tab||ctx.tab,state)?tab||ctx.tab:'Body'
     const list=pages(ctx)[ctx.tab]
     ctx.sub=list.includes(sub)?sub:list.includes(ctx.sub)?ctx.sub:list[0]
-    if(ctx.showDental())await loadDental()
     if(ctx.tab==='Face'&&['Sculpt','Transform','Blend'].includes(ctx.sub))await Promise.all([ctx.body.head.enableCreator(),ctx.body.head.enablePicking()])
     if(ctx.s.engine!=='epic'&&ctx.collection!=='saved')ctx.collection='studio'
     if(!keep&&!restore&&!id){
@@ -601,11 +599,6 @@ const ctx={
     ctx.textureTeeth=false
   },
   refreshDental(){
-    if(ctx.showDental()&&!dentalReady())return ctx.task('Calibrating the dental preview…',async()=>{
-      await loadDental()
-      if(!ctx.showDental())return
-      ctx.draw();ctx.focus('mouth');ctx.repaint()
-    })
     const pose=ctx.previewDentalPose()
     if(ctx.drawnDentalPose!==pose||!!ctx.model?.head?.inspectTeeth!==(ctx.showDental()&&!pose))ctx.draw()
   },

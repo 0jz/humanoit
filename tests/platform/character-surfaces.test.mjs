@@ -8,6 +8,8 @@ import {checkSurfaces,convertSurfaces} from '../../services/character-surfaces/i
 import recipe from '../../services/character-surfaces/recipe.json' with {type:'json'}
 import files from '../../services/pack-files.json' with {type:'json'}
 import pins from '../../services/character-pins.json' with {type:'json'}
+import {makeupTypes} from '../../src/portrait/makeup.js'
+import {lashTypes} from '../../src/portrait/head-properties.js'
 
 const names=recipe.inputs.map(path=>basename(path))
 const outputPaths=dir=>Object.fromEntries(recipe.outputs.map(key=>[key,join(dir,key)]))
@@ -20,18 +22,41 @@ async function sandbox(t){
 test('the surface recipe covers only the pinned eye, makeup and head-material files',()=>{
   const expected=Object.keys(files).filter(key=>/^Runtime\/epic\/(eyes|head-material|makeup)\//.test(key)
     ||key==='Tables/portrait/head-textures.json')
-  assert.equal(new Set(names).size,86)
-  assert.equal(names.length,86)
+  assert.equal(new Set(names).size,57)
+  assert.equal(names.length,57)
   assert.deepEqual(recipe.inputs,names.map(name=>pins.inputs[name].path))
   assert.deepEqual([...recipe.outputs].sort(),expected.sort())
-  assert.equal(recipe.outputs.length,84)
+  assert.equal(recipe.outputs.length,58)
   assert.deepEqual([...pins.groups.surfaces.inputs].sort(),[...names].sort())
   assert.deepEqual([...pins.groups.surfaces.outputs].sort(),expected)
   for(const key of names){
-    assert.match(key,/\.(png|uasset)$/i)
+    assert.match(key,/\.uasset$/i)
     assert.match(pins.inputs[key].sha256,/^[0-9a-f]{64}$/)
     assert.ok(pins.inputs[key].bytes>0)
   }
+})
+
+test('makeup, eyelash and bite previews ship with the editor and only the masks stay in the package',async()=>{
+  const makeup=Object.values(makeupTypes).flat().filter(id=>id!=='None')
+  const lashes=lashTypes.filter(id=>id!=='none')
+  const previews=[...makeup,...lashes,'teeth'].map(id=>'thumbs/features/'+id+'.webp')
+  const assets=(await readFile('services/web-assets.txt','utf8')).trim().split(/\r?\n/)
+  assert.equal(previews.length,22)
+  for(const path of previews){
+    assert.ok(assets.includes(path),path)
+    const bytes=await readFile('public/'+path)
+    assert.equal(bytes.toString('ascii',8,12),'WEBP',path)
+  }
+  assert.ok(!recipe.inputs.some(path=>path.includes('/Content/UI/')))
+  for(const id of makeup){
+    assert.ok(files['Runtime/epic/makeup/'+id+'.bin'])
+    assert.ok(!files['Runtime/epic/makeup/'+id+'.webp'])
+  }
+  for(const id of lashes){
+    assert.ok(files['Runtime/epic/head-material/'+id+'.png'])
+    assert.ok(!files['Runtime/epic/head-material/'+id+'-preview.png'])
+  }
+  assert.ok(!files['Runtime/epic/head-material/teeth.png'])
 })
 
 test('missing, truncated and linked inputs fail before running native conversion',async t=>{

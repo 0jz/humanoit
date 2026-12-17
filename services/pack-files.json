@@ -193,165 +193,75 @@
       "sha256": "b0a025292cb4e8100cbcb7ebcd671d7e43d2940f006619a5d901400e63e06ba3"
     }
   },
-  "Runtime/epic/head-material/LongCurl-preview.png": {
-    "group": "character",
-    "bytes": 100586,
-    "sha256": "c102c31fb0621a591b3b584acba73f7d0cf426ce6abc113556321ee6219ee921"
-  },
   "Runtime/epic/head-material/LongCurl.png": {
     "group": "character",
     "bytes": 392396,
     "sha256": "48f0c7058614724e9a44672654092966c57add5766952887d4d29435f3d7b2cb"
-  },
-  "Runtime/epic/head-material/LongSlightCurl-preview.png": {
-    "group": "character",
-    "bytes": 83097,
-    "sha256": "470e0d7e7137cb3c29b5497e9014af05dee4dcb59cad5b2af93804c0792f7ced"
   },
   "Runtime/epic/head-material/LongSlightCurl.png": {
     "group": "character",
     "bytes": 391247,
     "sha256": "4bdeef1d669412c3755315dd0a08507cc7377109400715f7417b7bacc8eaf049"
   },
-  "Runtime/epic/head-material/LongThickCurl-preview.png": {
-    "group": "character",
-    "bytes": 96528,
-    "sha256": "d01bf717bd95cc662d34b0a4cc9ce89c5dcacbd2a721ae4e76a7c4f90ac509de"
-  },
   "Runtime/epic/head-material/LongThickCurl.png": {
     "group": "character",
     "bytes": 282319,
     "sha256": "93d25fb4043b4ad1d5ec8fe732ba0f06a52fd99ce2d7f17bc6f199a2b80ed892"
-  },
-  "Runtime/epic/head-material/ShortFine-preview.png": {
-    "group": "character",
-    "bytes": 72413,
-    "sha256": "277b25aca409870ee85d79b117c4b0d7ea3b19a5d76bd6bd52c69791a043f20e"
   },
   "Runtime/epic/head-material/ShortFine.png": {
     "group": "character",
     "bytes": 293745,
     "sha256": "8f5ff589c6ad2fe3eabef9f26adb6f1890b0c74dd6f321f034abc32dd39436de"
   },
-  "Runtime/epic/head-material/ShortSparse-preview.png": {
-    "group": "character",
-    "bytes": 71422,
-    "sha256": "6881e5b7a611cace14c8de5d0eacfc754da0a919c0a30bd0b753366efdfc1dd7"
-  },
   "Runtime/epic/head-material/ShortSparse.png": {
     "group": "character",
     "bytes": 278080,
     "sha256": "532692ec3fa1585933b580fe61b36a879477ff5482a0ae0ca8c36e866d801d2a"
-  },
-  "Runtime/epic/head-material/ShortThin-preview.png": {
-    "group": "character",
-    "bytes": 82704,
-    "sha256": "a7e071e53cc89f8daa45833f0210b2086e3226e40f66d94764409bef8f95763d"
   },
   "Runtime/epic/head-material/ShortThin.png": {
     "group": "character",
     "bytes": 306445,
     "sha256": "c138237a010cdb59e4de1897b39eeaf63d12cbda6dd04ffeb6de5fb32d9244c3"
   },
-  "Runtime/epic/head-material/albedo.png": {
-    "group": "character",
-    "bytes": 3887157,
-    "sha256": "aa7bc27c65720259cf0e20a58b04528fc8aa04297067d447024f40ed592d0edd"
-  },
-  "Runtime/epic/head-material/detail.png": {
-    "group": "character",
-    "bytes": 8395887,
-    "sha256": "72ba4d770412801c9e7857b845378e4e457623efaa86581fefbc4e8b4cbd1e3c"
-  },
   "Runtime/epic/head-material/hair.png": {
     "group": "character",
     "bytes": 15785,
     "sha256": "cba2257fb8d6ae30cc11b1c9fcf0d7355a8e7881299fa621eb554f40fe9e9ab3"
-  },
-  "Runtime/epic/head-material/structure.png": {
-    "group": "character",
-    "bytes": 1756411,
-    "sha256": "5704da4b483a7286034070a298250f6003856871ea81ef0f9e09f4c28f4dc530"
-  },
-  "Runtime/epic/head-material/surface.png": {
-    "group": "character",
-    "bytes": 351919,
-    "sha256": "e7dcc49508197330a62d535e2ea99c3e5507314c070f5018a7a758da2b077d94"
-  },
-  "Runtime/epic/head-material/teeth.png": {
-    "group": "character",
-    "bytes": 79351,
-    "sha256": "5fe1dd983f9086e0438e5f0c1d3a1727211cbb84b96944279043c41c46e3b7e5"
   },
   "Runtime/epic/makeup/Angled.bin": {
     "group": "character",
     "bytes": 224886,
     "sha256": "6ba434aae15016e339fa1ff74d26de5c79fd397d116b4717182cd06ebc25fc9c"
   },
-  "Runtime/epic/makeup/Angled.webp": {
-    "group": "character",
-    "bytes": 4440,
-    "sha256": "b69ee6a0841670197283a790c5ac9dda5587ee01699a4155ebf00212d06763c2"
-  },
   "Runtime/epic/makeup/Apple.bin": {
     "group": "character",
     "bytes": 232072,
     "sha256": "15e2032516c6117cf7f4f06ed5b222ee4d87268fa06fc4d79831005661889db5"
-  },
-  "Runtime/epic/makeup/Apple.webp": {
-    "group": "character",
-    "bytes": 4220,
-    "sha256": "ca1774d6967045b6aae12488db16ebfa90ff16b0e08f52fdf279439b69dd003f"
   },
   "Runtime/epic/makeup/CatEye.bin": {
     "group": "character",
     "bytes": 85065,
     "sha256": "fe04f6a5a950b5c726ae8cc9f98d2de2147f0bde2a083525e5888f1f2063e90a"
   },
-  "Runtime/epic/makeup/CatEye.webp": {
-    "group": "character",
-    "bytes": 3664,
-    "sha256": "35254651e9f8346cb15a77ef88976afa33962bb3a2899d29015bc10f13e0f50e"
-  },
   "Runtime/epic/makeup/ClassicBar.bin": {
     "group": "character",
     "bytes": 52410,
     "sha256": "00c69666242253ed367e4a545cf0db0cb261785dfcc0433fe3d1ea08701e475b"
-  },
-  "Runtime/epic/makeup/ClassicBar.webp": {
-    "group": "character",
-    "bytes": 3366,
-    "sha256": "ca50c606eb292c257ddbfe303937bf20bfd80f5d1911f058694d732c16f5cb12"
   },
   "Runtime/epic/makeup/Cupid.bin": {
     "group": "character",
     "bytes": 17256,
     "sha256": "e0e8d1bab339f1cf4e385a0c06121bc3141d9c917e888d253b04d39577f01c39"
   },
-  "Runtime/epic/makeup/Cupid.webp": {
-    "group": "character",
-    "bytes": 3946,
-    "sha256": "26141c63d76c5926cda0bcb646f7417da0da19a0ef5d05f02a52cb09122a1140"
-  },
   "Runtime/epic/makeup/DoubleMod.bin": {
     "group": "character",
     "bytes": 103038,
     "sha256": "c90c589a026c626db9cc54c4f85ece5fff65bf7e54ecaf697969581a78b872c7"
   },
-  "Runtime/epic/makeup/DoubleMod.webp": {
-    "group": "character",
-    "bytes": 4388,
-    "sha256": "454716f99aa1ba38b817f07f534f43a8cd12939e6ce6cb6385a9b59ff58b436d"
-  },
   "Runtime/epic/makeup/DramaticSmudge.bin": {
     "group": "character",
     "bytes": 86398,
     "sha256": "b5f5907bacb8160f10472deb7d01761c78fba6cb5659c83f718d8dafa343f2d8"
-  },
-  "Runtime/epic/makeup/DramaticSmudge.webp": {
-    "group": "character",
-    "bytes": 3946,
-    "sha256": "fa388cbf9e9ad906b5ea358fa11c60edbfe5db928a0fd195e9d057d9c40b792e"
   },
   "Runtime/epic/makeup/Foundation.bin": {
     "group": "character",
@@ -363,80 +273,40 @@
     "bytes": 78489,
     "sha256": "20d89720e260b2b149023c965fc25c85db9bb2f01cef832f3c4b7d92996851ea"
   },
-  "Runtime/epic/makeup/FullThinLiner.webp": {
-    "group": "character",
-    "bytes": 3172,
-    "sha256": "12a174d3a20f27e5226e3cca9a8e744cb5dc746facab43445012586d44e164ae"
-  },
   "Runtime/epic/makeup/HighCurve.bin": {
     "group": "character",
     "bytes": 203872,
     "sha256": "37bf5909f84c654543f8a8175cb54a783591ee0bb3d449bcff4cd344b849a6d6"
-  },
-  "Runtime/epic/makeup/HighCurve.webp": {
-    "group": "character",
-    "bytes": 4264,
-    "sha256": "f3cc8a4fae5fb0c0204f218679ed70209796be0be9053b2216d9a56f81590fce"
   },
   "Runtime/epic/makeup/Hollywood.bin": {
     "group": "character",
     "bytes": 17101,
     "sha256": "47513c49dc1d32a224f22badcd2fef1a7f9f6f7e8cf4bdd012b8f36ed3bb0c32"
   },
-  "Runtime/epic/makeup/Hollywood.webp": {
-    "group": "character",
-    "bytes": 3932,
-    "sha256": "2f92028e1776c950363e1bddbac0880efce0abe0d62010150e4d49881ecba86f"
-  },
   "Runtime/epic/makeup/LowSweep.bin": {
     "group": "character",
     "bytes": 270257,
     "sha256": "1c9e855ab332099ee721ff61135ae90d01980914899ce527acc30eba8b114c5e"
-  },
-  "Runtime/epic/makeup/LowSweep.webp": {
-    "group": "character",
-    "bytes": 4558,
-    "sha256": "172c940683f59d77271cf5fc105d29aeedfe87ad87fb1269bdf1f750b456449d"
   },
   "Runtime/epic/makeup/Natural.bin": {
     "group": "character",
     "bytes": 17232,
     "sha256": "91dace131a27953bdf11e3a0804578333ea676c1b0ebbd533cc7303fbcf5d196"
   },
-  "Runtime/epic/makeup/Natural.webp": {
-    "group": "character",
-    "bytes": 3932,
-    "sha256": "ee8ca1eea6a1f3743343b47584e8781d9b35bec12f5699aa0913c7356ebaa1fa"
-  },
   "Runtime/epic/makeup/PandaSmudge.bin": {
     "group": "character",
     "bytes": 97468,
     "sha256": "7a65b97ab4845d129440bab7ad6d355f3c2397d83aac9a768fcbb91110475e0b"
-  },
-  "Runtime/epic/makeup/PandaSmudge.webp": {
-    "group": "character",
-    "bytes": 3966,
-    "sha256": "0a01bd494f76baf94e772a67f6c972f1e583879be1e62086d794f4b109081e3f"
   },
   "Runtime/epic/makeup/SoftSmokey.bin": {
     "group": "character",
     "bytes": 73744,
     "sha256": "be467906ed888e47f0d28d751ad03dab1896603275eee9a268d328201b0b5b1d"
   },
-  "Runtime/epic/makeup/SoftSmokey.webp": {
-    "group": "character",
-    "bytes": 3456,
-    "sha256": "456e1cbf7346f56fb22e14a32b26475ba1ae221f69b03d8c50820235d1386ffe"
-  },
   "Runtime/epic/makeup/ThinLiner.bin": {
     "group": "character",
     "bytes": 58908,
     "sha256": "e7ecfe9707aef88c988028d20ebb0dcef94c6bf1c2ad924a5464f5381673eff1"
-  },
-  "Runtime/epic/makeup/ThinLiner.webp": {
-    "group": "character",
-    "bytes": 3060,
-    "sha256": "980cce6b79c563f29adf7584db8fc66563d51777ba37dd2985c07c7f8c2bbd14"
   },
   "Runtime/epic/state-lods.bin": {
     "group": "character",
@@ -448,16 +318,15 @@
     "bytes": 37814849,
     "sha256": "8452e98686cb6088ed8c08c8daf7ddf3b4286724a4d6cd0b9bb67fdbf1ab77a7"
   },
-  "Runtime/head/dental-model.bin": {
-    "group": "character",
-    "bytes": 12738495,
-    "sha256": "0386b0ba6c9f14af4ed079fb7f3d851d1631d8ed111799c4a836a88458d0c6d4"
-  },
   "Runtime/head/model-v1.bin": {
     "group": "character",
-    "bytes": 30087637,
-    "sha256": "975409a5ec3a1b1141c5e28068075214c0685fcdf21117ea126484210ad559a9",
+    "bytes": 29349117,
+    "sha256": "07100d85b50ec776a8b155d73d1bef34561a1defb9ad3e034ea46bd50b069523",
     "legacy": {
+      "bytes": 30087637,
+      "sha256": "975409a5ec3a1b1141c5e28068075214c0685fcdf21117ea126484210ad559a9"
+    },
+    "original": {
       "bytes": 29897790,
       "sha256": "bc7c5395d4b7e60bb9966a7a9681585e85ae93e8b319b47f9dba938f9344f0e3"
     }
@@ -551,11 +420,6 @@
       "sha256": "9502a6d776b979f6b6d2e9c5dc4e14a0383b1ec14267c98affde0c730afa82c0"
     }
   },
-  "Tables/head/dental-model.json": {
-    "group": "character",
-    "bytes": 625,
-    "sha256": "b701c27dd10d76bb01a4fff85b4309ecfe92c23756de86a2f68b3bd34427db0a"
-  },
   "Tables/head/handle-layout.json": {
     "group": "character",
     "bytes": 320,
@@ -593,8 +457,12 @@
   },
   "Tables/portrait/head-textures.json": {
     "group": "character",
-    "bytes": 4660,
-    "sha256": "b3b85c11ad58274a0870db23e0ec6d8a84f90d74b05f73ad17640e611a4ec30c"
+    "bytes": 1771,
+    "sha256": "b4488bc81c46b4f811e4285aa26ef04c5628cb75bbaaaa9fc5ab91ee3a3944d0",
+    "legacy": {
+      "bytes": 4660,
+      "sha256": "b3b85c11ad58274a0870db23e0ec6d8a84f90d74b05f73ad17640e611a4ec30c"
+    }
   },
   "Tables/posing/solver-data.js": {
     "group": "character",
@@ -617,8 +485,12 @@
   },
   "Tables/studio/slot-index.json": {
     "group": "character",
-    "bytes": 3242,
-    "sha256": "457e517f67b37633915c85bd8740b152a8b9e851e4a38650068ef1d4874ae995"
+    "bytes": 2980,
+    "sha256": "472545a503f87372aeef7ac9a6f9d2d2fcf5cfc9c364c033703b97850fa413a6",
+    "legacy": {
+      "bytes": 3242,
+      "sha256": "457e517f67b37633915c85bd8740b152a8b9e851e4a38650068ef1d4874ae995"
+    }
   },
   "Runtime/epic/grooms/Hair_M_BobStraight.bin": {
     "group": "grooms",

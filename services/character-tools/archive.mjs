@@ -28,7 +28,6 @@ export function repackArchive(key,data){
   const level={
     'Runtime/posing/skin-v1.bin':6,
     'Runtime/head/conform-v1.bin':2,
-    'Runtime/head/dental-model.bin':5,
     'Runtime/presets/regions-v1.bin':6,
     'Runtime/dna/assembly-v1.bin':7,
     'Runtime/dna/face-v1.bin':7,

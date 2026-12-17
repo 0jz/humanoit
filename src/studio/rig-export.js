@@ -1,6 +1,5 @@
 import {portableTangents,shapeNormals} from '../rig/surface.js'
 import {neutralStockings,stockingBinder,visibleGarments,garmentReport,isFittedStocking} from '../rig/garments.js'
-import {bakeDental} from '../portrait/head-material.js'
 import {portableNailFilm} from '../extremities/finger-nail-film.js'
 import * as T from 'three'
 import {applySkin4} from '../math/mesh.js'
@@ -145,9 +144,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
       if(rigged)bones[b.jointNames.indexOf(plateJoint)].attach(plate)
       return
     }
-    const dental=rigged&&bakeDental(stage.renderer,obj.material,resolution)
-    if(dental)baked.push(dental)
-    const mesh=bind(geometry,dental?.mat??obj.material,obj.name||'Accessory')
+    const mesh=bind(geometry,obj.material,obj.name||'Accessory')
     if(rigged&&head&&!mesh.isSkinnedMesh)head.attach(mesh)
   }
   function dispose(){

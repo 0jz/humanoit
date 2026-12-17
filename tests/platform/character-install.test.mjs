@@ -29,13 +29,13 @@ const options=()=>({signal:new AbortController().signal,progress:()=>{}})
 test('the data-only catalog builds in dependency order and fully satisfies startup',()=>{
   const groups=Object.values(characterPackages)
   assert.equal(groups[0].id,'body')
-  assert.equal(characterInstallSize(groups),379087656)
-  assert.equal(generatedKeys.size,114)
-  assert.equal(requiredKeys.length,112)
+  assert.equal(characterInstallSize(groups),328200021)
+  assert.equal(generatedKeys.size,86)
+  assert.equal(requiredKeys.length,84)
   assert.ok([...generatedKeys.keys()].every(key=>!key.endsWith('.wasm')))
   assert.deepEqual(missingCharacter(generatedKeys.keys()),[])
   assert.deepEqual(missingCharacter(requiredKeys.slice(1)),requiredKeys.slice(0,1))
-  assert.equal(new Set(groups.flatMap(item=>item.sources.map(s=>s.pack))).size,99)
+  assert.equal(new Set(groups.flatMap(item=>item.sources.map(s=>s.pack))).size,79)
 })
 
 test('one pinned Epic archive serves both inputs, caches only verified members and repairs equal-size corruption',async t=>{

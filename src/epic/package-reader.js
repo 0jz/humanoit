@@ -62,7 +62,7 @@ export async function readRuntime(name,{root,signal,onProgress}={}){
     onProgress?.(1)
     return data
   }
-  const bytes=Math.max(item.bytes,item.legacy?.bytes||0)
+  const bytes=Math.max(item.bytes,item.legacy?.bytes||0,item.original?.bytes||0)
   const data=new Uint8Array(bytes)
   const reader=response.body.getReader()
   let offset=0

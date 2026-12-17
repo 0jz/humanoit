@@ -4,7 +4,7 @@
 
 On [localhost](http://localhost:5848/editor) or the website, use the [Companion install options](companion.md#first-use) and approve the connection on your computer. In an existing workspace open **Settings → Integrations → Packages → Set up editor files**.
 
-The editor lists the missing components. Review the terms and press **Download** once. It prepares the body first, then the other models, tables, textures, motion, studio hairstyles, photo landmarks, anatomy and lip relief. These files total up to about 464 MB, in addition to the installer and any missing tools. Shared archives count once. Allow additional space for converted files and temporary working files. An existing installation can be much smaller.
+The editor lists the missing components. Review the terms and press **Download** once. It prepares the body first, then the other models, tables, textures, motion, studio hairstyles, photo landmarks, anatomy and lip relief. These files total up to about 413 MB, in addition to the installer and any missing tools. Shared archives count once. Allow additional space for converted files and temporary working files. An existing installation can be much smaller.
 
 Cancel stops the current job. Download again to reuse verified files. Setup checks every required file before reporting completion. Reopen a running workspace to refresh its workers. The [portrait hair generator](companion.md#optional-models-and-solvers) has its own **Download** action because its inputs restrict use to internal noncommercial research. Editing existing strands does not require it.
 
@@ -13,6 +13,10 @@ If an older Companion stopped at **Face model**, **Rig and fitting** or **Standi
 Companion resolves tied eyelash coordinates by vertex ID, rounds accumulated bind rotations to nine decimal places and verifies the entire uncompressed face model before compressing it with the same library on all systems. The original, verified face archive still opens. Rig and DNA conversion use the same fixed order for floating-point projections. Publisher inputs retain their original SHA-256 checks.
 
 Standing motion uses a fixed order for composing rotations. Companion verifies the raw clip, compresses it with the bundled encoder and checks all four published output digests. If a local compressor produces different bytes for a new rig, DNA or texture archive, Companion tries the bundled encoder before checking the original digest again. Existing installations are unchanged. If setup still fails, include the exact error, file name and any SHA-256 or Python exit code in a report. Keep local paths and project files private.
+
+The editor includes 15 makeup previews, six eyelash previews and the bite diagram. **Materials and makeup** still supplies the masks and material textures that render on the character. Existing installations can keep their verified texture table.
+
+Humanoit generates both tooth arches, gums and enamel colors locally for the viewport and mesh exports. The shared face package still supplies the animated jaw attachments, tongue and throat. Native DNA export retains the fixed mouth topology required by that format. No separate tooth variants, inspection solver, dental material or enamel maps are needed.
 
 ### What a new computer still needs
 
@@ -36,11 +40,11 @@ Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Human
 
 Studio hairstyles are optional. Companion rounds fitted strand points to half a micrometre before selecting guides and preserves the exact scalp roots. Both previously verified hairstyles still open. If an optional package fails, setup continues with the other approved downloads. Choose **Open editor** once the required files are verified. Retry missing items in **Settings → Integrations → Packages**.
 
-The [publisher manifest](../services/character-pins.json) identifies 161 inputs from the pinned UE 5.9 revision. Eight come directly from GitHub. The rest come from 91 Epic dependency archives. The [conversion catalog](../services/character-catalog.mjs) maps these to 112 required files and two studio hairstyles. The [historical inventory](../services/character/provenance.json) describes how the original character pack was made, including nine decorative previews. Run `node services/character/verify.mjs` to check it against the current inventory.
+The [publisher manifest](../services/character-pins.json) identifies 127 inputs from the pinned UE 5.9 revision. Eight come directly from GitHub. The rest come from 71 Epic dependency archives. The [conversion catalog](../services/character-catalog.mjs) maps these to 84 required files and two studio hairstyles. The [historical inventory](../services/character/provenance.json) describes how the original character pack was made, including nine decorative previews. Run `node services/character/verify.mjs` to check it against the current inventory.
 
 | Feature | Source and local handling |
 | --- | --- |
-| Character editor | 112 required files including body and head models, rig, DNA, materials, motion and 16 tables. Nine thumbnails are optional. |
+| Character editor | 84 required files including body and head models, rig, DNA, materials, motion and 15 tables. Nine thumbnails are optional. |
 | Skin, Athletic, hairstyles | Epic. Two hairstyles are generated during setup. Nine high-resolution skin maps, one alternate shape and two groom previews are optional prepared files. |
 | Soft Porcelain v1 | Optional Humanoit skin, 16.9 MB. Download through **Settings → Integrations → Packages → Humanoit Content Library** and select **Style → Skin → Library**. Gray controls roughness and optionally bump detail. Skin JSON and projects save the selection and controls. Each computer needs the same verified maps. |
 | Face and pose landmarks | [Google MediaPipe](../public/licenses/MediaPipe.txt). Direct downloads of 3.76 and 9.40 MB. Inference runs in the browser. |

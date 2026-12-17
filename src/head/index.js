@@ -1,10 +1,9 @@
+import {dentalFrames} from './dental-frame.js'
 import {pinnedVertices} from './sculpt.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
 import {headFrame as frame} from './projection.js'
 import {shapeCrowns,styleSmile} from './dental-identity.js'
-import {toothWeights} from './teeth.js'
-import {dentalChannels,dentalParameters} from './dental.js'
 import {neckBlend} from './neck.js'
 import {createSupport} from './support.js'
 import {jawFit} from './jaw.js'
@@ -39,8 +38,6 @@ function fitVariants(db,delta,{teeth={},lashes:style='default'},imported){
   const native=db.native.slice()
   if(imported?.clean)native.set(imported.mesh.subarray(0,LIDS*3))
   else for(let i=0;i<LIDS*3;i++)native[i]+=delta[i+JOINTS*3]
-  const weights=toothWeights(teeth)
-  for(let i=0;i<weights.length;i++)if(weights[i])addMode(native,HEAD*3,db.toothModes,db.toothModesScale,i,weights[i])
   shapeCrowns(db,native,HEAD*3,LEFT-HEAD,teeth)
   const lash=typeof style==='number'?style:lashes.findIndex(x=>x.id===style)
   // Apply the centroid translation of the roots to each
@@ -143,11 +140,10 @@ export async function loadHead(data,options={}){
   const support=createSupport(db,anchor)
   const sculpt=createAnatomy(db,anchor),jaw=jawFit(db,anchor),orbit=ocularFit(db,anchor)
   let socket,patches
-  const dental=dentalChannels()
   const layout={dnaToAnchor:db.fit,lashBase:base.slice(LIDS*3),blinkLeft:db.raw.indexOf('eyeBlinkL'),blinkRight:db.raw.indexOf('eyeBlinkR'),teethBase:base.slice(HEAD*3,LEFT*3),eyeLeftBase:base.slice(LEFT*3,RIGHT*3),eyeRightBase:base.slice(RIGHT*3,LIDS*3),teeth:db.teethFaces,toothUV:db.toothUV,eyeLeft:db.eyeLeftFaces,eyeRight:db.eyeRightFaces,
-    teethAtlas:{vertex:db.teethAtlasVertex,faces:db.teethAtlasFaces,uv:db.teethAtlasUV},
     lashAtlas:{vertex:db.lashAtlasVertex,faces:db.lashAtlasFaces,uv:db.lashAtlasUV},
     strips:db.strips,stripCounts:db.stripCounts,stripTop:db.stripTop}
+  layout.jaws=dentalFrames(db,layout.teethBase)
   let identityKey,delta,geometryKey,cached,imported,shapeKey,projected
   function registerNeutral(id,snapshot){
     const entry=storeNeutral(db,id,snapshot),input=entry.imported
@@ -248,7 +244,7 @@ export async function loadHead(data,options={}){
   // Slice views here so cloning a small table never copies the whole archive.
   function motionTables(){
     const tables={}
-    for(const key of ['raw','native','fit','mask','toothUV','toothModes','toothModesScale','assetLashes',
+    for(const key of ['raw','native','fit','mask','toothUV','assetLashes',
       'stripCounts','rootOffsets','rootIds','strips','lashModes','lashModesScale','psdRows','psdCols',
       'psdValues','jointControlOffsets','jointChannels','jointValues','parents','bindLocal',
       'bindRot','bindOrigin','skinWeights','skinOffsets','skinIds']){
@@ -275,13 +271,18 @@ export async function loadHead(data,options={}){
       const raw=inspectTeeth?new Float32Array(263):(simulate?jointsOnly:express)(settings,fitted,delta)
       const posing=closeLids(delta,socket.open,raw,socket)
       if(posing!==delta)fitted=fitVariants(db,posing,settings,imported)
-      const channels=inspectTeeth?dental(dentalParameters(db,patches),settings.teeth?.jawOpen):undefined
-      const posed=toAnchor(anchor,db,rig(fitted,posing,styleSmile(db,raw,settings.smileStyle),undefined,channels,settings.anatomy))
+      // The inspection pose uses the ordinary facial rig. It never enters
+      // the stored expression, neutral DNA, or animation tracks.
+      const pose=inspectTeeth?jointsOnly({expression:{
+        smile:.58,stretch:.49,upperLip:.95,lowerLip:.91,jawOpen:.06+.78*(settings.teeth?.jawOpen??0)
+      }}):styleSmile(db,raw,settings.smileStyle)
+      const posed=toAnchor(anchor,db,rig(fitted,posing,pose,undefined,undefined,settings.anatomy))
       const p=inspectTeeth?posed:compress(posed,raw,settings.smileCompression)
       if(simulate)volume.deform(rest,p.subarray(0,HEAD*3),expr)
       const part=(lo,hi)=>p.subarray(3*lo,hi===undefined?p.length:3*hi)
+      const {jawOpen,...dentition}=settings.teeth??{}
       cached={brows:settings.anatomy,scale:clamp(Number(settings.scale??1),.75,1.3),anchor:part(0,HEAD),teeth:part(HEAD,LEFT),eyeLeft:part(LEFT,RIGHT),eyeRight:part(RIGHT,LIDS),
-        lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
+        dentition,lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
       if(fieldState.levels)fields.set(cached.anchor,fieldState.levels)
       recipe={projected}
       geometryKey=key

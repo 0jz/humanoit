@@ -11,7 +11,7 @@ export const sourceManifest='https://github.com/UnrealEngine/UnrealEngine/blob/'
 const labels={
   body:['Body model','Prepare the body mesh, bone weights and shape controls from body DNA.'],
   head:['Face model','Build the neutral head, expressions and surface detail. Requires Python with NumPy.'],
-  rig:['Rig and fitting','Build skinning, dental and fitting data. Requires Python with NumPy.'],
+  rig:['Rig and fitting','Build skinning and fitting data. Requires Python with NumPy.'],
   dna:['DNA and posing','Prepare DNA templates and posing data. Requires Python with NumPy.'],
   maps:['Skin shading','Bake occlusion and skin detail locally from the body model.'],
   handles:['Sculpt handles','Prepare editor handles with Python, NumPy and a licensed local Oodle decoder.'],

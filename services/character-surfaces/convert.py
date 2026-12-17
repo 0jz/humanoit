@@ -15,7 +15,6 @@ import zlib
 
 import numpy as np
 from PIL import Image, features
-from scipy.ndimage import map_coordinates
 
 
 # Isolated Python omits the script directory from its import path.
@@ -68,52 +67,6 @@ def encoded(image, fmt, **options):
     return result.getvalue()
 
 
-def normal_map(xy):
-    pair = xy[..., :2].astype(np.float32) / 127.5 - 1
-    depth = np.sqrt((1 - np.square(pair).sum(-1)).clip(min=0))
-    return np.dstack((pair, depth))
-
-
-def combine_normals(base, detail, amount):
-    """Blend tangent-space normals after scaling the detail from neutral."""
-    axis = np.array([0., 0., 1.])
-    top = base + axis
-    bottom = (detail - axis) * amount + axis
-    bottom[..., :2] *= -1
-    blended = top * (top * bottom).sum(-1, keepdims=True) - top[..., 2:3] * bottom
-    return blended / np.linalg.norm(blended, axis=-1, keepdims=True).clip(min=1e-7)
-
-
-def dental_relief(texture, masks, surface):
-    """Bake constant layers in bands to avoid several full-sized float64 maps."""
-    base, bevel, fine, grain = [texture(name) for name in (
-        "T_Teeth_Normal", "T_Teeth_SharpNormal", "T_Teeth_DetailNormal", "T_MicroDetail001_N")]
-    side = 2048
-    border = Image.fromarray(surface[..., 1]).resize((side, side), Image.Resampling.BILINEAR)
-    edges = np.asarray(border)
-    out = np.empty((side, side, 3), np.uint8)
-    u = np.arange(side, dtype=np.float32)[None, :] + .5
-    for y in range(0, side, 64):
-        rows = slice(y, y + 64)
-        enamel = masks[rows, :, 0].astype(np.float32) / 255
-        gums = masks[rows, :, 3].astype(np.float32) / 255
-        coverage = (enamel * (1 - gums))[..., None]
-        main = normal_map(base[rows])
-        sharp = combine_normals(main, normal_map(bevel[rows]), edges[rows, :, None] / 255)
-        main = (1 - coverage) * main + coverage * sharp
-        main = combine_normals(main, normal_map(fine[rows]), 1 - coverage / 2)
-
-        # Periodic bilinear sampling at the source texel centers.
-        v = np.arange(y, y + 64, dtype=np.float32)[:, None] + .5
-        repeats = (10 - 7.5 * enamel) * (1 - gums) + gums
-        uv = [v * repeats / 2 - .5, u * repeats / 2 - .5]
-        samples = np.dstack([map_coordinates(grain[..., k], uv, order=1, mode="grid-wrap") for k in (0, 1)])
-        final = combine_normals(main, normal_map(samples), .5 - .3 * coverage)
-        final[..., 1] *= -1
-        out[rows] = np.rint((final + 1) * 127.5).clip(0, 255)
-    return out
-
-
 class Surfaces:
     def __init__(self, inputs, decode):
         self.inputs = inputs
@@ -129,9 +82,6 @@ class Surfaces:
     def texture(self, name):
         return image_plane(self.read(name + ".uasset"), self.decode)
 
-    def icon(self, name):
-        return Image.open(BytesIO(self.read(name)), formats=["PNG"])
-
     def makeup(self):
         for name in self.inputs:
             stem = Path(name).stem
@@ -146,10 +96,6 @@ class Surfaces:
             deltas[0] = mask[0]
             np.subtract(mask[1:], mask[:-1], out=deltas[1:])
             yield style + ".bin", binary(deltas.tobytes(), 6)
-            if not foundation:
-                icon = self.icon(style + ".png")
-                icon.thumbnail((224, 224), Image.Resampling.LANCZOS)
-                yield style + ".webp", encoded(icon, "WEBP", quality=95, method=6)
 
     def eyes(self):
         palette = self.texture("T_iris_color_picker")
@@ -176,24 +122,16 @@ class Surfaces:
             yield f"pattern-{n}.webp", encoded(icon, "WEBP", quality=95)
 
     def materials(self):
-        masks = self.texture("T_Teeth_Masks_001")
-        surface = self.texture("T_Teeth_Masks_002")
-        yield "albedo", self.texture("T_Teeth_BaseColor")[..., :3]
-        yield "structure", masks[..., [0, 1, 3]]
-        yield "surface", surface[..., :3]
-        yield "detail", dental_relief(self.texture, masks, surface)
         yield "hair", self.texture("T_HairColorImage")[..., :3]
-        yield "teeth", np.asarray(self.icon("teeth-preview.PNG").convert("RGBA"))
-        for title, variant, thumbnail in (
-            ("LongCurl", "L_Curl", "LongCurl"),
-            ("LongSlightCurl", "L_SlightCurl", "SlightCurl"),
-            ("LongThickCurl", "L_ThickCurl", "ThickCurl"),
-            ("ShortFine", "S_Fine", "ShortFine"),
-            ("ShortSparse", "S_Sparse", "Sparse"),
-            ("ShortThin", "S_Thin", "Thin"),
+        for title, variant in (
+            ("LongCurl", "L_Curl"),
+            ("LongSlightCurl", "L_SlightCurl"),
+            ("LongThickCurl", "L_ThickCurl"),
+            ("ShortFine", "S_Fine"),
+            ("ShortSparse", "S_Sparse"),
+            ("ShortThin", "S_Thin"),
         ):
             yield title, self.texture(f"T_Eyelashes_{variant}_Coverage")[..., 0]
-            yield title + "-preview", np.asarray(self.icon(thumbnail + ".png").convert("RGBA"))
 
 
 def generate(job, decode):

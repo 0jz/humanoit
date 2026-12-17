@@ -76,7 +76,7 @@ async function flag(name){
  await panel.getByText(name,{exact:true}).click();await wait()
 }
 const pixels=async()=>p.evaluate(async()=>{
- const a=forma.model.head.teeth
+ const a=forma.stage.figure.group.getObjectByName('Teeth').geometry.attributes.position.array
  return [...new Uint8Array(await crypto.subtle.digest('SHA-256',a))].join('.')
 })
 const readGLB=async file=>{
@@ -89,18 +89,14 @@ const readGLB=async file=>{
  const mesh=doc.meshes.find(m=>doc.materials[m.primitives[0].material].name==='Enamel and gums')
  assert.ok(mesh,'Teeth material missing')
  const sub=mesh.primitives[0]
- assert.equal(doc.accessors[sub.attributes.POSITION].count,4595)
+ assert.equal(doc.accessors[sub.attributes.POSITION].count,22683)
  const pos=sha(data(doc.accessors[sub.attributes.POSITION].bufferView))
  const mat=doc.materials[sub.material]
- const maps={}
- for(const [k,t] of Object.entries({albedo:mat.pbrMetallicRoughness.baseColorTexture,roughness:mat.pbrMetallicRoughness.metallicRoughnessTexture,normal:mat.normalTexture})){
-   const source=doc.images[doc.textures[t.index].source]
-   assert.equal(source.mimeType,'image/png')
-   const png=data(source.bufferView)
-   assert.ok(png.length>20000,k)
-   maps[k]=sha(png)
-   await writeFile(out+'dental-'+k+'.png',png)
- }
+ const colors=doc.accessors[sub.attributes.COLOR_0]
+ assert.equal(colors.count,doc.accessors[sub.attributes.POSITION].count)
+ assert.equal(mat.pbrMetallicRoughness.baseColorTexture,undefined)
+ const maps={albedo:sha(data(colors.bufferView)),roughness:mat.pbrMetallicRoughness.roughnessFactor,
+   normal:sha(data(doc.accessors[sub.attributes.NORMAL].bufferView))}
  for(const m of ['Eyelash coverage','Enamel and gums'])assert.ok(doc.materials.some(x=>x.name===m),m)
  return {bytes:bytes.length,maps,pos}
 }
@@ -253,7 +249,7 @@ try{
  assert.equal(clear.maps.roughness,withoutPreview.maps.roughness)
  assert.equal(clear.maps.normal,withoutPreview.maps.normal)
  assert.deepEqual(results.errors,[])
- console.log('PASS · project round trip, expression-safe rig export, dental color, roughness and normal maps')
+ console.log('PASS · project round trip, expression-safe rig export, dental vertex colors, roughness and normals')
 }catch(e){
  await shot('failure');throw e
 }finally{

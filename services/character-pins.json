@@ -23,13 +23,12 @@
         "landmarks_config.json",
         "masks_face.json",
         "geo_and_bindpose.pca",
-        "symmetry.json",
-        "teeth_variants.binary"
+        "symmetry.json"
       ],
       "outputs": [
         "Runtime/head/model-v1.bin"
       ],
-      "digest": "80e4d2f1ee8d6418da6dbfe06a55d3a69a214cfe5633756c476e1de71693508d"
+      "digest": "6395bc29752faf17d07647008e53eb4f16dc635bf6afeb3cf454fb03409b1788"
     },
     "grooms": {
       "inputs": [
@@ -52,46 +51,23 @@
         "pipeline_presets.masks.bin",
         "masks_face.json",
         "face_landmarks.json",
-        "genecode_local.binary",
         "geo_and_bindpose.pca",
-        "McornerPull_Mstretch_MupperLipRaise_MlowerLipDepress_tgt.pca",
-        "jaw_open.pca",
         "SKM_Face.dna",
         "PA_MetaHuman_ARKit_Mapping.uasset"
       ],
       "outputs": [
         "Runtime/posing/skin-v1.bin",
         "Runtime/head/conform-v1.bin",
-        "Runtime/head/dental-model.bin",
         "Runtime/epic/custom-masks.bin",
         "Runtime/presets/regions-v1.bin",
-        "Tables/head/dental-model.json",
         "Tables/conform/custom/presets.js",
         "Tables/conform/custom/curves.js",
         "Tables/rig/mapping.json"
       ],
-      "digest": "fa0a7bd4f611ffb5ddb135bccdcec8b777be79336ab0030ce51817ac54991a87"
+      "digest": "202ebf02bd5caf728fb9c764e3c3bc8cdbc29f4f52009cdefba0adada7b7e7af"
     },
     "surfaces": {
       "inputs": [
-        "Angled.png",
-        "Apple.png",
-        "CatEye.png",
-        "ClassicBar.png",
-        "Cupid.png",
-        "DoubleMod.png",
-        "DramaticSmudge.png",
-        "FullThinLiner.png",
-        "HighCurve.png",
-        "Hollywood.png",
-        "LongCurl.png",
-        "LowSweep.png",
-        "Natural.png",
-        "PandaSmudge.png",
-        "ShortFine.png",
-        "SlightCurl.png",
-        "SoftSmokey.png",
-        "Sparse.png",
         "T_BlushMakeup_Angled.uasset",
         "T_BlushMakeup_Apple.uasset",
         "T_BlushMakeup_HighCurve.uasset",
@@ -138,13 +114,6 @@
         "T_LipsMakeup_Cupid.uasset",
         "T_LipsMakeup_Hollywood.uasset",
         "T_LipsMakeup_Natural.uasset",
-        "T_MicroDetail001_N.uasset",
-        "T_Teeth_BaseColor.uasset",
-        "T_Teeth_DetailNormal.uasset",
-        "T_Teeth_Masks_001.uasset",
-        "T_Teeth_Masks_002.uasset",
-        "T_Teeth_Normal.uasset",
-        "T_Teeth_SharpNormal.uasset",
         "T_Veins_D.uasset",
         "T_iris_B_N.uasset",
         "T_iris_C_N.uasset",
@@ -155,11 +124,7 @@
         "T_iris_H_N.uasset",
         "T_iris_I_N.uasset",
         "T_iris_color_picker.uasset",
-        "T_lacrimal_N.uasset",
-        "ThickCurl.png",
-        "Thin.png",
-        "ThinLiner.png",
-        "teeth-preview.PNG"
+        "T_lacrimal_N.uasset"
       ],
       "outputs": [
         "Runtime/epic/eyes/iris-1.bin",
@@ -196,58 +161,32 @@
         "Runtime/epic/eyes/preset-12.webp",
         "Runtime/epic/eyes/sclera.bin",
         "Runtime/epic/eyes/tear-normal.png",
-        "Runtime/epic/head-material/LongCurl-preview.png",
         "Runtime/epic/head-material/LongCurl.png",
-        "Runtime/epic/head-material/LongSlightCurl-preview.png",
         "Runtime/epic/head-material/LongSlightCurl.png",
-        "Runtime/epic/head-material/LongThickCurl-preview.png",
         "Runtime/epic/head-material/LongThickCurl.png",
-        "Runtime/epic/head-material/ShortFine-preview.png",
         "Runtime/epic/head-material/ShortFine.png",
-        "Runtime/epic/head-material/ShortSparse-preview.png",
         "Runtime/epic/head-material/ShortSparse.png",
-        "Runtime/epic/head-material/ShortThin-preview.png",
         "Runtime/epic/head-material/ShortThin.png",
-        "Runtime/epic/head-material/albedo.png",
-        "Runtime/epic/head-material/detail.png",
         "Runtime/epic/head-material/hair.png",
-        "Runtime/epic/head-material/structure.png",
-        "Runtime/epic/head-material/surface.png",
-        "Runtime/epic/head-material/teeth.png",
         "Runtime/epic/makeup/Angled.bin",
-        "Runtime/epic/makeup/Angled.webp",
         "Runtime/epic/makeup/Apple.bin",
-        "Runtime/epic/makeup/Apple.webp",
         "Runtime/epic/makeup/CatEye.bin",
-        "Runtime/epic/makeup/CatEye.webp",
         "Runtime/epic/makeup/ClassicBar.bin",
-        "Runtime/epic/makeup/ClassicBar.webp",
         "Runtime/epic/makeup/Cupid.bin",
-        "Runtime/epic/makeup/Cupid.webp",
         "Runtime/epic/makeup/DoubleMod.bin",
-        "Runtime/epic/makeup/DoubleMod.webp",
         "Runtime/epic/makeup/DramaticSmudge.bin",
-        "Runtime/epic/makeup/DramaticSmudge.webp",
         "Runtime/epic/makeup/Foundation.bin",
         "Runtime/epic/makeup/FullThinLiner.bin",
-        "Runtime/epic/makeup/FullThinLiner.webp",
         "Runtime/epic/makeup/HighCurve.bin",
-        "Runtime/epic/makeup/HighCurve.webp",
         "Runtime/epic/makeup/Hollywood.bin",
-        "Runtime/epic/makeup/Hollywood.webp",
         "Runtime/epic/makeup/LowSweep.bin",
-        "Runtime/epic/makeup/LowSweep.webp",
         "Runtime/epic/makeup/Natural.bin",
-        "Runtime/epic/makeup/Natural.webp",
         "Runtime/epic/makeup/PandaSmudge.bin",
-        "Runtime/epic/makeup/PandaSmudge.webp",
         "Runtime/epic/makeup/SoftSmokey.bin",
-        "Runtime/epic/makeup/SoftSmokey.webp",
         "Runtime/epic/makeup/ThinLiner.bin",
-        "Runtime/epic/makeup/ThinLiner.webp",
         "Tables/portrait/head-textures.json"
       ],
-      "digest": "b3113cbea1e38dbabd734171595b221c7e037dfdc44c13a45beefa036d3e19db"
+      "digest": "6eaf7845082f9a239fa34eb34361a149a2ebdd99dd05dd5c6724a44ec72bcfc5"
     },
     "dna": {
       "inputs": [
@@ -336,7 +275,6 @@
         "MI_Skin_Head_UI_LOD3.uasset",
         "MI_Skin_Head_UI_LOD4.uasset",
         "MI_Skin_Head_UI_LOD57.uasset",
-        "MI_Teeth_MHC_UI.uasset",
         "EyePresets.uasset",
         "DefaultMetaHumanCharacter.ini",
         "MetaHumanCharacterAssemblySettings.h",
@@ -355,7 +293,7 @@
         "Tables/studio/quality-presets.json",
         "Tables/assembly/profiles.json"
       ],
-      "digest": "de5c700a7d62e530ccc878c01db70c51576f02584feb2e841169ca79693588a2"
+      "digest": "689a475a9065088b2919612b6650a7aee6a9a4f19fe5e9d9e6761254f88eb2a3"
     }
   },
   "inputs": {
@@ -480,17 +418,6 @@
       "expanded": 2097123,
       "compressed": 994671
     },
-    "teeth_variants.binary": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/teeth_variants.binary",
-      "bytes": 3960890,
-      "sha256": "f424792be7cefc8e0cd7931f57d56098aab254d368acf540bb27276439dd7e9e",
-      "blob": "4b7e2978a3e379e5e09627e84a1913599da1f329",
-      "offset": 8,
-      "pack": "e460dacbf5d0cbd35924a6afe861718bd703df33",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 3960898,
-      "compressed": 1884192
-    },
     "Hair_M_BobStraight.uasset": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Optional/Grooms/GroomAssets/Hair/Hair_M_BobStraight/Hair_M_BobStraight.uasset",
       "bytes": 37875450,
@@ -568,39 +495,6 @@
       "expanded": 1345178,
       "compressed": 29405
     },
-    "genecode_local.binary": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/genecode_local.binary",
-      "bytes": 3697441,
-      "sha256": "775a92f24a70f24acd81ae2a052d3478047aea26159b554af77c75e11a36b7ab",
-      "blob": "b633dd094214d711328102420d2f6762292c33ed",
-      "offset": 8,
-      "pack": "a2436d2f0cc25bf11f3d1e5656f51262decbd1cf",
-      "remote": "UnrealEngine-41450668",
-      "expanded": 3697449,
-      "compressed": 3444514
-    },
-    "McornerPull_Mstretch_MupperLipRaise_MlowerLipDepress_tgt.pca": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/McornerPull_Mstretch_MupperLipRaise_MlowerLipDepress_tgt.pca",
-      "bytes": 4262890,
-      "sha256": "88087716e8cb5b2d9c3a771c86dd85b089dec98553ec97ac992c01033c938b5a",
-      "blob": "21c1f73f12f4a9c47b9cab5699f39ea77d39d1e5",
-      "offset": 8,
-      "pack": "7c079cba8fea61209b0d0b5c5b661b3e0c5c07f8",
-      "remote": "UnrealEngine-41450668",
-      "expanded": 4262898,
-      "compressed": 3962158
-    },
-    "jaw_open.pca": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/IdentityTemplate/rig_calibration_models/jaw_open.pca",
-      "bytes": 5769489,
-      "sha256": "f026726338f79b751fae1ee01252066c220f21c58fc7aa0df63b8e47bbe06488",
-      "blob": "e127eeb9040d064348ac64f8119d48cf9bddc61e",
-      "offset": 8,
-      "pack": "7a480ac1035082d99273333ecc52193e9b5d8b57",
-      "remote": "UnrealEngine-41450668",
-      "expanded": 5769497,
-      "compressed": 5351712
-    },
     "PA_MetaHuman_ARKit_Mapping.uasset": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/ARKit/PA_MetaHuman_ARKit_Mapping.uasset",
       "bytes": 929453,
@@ -611,204 +505,6 @@
       "remote": "UnrealEngine-42424245",
       "expanded": 2096909,
       "compressed": 217697
-    },
-    "Angled.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/BlushMakeup/Angled.png",
-      "bytes": 139425,
-      "sha256": "116227c07384d946b309393bd541ca34018218bbe6a813b7bcb4028792ba9b8d",
-      "blob": "ff2973c8003dc397116d5f5cca8a84b7d4c27d9f",
-      "offset": 1861500,
-      "pack": "99bef9a4b44a131aa857966e4c82f98fda5a6575",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2081583,
-      "compressed": 2022031
-    },
-    "Apple.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/BlushMakeup/Apple.png",
-      "bytes": 130769,
-      "sha256": "842e6b92a737652f3c38b59b7e87a93c10f7b8c90924ec5d6a9740803a215f60",
-      "blob": "9d942638be306d5ac9e2534a71599a0037fbdebd",
-      "offset": 1646688,
-      "pack": "794d0d7da0957d405342d6635e76d1a01d15f3e8",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2050404,
-      "compressed": 2042513
-    },
-    "CatEye.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/CatEye.png",
-      "bytes": 98870,
-      "sha256": "d0cbc4550413fe2e543ada7c8881b7a542c92a5dcb2c65b3c20abc47f2d719fc",
-      "blob": "dd451008cb8999c112f578d8caff64c84ee863fe",
-      "offset": 1464566,
-      "pack": "d05b593251176d0c475732cedf2dc3c1683c266a",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2080399,
-      "compressed": 2032282
-    },
-    "ClassicBar.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/ClassicBar.png",
-      "bytes": 87334,
-      "sha256": "471345cbd243774da87b5a3457a3735c8254a238bdf5c415529012702f9d3d4e",
-      "blob": "08db737a960f3c57459fd4951123b0aafe54e8e3",
-      "offset": 1563436,
-      "pack": "d05b593251176d0c475732cedf2dc3c1683c266a",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2080399,
-      "compressed": 2032282
-    },
-    "Cupid.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/LipsMakeup/Cupid.png",
-      "bytes": 110412,
-      "sha256": "45bfcbc5e7bba306a036688e8771a2c8e607f04630449f1fccb38e892654811c",
-      "blob": "7927da157362eb8ba96182e9e8ae3518e0e11b31",
-      "offset": 1982613,
-      "pack": "93feafd242f7b9fbac8e53f946d1e8049b521736",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2093025,
-      "compressed": 2089999
-    },
-    "DoubleMod.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/DoubleMod.png",
-      "bytes": 109805,
-      "sha256": "7a3e5b5a126fb0caf560152754fa2dd7f23c67cba2866a0008e20d4bf0b2f4a4",
-      "blob": "4d30cb48a6fa5c9394b226f9ca4fb6065ae43bef",
-      "offset": 1650770,
-      "pack": "d05b593251176d0c475732cedf2dc3c1683c266a",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2080399,
-      "compressed": 2032282
-    },
-    "DramaticSmudge.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/DramaticSmudge.png",
-      "bytes": 113319,
-      "sha256": "7d8c9b9d0821cd7017d9ee429702ddabfb6844004a8b08c5ea59860a48da418c",
-      "blob": "418ce2ae293aae716a417b40dea6ff6767176bd5",
-      "offset": 1760575,
-      "pack": "d05b593251176d0c475732cedf2dc3c1683c266a",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2080399,
-      "compressed": 2032282
-    },
-    "FullThinLiner.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/FullThinLiner.png",
-      "bytes": 82019,
-      "sha256": "2b00d9b825533f272a99c17b82da98873ad1feae49730f6bf4d0566f8bbde931",
-      "blob": "f632198052b045014435847cc6ad37fbfd4c9aa2",
-      "offset": 1873894,
-      "pack": "d05b593251176d0c475732cedf2dc3c1683c266a",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2080399,
-      "compressed": 2032282
-    },
-    "HighCurve.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/BlushMakeup/HighCurve.png",
-      "bytes": 133264,
-      "sha256": "082121d25301fe8ebbd011d58e697ea1d6275d2c9a96fc4da7e018ad0e715bdd",
-      "blob": "b1db361aa0f4a9b4b361c36a9f4abd5752aec81a",
-      "offset": 1777457,
-      "pack": "794d0d7da0957d405342d6635e76d1a01d15f3e8",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2050404,
-      "compressed": 2042513
-    },
-    "Hollywood.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/LipsMakeup/Hollywood.png",
-      "bytes": 111932,
-      "sha256": "05360d0b31e0cd3b75d67f85d5d30682e70f10f2cc287fe3d548c8663ca04e9d",
-      "blob": "2a19ec512596d29a24b3a41d9cc5ca8831241adf",
-      "offset": 1866639,
-      "pack": "e5c6474d52223a78c2ad35ef3a2be93c57b84060",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2089334,
-      "compressed": 2089301
-    },
-    "LongCurl.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/LongCurl.png",
-      "bytes": 122836,
-      "sha256": "01656f4ed007bb0841891eab4466363db86f9d228ba55135d4df9bc517bdea59",
-      "blob": "ede7de27ae7e8c785ffe633a77d40d10db6d9f06",
-      "offset": 1524593,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "LowSweep.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/BlushMakeup/LowSweep.png",
-      "bytes": 139683,
-      "sha256": "fe4a8587a7b7ac4eb75ae6ed1fc314001457c432c41378b7d849d5ab73bb07ef",
-      "blob": "81738528418b68527d2061b8a8a5db01b3196816",
-      "offset": 1910721,
-      "pack": "794d0d7da0957d405342d6635e76d1a01d15f3e8",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2050404,
-      "compressed": 2042513
-    },
-    "Natural.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/LipsMakeup/Natural.png",
-      "bytes": 110763,
-      "sha256": "aa466e8c8adc7d8a50be47334cde0f38d0cf3cbcfc5276501eb88c17ddd09fd2",
-      "blob": "765c9b48a38ef60d325019f0e8b0867398903111",
-      "offset": 1978571,
-      "pack": "e5c6474d52223a78c2ad35ef3a2be93c57b84060",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2089334,
-      "compressed": 2089301
-    },
-    "PandaSmudge.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/PandaSmudge.png",
-      "bytes": 110339,
-      "sha256": "8a4297e539826dc8db16cbde8f24395d65588a2eec7f2f36f4f8cad5478c1a98",
-      "blob": "171a04aec71fb2ac14976f2d3c5eb49581027937",
-      "offset": 1240770,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "ShortFine.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/ShortFine.png",
-      "bytes": 88620,
-      "sha256": "7e8000ec98287de8fc721932edfd6966540d65796e1d1f00f7d08d4a0261140b",
-      "blob": "ad5a2e30d289c62105d185785bbc9c304b9f5340",
-      "offset": 1710570,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "SlightCurl.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/SlightCurl.png",
-      "bytes": 99875,
-      "sha256": "ae516442054466ea8569fd299a0789979cc994a6f7ba3b6fa96efa67e7998f78",
-      "blob": "22cd2825d8ab25ab7e155217c5fb453482b0def1",
-      "offset": 1799190,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "SoftSmokey.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/SoftSmokey.png",
-      "bytes": 94500,
-      "sha256": "5c7d2e206e6cec8cd566ca17a414195cb4415bbd5f228845dd7fef49e8f686af",
-      "blob": "62318799d04bd60afbbd370108004ce94b7a6700",
-      "offset": 1351109,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "Sparse.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/Sparse.png",
-      "bytes": 87502,
-      "sha256": "b13f6f968be47352a4294ef7ae7b16f59d7f9f0f16e55c429a8d19bed05ffcb7",
-      "blob": "35f50cf9b5e54db9d053c8a17f22ee1043b9ec57",
-      "offset": 1899065,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
     },
     "T_BlushMakeup_Angled.uasset": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Textures/ArtistDelights/BlushMakeup/T_BlushMakeup_Angled.uasset",
@@ -1316,83 +1012,6 @@
       "expanded": 2096076,
       "compressed": 2048856
     },
-    "T_MicroDetail001_N.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Common/Textures/T_MicroDetail001_N.uasset",
-      "bytes": 1502686,
-      "sha256": "63bfc31d5e5027f8a90abe50ba3a64024a82939cce8c0be981af099ab535de46",
-      "blob": "d579acfb5b5762207edc7185dc387e63da661708",
-      "offset": 8,
-      "pack": "44124fc991b3caf8f34e1995e7bf135fabf29441",
-      "remote": "UnrealEngine-41828779",
-      "expanded": 2096536,
-      "compressed": 1566471
-    },
-    "T_Teeth_BaseColor.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_BaseColor.uasset",
-      "bytes": 4502949,
-      "sha256": "a7d31a7a7fb51044e0f4300bb28cb46386953bb2d604eab8a373368574ff9ff7",
-      "blob": "d84edb252434c0f47f85453351ad15d8938a8129",
-      "offset": 8,
-      "pack": "667f8842fa71d41234abb1241c70097db82b7817",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 4502957,
-      "compressed": 4418779
-    },
-    "T_Teeth_DetailNormal.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_DetailNormal.uasset",
-      "bytes": 6125498,
-      "sha256": "001dcd594c6e828667357f10907064f9ad535b7d1b3dbc5a4c23c5ae8a424e5e",
-      "blob": "fc9711decf941a205abc97c68e7f9ad75b416e29",
-      "offset": 8,
-      "pack": "affd5ffb7a2221bbd4ed57458c77b5237949699e",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 6125506,
-      "compressed": 6105046
-    },
-    "T_Teeth_Masks_001.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_Masks_001.uasset",
-      "bytes": 2270159,
-      "sha256": "b7600cf75f5857e31338ef25790faf240bd2b10290cbb8f1aa8bf9e0a7aa4aaf",
-      "blob": "1f7413a3e0b24a237dbb4d1121d2df7e85b29235",
-      "offset": 8,
-      "pack": "0efb1a66a8fd6689541f6b0a66fd1be15ba1d30c",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 2270167,
-      "compressed": 2265320
-    },
-    "T_Teeth_Masks_002.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_Masks_002.uasset",
-      "bytes": 393179,
-      "sha256": "170a12cc2781a17e0afd79e26a4ba6a6bc32ece65d65d4704183c4130e1103e7",
-      "blob": "92f7ed3d4f515160fe846eb5d35c177023909365",
-      "offset": 1332310,
-      "pack": "dd114b4e46a08b853fc718d7946e5cf2409374e4",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 2079747,
-      "compressed": 2031534
-    },
-    "T_Teeth_Normal.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_Normal.uasset",
-      "bytes": 3040167,
-      "sha256": "07c3ff20a03e0283da800c0d9e8ccf914a891a3df057f811a2c6544e9a8bd277",
-      "blob": "933f7cad3dd450242f327bbdceed25d8d99fec06",
-      "offset": 8,
-      "pack": "24bb84f9413154a41df058820f794f3e13d550bf",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 3040175,
-      "compressed": 3015839
-    },
-    "T_Teeth_SharpNormal.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Teeth/Textures/T_Teeth_SharpNormal.uasset",
-      "bytes": 2608238,
-      "sha256": "d655eea95e459e27a000b1fa461d94a9611c4821fe346f914cb68bd6735b6053",
-      "blob": "0079f575572f0be259f7f4a4bf9c57a37127f36e",
-      "offset": 8,
-      "pack": "eb862efae6ee0712cf4390d04a0ee7af58add8d4",
-      "remote": "UnrealEngine-42435770",
-      "expanded": 2608246,
-      "compressed": 2374083
-    },
     "T_Veins_D.uasset": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Eye/Textures/T_Veins_D.uasset",
       "bytes": 5433220,
@@ -1513,50 +1132,6 @@
       "remote": "UnrealEngine-42435770",
       "expanded": 2096076,
       "compressed": 2048856
-    },
-    "ThickCurl.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/ThickCurl.png",
-      "bytes": 117102,
-      "sha256": "cbc69d97a8f3af819ad5f1166501e20993b960e93f7e530c2116fa55aade65a0",
-      "blob": "ac9714f42c67172c2777dd8249fec2fb0be531b3",
-      "offset": 8,
-      "pack": "395d774e74afdbdd1e31c7b61e58a450b96bb6fc",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2035434,
-      "compressed": 2020489
-    },
-    "Thin.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Eyelashes/Thin.png",
-      "bytes": 99762,
-      "sha256": "fed94d2b41bb29b195560457376a96ec03799327ab05b208184e8ac659eaaae7",
-      "blob": "f4ecf38dce8d718f7a454cd9050369e7e7c0a2e5",
-      "offset": 1986567,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "ThinLiner.png": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/EyeMakeup/ThinLiner.png",
-      "bytes": 78984,
-      "sha256": "afa23be295f8c1e768a995d7d16b88c310829e070aa694df47e29ed7c5af8498",
-      "blob": "15aabc227780ec5fd3324fc21394e6303eb8b28e",
-      "offset": 1445609,
-      "pack": "1ff6a8ae04e95fd7609cc959b3910d899179d7e5",
-      "remote": "UnrealEngine-40785305",
-      "expanded": 2086329,
-      "compressed": 2078542
-    },
-    "teeth-preview.PNG": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/UI/Teeth/teeth-preview.PNG",
-      "bytes": 81520,
-      "sha256": "37b1b7216fce09227971445cb2abc6df36e2a9fe3d7010de700d707b6b3dead0",
-      "blob": "631c0c7a52148eb4be5a81c3a8e3027fe9a0b0de",
-      "offset": 2246,
-      "pack": "65ed736007c441d9784c9811547d4edc3249c73c",
-      "remote": "UnrealEngine-41230977",
-      "expanded": 83932,
-      "compressed": 82894
     },
     "body_joint_mapping.json": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Body/IdentityTemplate/body_joint_mapping.json",
@@ -2019,17 +1594,6 @@
       "remote": "UnrealEngine-40785305",
       "expanded": 2096665,
       "compressed": 1802875
-    },
-    "MI_Teeth_MHC_UI.uasset": {
-      "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Materials/MI_Teeth_MHC_UI.uasset",
-      "bytes": 14604,
-      "sha256": "f8f9dc51dc74a82a173acf3a04e8a5b93ba54f10fcca81690754f6f5f64ce8a8",
-      "blob": "5f24bd18fe0e2f01c083ae92abafff595dba96fa",
-      "offset": 8,
-      "pack": "de5bd1ce1eee5de2638460009d542b08138d7e5e",
-      "remote": "UnrealEngine-41528492",
-      "expanded": 14612,
-      "compressed": 9936
     },
     "EyePresets.uasset": {
       "path": "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Tools/EyePresets/EyePresets.uasset",

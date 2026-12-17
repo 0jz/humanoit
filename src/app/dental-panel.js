@@ -6,11 +6,11 @@ import {headAsset,lashTypes,dentalDefaults,lashDefaults} from '../portrait/head-
 import './dental-panel.css'
 
 const label=id=>id==='none'?'None':id==='default'?'Natural':id.replace(/([a-z])([A-Z])/g,'$1 $2')
-// Slot origins and orientations relative to the 336 x 257 editor preview.
+// Offsets from the center of thumbs/features/teeth.webp at 336 x 257.
 const diagram={
-  narrow:[-140,-30],recession:[-75,-30,1],canine:[-25,-30,1],length:[70,-15,1],
-  upperShift:[70,-75],overbite:[120,-40],wear:[-100,40,1],spacing:[-25,70],
-  lowerShift:[40,80],overjet:[130,20]
+  narrow:[-140,-30],recession:[-56,-49,1],canine:[-87,-20,1],length:[24,-20,1],
+  upperShift:[2,-80],overbite:[112,-30],wear:[-46,18,1],spacing:[0,31],
+  lowerShift:[0,80],overjet:[130,20]
 }
 
 function materialFields(ctx,key,defaults){
@@ -47,7 +47,7 @@ export function lashPanel(ctx){
   const list=attr(div('lash-tiles'),{role:'group','aria-label':'Eyelash shape'})
   for(const name of [...lashTypes,'default']){
     const pic=name==='none'?span('mk-off'):name==='default'?span('lash-default','Natural'):
-      attr(h('img'),{src:headAsset(name+'-preview.png'),alt:'',draggable:false})
+      attr(h('img'),{src:'./thumbs/features/'+name+'.webp',alt:'',draggable:false})
     const b=attr(pressed(h('button','mk-tile',pic),name===active),{'aria-label':label(name),title:label(name),type:'button'})
     b.dataset.lash=name;b.onclick=()=>select(name)
     list.append(b)
@@ -96,7 +96,7 @@ export function featurePanel(ctx){
       if(diagram[c.id]&&on)highlight(c.id)
     }
   })
-  const arch=attr(div('dental-map',attr(h('img'),{src:headAsset('teeth.png'),alt:'',draggable:false})),{role:'group','aria-label':'Bite and tooth position'})
+  const arch=attr(div('dental-map',attr(h('img'),{src:'./thumbs/features/teeth.webp',alt:'',draggable:false})),{role:'group','aria-label':'Bite and tooth position'})
   const readout=span('dental-property'),num=span('dental-number')
   const highlights=new Map()
   function highlight(id){

@@ -287,6 +287,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     frame.preview.scalp=next.head
     for(const h of heads){
       h.brows=next.head.brows
+      h.dentition=next.head.dentition
       h.lashStyle=next.head.lashStyle
     }
   }

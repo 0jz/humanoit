@@ -27,7 +27,7 @@ export async function checkSurfaces({signal}={}){
   }catch(error){
     signal?.throwIfAborted()
     return {available:false,reason:error.message.startsWith('Set HUMANOIT_')?error.message:
-      'Materials require the licensed Oodle decoder and Python with NumPy, SciPy and WebP-enabled Pillow.'}
+      'Materials require the licensed Oodle decoder and Python with NumPy and WebP-enabled Pillow.'}
   }
 }
 
@@ -53,7 +53,7 @@ export async function convertSurfaces({sources,outputs,signal,progress=()=>{}}){
     throw Error('Expected a distinct staging path for each surface.')
   const inputs=await conversionInputs(sources,signal)
   await withDecoder(signal,async cwd=>{
-    progress('Preparing eye textures, makeup masks, lashes and dental materials')
+    progress('Preparing eye textures, makeup masks, and lashes')
     const input=JSON.stringify({inputs,outputs:recipe.outputs})
     await runCharacterPython(script,[],{cwd,signal,input})
     signal?.throwIfAborted()

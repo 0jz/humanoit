@@ -11,7 +11,7 @@ import {companionDownloads} from '../services/web-downloads.mjs'
 
 const sha=(bytes,algorithm='sha256')=>createHash(algorithm).update(bytes).digest('hex')
 const unsafe=new Set(),sourceHashes=new Map()
-const targets=[...entries.flatMap(([,f])=>f.legacy?[f,f.legacy]:[f]),...Object.values(managed),...hairAssets]
+const targets=[...entries.flatMap(([,f])=>[f,f.legacy,f.original].filter(Boolean)),...Object.values(managed),...hairAssets]
 // Include publisher inputs, compiled derivatives, old encodings and private
 // generated C++ inputs. Very short stubs such as a lone newline carry no
 // useful identity. GitDependencies stores SHA-1 of the raw payload, whereas

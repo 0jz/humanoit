@@ -16,6 +16,8 @@ Except for the three Soft Porcelain maps, the grant excludes models, data, artwo
 
 Companion includes dependency notices in `mcp/Dependencies.txt`, including the MIT and zlib notices for the pako compressor. Archives that bundle Node.js also include `bin/LICENSE`.
 
+The 22 interface illustrations in `public/thumbs/features/` are Humanoit artwork generated from text prompts with OpenAI Sunburst 2.6. No third-party images or character assets were used as generation inputs. The artwork exclusion above applies.
+
 ## Local inputs
 
 | Package or input | License or notice |

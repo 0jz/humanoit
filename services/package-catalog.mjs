@@ -31,11 +31,13 @@ export const groups={
 export function expectedHash(record,size){
   if(record.bytes===size)return record.sha256
   if(record.legacy?.bytes===size)return record.legacy.sha256
+  if(record.original?.bytes===size)return record.original.sha256
 }
 export function matchesHash(record,size,hash){
   return Number.isSafeInteger(size)&&typeof hash==='string'&&(
     (record.bytes===size&&record.sha256===hash)||
-    (record.legacy?.bytes===size&&record.legacy.sha256===hash))
+    (record.legacy?.bytes===size&&record.legacy.sha256===hash)||
+    (record.original?.bytes===size&&record.original.sha256===hash))
 }
 export const entries=Object.entries(files)
 export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
