@@ -6,21 +6,38 @@ import {existsSync} from 'node:fs'
 import {lstat,mkdir,readFile,writeFile} from 'node:fs/promises'
 import {homedir} from 'node:os'
 import {isAbsolute,join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {promisify} from 'node:util'
 import {fetchSources,privateDirectory,SetupError} from '../character-download.mjs'
 import {companionPaths} from '../companion-install.mjs'
 import {conversionEnv,verifiedPython} from '../character-tools/python.mjs'
 import {pythonFailure} from '../character-tools/results.mjs'
 import pins from './decoder-pins.json' with {type:'json'}
 
+const execute=promisify(execFile)
 const win=process.platform==='win32'
 const home=homedir()
 const folder='decoder-'+pins.version
 const name='Oodle '+pins.version
 const mac=process.platform==='darwin'
+const linuxArm64=process.platform==='linux'&&process.arch==='arm64'
+const arm64CrateDir=fileURLToPath(new URL('../../native/oodle-arm64',import.meta.url))
+const arm64BuiltLib=join(arm64CrateDir,'target','release','liboodle_arm64.so')
 const record=process.arch==='x64'||(mac&&process.arch==='arm64')?pins.inputs[process.platform]:null
 const missing='Set HUMANOIT_GROOM_OODLE to the licensed '+name+' library or clear the override and retry Download.'
-const pending='Choose Download in the editor to install and verify '+name+' after reviewing the publisher terms.'
+const pending=linuxArm64
+  ?'Choose Download in the editor to build the native Linux ARM64 OodleLZ decoder (requires cargo) or set HUMANOIT_GROOM_OODLE.'
+  :'Choose Download in the editor to install and verify '+name+' after reviewing the publisher terms.'
 const unsupported='The local texture and hairstyle decoder is unavailable for this platform.'
+
+async function readElfBytes(file,signal){
+  if(!file||!isAbsolute(file))return
+  const info=await lstat(file).catch(()=>null)
+  if(!info?.isFile()||info.size<1024)return
+  const bytes=await readFile(file,{signal})
+  // Verify ELF magic (\x7fELF) on Linux ARM64 native shared library.
+  if(bytes.length>=4&&bytes[0]===0x7f&&bytes[1]===0x45&&bytes[2]===0x4c&&bytes[3]===0x46)return bytes
+}
 
 async function verifiedBytes(file,signal){
   if(!file||!isAbsolute(file))return
@@ -32,8 +49,12 @@ async function verifiedBytes(file,signal){
 
 async function localDecoder(signal){
   signal?.throwIfAborted()
-  if(!record)throw new SetupError(unsupported)
   const override=process.env.HUMANOIT_GROOM_OODLE
+  if(linuxArm64){
+    if(override)return readElfBytes(override,signal)
+    return readElfBytes(arm64BuiltLib,signal)
+  }
+  if(!record)throw new SetupError(unsupported)
   if(override)return verifiedBytes(override,signal)
   const dir=join(companionPaths().root,folder)
   const current=await lstat(dir).catch(()=>null)
@@ -49,7 +70,7 @@ export async function checkDecoder({signal}={}){
   }catch{
     signal?.throwIfAborted()
   }
-  if(!record)return {available:false,reason:unsupported}
+  if(!record&&!linuxArm64)return {available:false,reason:unsupported}
   return {available:false,reason:process.env.HUMANOIT_GROOM_OODLE?missing:pending}
 }
 
@@ -58,6 +79,16 @@ export async function checkDecoder({signal}={}){
 export async function installDecoder({signal=new AbortController().signal,progress=()=>{}}={}){
   const status=await checkDecoder({signal})
   if(status.available)return status
+  if(linuxArm64&&!process.env.HUMANOIT_GROOM_OODLE){
+    progress({message:'Building native Linux ARM64 OodleLZ decoder (oozextract)'})
+    try{
+      await execute('cargo',['build','--release'],{cwd:arm64CrateDir,signal,timeout:240000})
+      if(await readElfBytes(arm64BuiltLib,signal))return {available:true}
+    }catch(error){
+      signal?.throwIfAborted()
+      throw new SetupError('Failed to build native Linux ARM64 OodleLZ decoder with cargo: '+(error?.message||error))
+    }
+  }
   if(!record||process.env.HUMANOIT_GROOM_OODLE)throw new SetupError(status.reason)
   const {root}=companionPaths()
   try{

@@ -28,7 +28,7 @@ const sources=[
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',
   'services/managed-python.mjs','services/character-grooms/decoder-pins.json',
   'services/character-tools/setup.mjs','services/character-tools/python.mjs','services/character-tools/projection.py','services/character-tools/results.mjs',
-  ...['macos-arm64','macos-x64','windows-x64','linux-x64'].map(name=>'services/character-tools/'+name+'.txt'),
+  ...['macos-arm64','macos-x64','windows-x64','linux-x64','linux-arm64'].map(name=>'services/character-tools/'+name+'.txt'),
   'services/character-head/index.mjs','services/character-head/convert.py',
   ...['surfaces','rig','dna','motion','materials'].flatMap(group=>['index.mjs','convert.py','recipe.json'].map(file=>'services/character-'+group+'/'+file)),
   'services/character-grooms/convert.mjs','services/character-grooms/convert.py','services/character-grooms/decoder.mjs',
