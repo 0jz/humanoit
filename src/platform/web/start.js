@@ -14,7 +14,12 @@ import './start.css'
 async function control(){
   const sw=navigator.serviceWorker
   const worker=new URL('/pack-worker.js',location.origin)
-  await sw.register(worker,{type:'module',updateViaCache:'none'})
+  // Chromium browsers reject registration with a SecurityError when the
+  // origin's stored settings block JavaScript or site data, even if Brave
+  // Shields are down for it.
+  await sw.register(worker,{type:'module',updateViaCache:'none'}).catch(error=>{
+    throw error?.name==='SecurityError'?Error('Allow JavaScript and site data for this address in your browser settings, then try again.'):error
+  })
   const ready=async()=>{
     await sw.ready
     if(!sw.controller)await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}))
