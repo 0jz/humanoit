@@ -120,6 +120,11 @@ test('signed paid Humanoit events only, with no payer data or duplicate event ID
     {payment_status:'unpaid'},{amount_total:1},{currency:'eur'}])assert.equal(await webhook(change),200)
   assert.equal(await webhook({},'other'),200)
   assert.equal(calls.length,0)
+  const custom={...coffee,tier:'custom',analytics_checkout_id:randomUUID()}
+  assert.equal(await webhook({metadata:custom,amount_total:1}),200)
+  assert.equal(calls.length,0)
+  assert.equal(await webhook({metadata:custom,amount_total:100000}),200)
+  assert.equal(JSON.parse(calls.shift().body).properties.amount,100000)
   assert.equal(await webhook(),200)
   assert.equal(await webhook({},'checkout.session.async_payment_succeeded'),200)
   assert.equal(calls.length,2)
@@ -131,4 +136,44 @@ test('signed paid Humanoit events only, with no payer data or duplicate event ID
     assert.equal(capture.event,'coffee_payment_completed')
     assert.equal(capture.properties.amount,1000)
   }
+})
+
+function donate(origin,amount,Origin=origin){
+  return fetch(origin+'/donate',{method:'POST',redirect:'manual',
+    headers:{Origin},body:new URLSearchParams({amount,currency:'eur',returnPath:'//elsewhere.invalid'})})
+}
+
+test('standalone donation form refuses invalid amounts and off-site submissions',async t=>{
+  const {origin,calls}=await fixture(t)
+  const page=await fetch(origin+'/donate?source=github')
+  assert.match(await page.text(),/name="amount"/)
+  assert.match(page.headers.get('content-security-policy'),/frame-ancestors 'none'/)
+  assert.equal(calls.length,0)
+  assert.equal((await donate(origin,'1000','https://other.invalid')).status,403)
+  for(const invalid of ['','0','0.49','1.005','1,000','-20','1e3','1000000','<script>'])
+    assert.equal((await donate(origin,invalid)).status,400)
+  assert.equal(calls.length,0)
+})
+
+test('standalone donation form accepts exact USD amounts and redirects only to Stripe',async t=>{
+  const {origin,calls}=await fixture(t)
+  for(const [amount,cents] of [['1000','100000'],['.50','50'],['23,09','2309'],['999999.99','99999999']]){
+    const result=await donate(origin,amount)
+    assert.equal(result.status,303)
+    assert.equal(result.headers.get('location'),checkoutURL)
+    const form=Object.fromEntries(calls.shift().body)
+    assert.equal(form['line_items[0][price_data][unit_amount]'],cents)
+    assert.equal(form['line_items[0][price_data][currency]'],'usd')
+    assert.equal(form['branding_settings[display_name]'],'Humanoit')
+    assert.equal(form['branding_settings[logo][url]'],site+'/humanoit.png')
+    assert.equal(form['metadata[tier]'],'custom')
+    assert.equal(form.cancel_url,origin+'/donate')
+  }
+})
+
+test('standalone donation page stays disabled without a Stripe key',async t=>{
+  const {origin}=await fixture(t,{secretKey:''})
+  const page=await fetch(origin+'/donate')
+  assert.equal(page.status,503)
+  assert.doesNotMatch(await page.text(),/<form/)
 })
