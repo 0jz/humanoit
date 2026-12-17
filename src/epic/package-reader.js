@@ -2,7 +2,7 @@ import {packFetch,packImage,hasPackageFile} from '../platform/pack-reader.js'
 // Only packaged character files can be loaded through this adapter. Never use
 // a project name or an arbitrary filesystem path as a model source.
 import files from '../../services/pack-files.json' with {type:'json'}
-import {expectedHash} from '../../services/package-catalog.mjs'
+import {expectedHash,fileVersions} from '../../services/package-catalog.mjs'
 
 const base=import.meta.env?.BASE_URL||'./'
 const local={mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store'}
@@ -63,7 +63,7 @@ export async function readRuntime(name,{root,signal,onProgress}={}){
     onProgress?.(1)
     return data
   }
-  const bytes=Math.max(item.bytes,item.legacy?.bytes||0)
+  const bytes=Math.max(...fileVersions(item).map(pin=>pin.bytes))
   const data=new Uint8Array(bytes)
   const reader=response.body.getReader()
   let offset=0
@@ -103,13 +103,4 @@ export async function readBodyTile(index){
   const response=await packFetch(base+'api/humanoit/body-detail/'+index,local)
   if(!response.ok)throw Error('Body detail maps unavailable')
   return new Uint8Array(await response.arrayBuffer())
-}
-
-export async function groomIndex(){
-  const response=await packFetch(base+'api/humanoit/grooms',local)
-  if(response.status===404||response.headers.get('content-type')?.startsWith('text/html'))return []
-  if(!response.ok)throw Error('Could not read the local hairstyle library.')
-  const cuts=await response.json()
-  if(!Array.isArray(cuts))throw Error('Invalid local hairstyle library.')
-  return cuts
 }

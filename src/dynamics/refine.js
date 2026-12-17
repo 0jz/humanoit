@@ -1,12 +1,12 @@
-// Two subdivision passes on the contact patch. The fitted vertices remain a
-// prefix of the results, so the rig, controls and project files keep their IDs.
+// Pressure patches use two subdivision passes, the toe preview one.
+// The fitted vertices remain a prefix so rig and control IDs stay stable.
 import {normals} from '../math/mesh.js'
 
 const pairKey=(a,b)=>a<b?a*4294967296+b:b*4294967296+a
 
 // Each triangle sees the same decision on its shared edge. At the perimeter,
 // exactly two marked corners give one split and two conforming triangles.
-function subdivide(triangles,mask){
+function subdivide(triangles,mask,levels){
   const count=mask.length,parents=[],edges=new Map()
   const out=new Uint32Array(triangles.length),tail=[]
   const active=i=>i>=count||mask[i]
@@ -42,14 +42,15 @@ function subdivide(triangles,mask){
         split(a,d,c,n-1);split(d,b,c,n-1)
       }else emit(a,b,c)
     }
-    split(a,b,c,2)
+    split(a,b,c,levels)
   }
   const index=new Uint32Array(out.length+tail.length)
   index.set(out);index.set(tail,out.length)
   return {index,parents:Uint32Array.from(parents)}
 }
 
-export function createPatch(body){
+export function createPatch(body,levels=2){
+  if(levels!==1&&levels!==2)throw new RangeError('Expected one or two subdivision levels')
   const n=body.anchor.length/3
   let last
   return function patch(mask){
@@ -61,7 +62,7 @@ export function createPatch(body){
     // UV subdivision can be requested much later. Its topology must use
     // the same mask, even after the caller reuses its scratch buffer.
     mask=mask.slice()
-    const {index:triangles,parents}=subdivide(body.triangles,mask)
+    const {index:triangles,parents}=subdivide(body.triangles,mask,levels)
     const count=n+parents.length/2
     // Only UVs need an independent value on either side of a seam.
     // Both copies share the exact same displaced point and normal.
@@ -69,7 +70,7 @@ export function createPatch(body){
     function uvLayout(){
       if(mapped)return mapped
       const source=body.baseIndex
-      const uv=subdivide(body.indices,Uint8Array.from(source,i=>mask[i]))
+      const uv=subdivide(body.indices,Uint8Array.from(source,i=>mask[i]),levels)
       const weld=new Uint32Array(source.length+uv.parents.length/2)
       weld.set(source)
       for(let i=0;i<uv.index.length;i++)weld[uv.index[i]]=triangles[i]

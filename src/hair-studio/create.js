@@ -406,7 +406,9 @@ export function createPanel(ctx,ui,load,signal,onGroom){
   async function pollFit(taskId,valid,abort,meter){
     while(valid()&&task()===taskId){
       let result
-      try{result=await api('safe-poll',{task:taskId},abort)}
+      const query={task:taskId}
+      if(ui.services?.safeHairSetup?.pigment===1)query.pigment=1
+      try{result=await api('safe-poll',query,abort)}
       catch(e){
         if(e.status===400&&valid()&&task()===taskId)forgetTask()
         throw e

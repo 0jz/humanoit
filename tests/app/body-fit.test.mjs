@@ -148,3 +148,18 @@ test('Body only runs the local pass in a perspective side camera and guards the 
   const back={...views[1],score:m=>m.values[7]>modelHip+.1 ? .8 : .9}
   assert.deepEqual((await fit(initial,[views[0],back],['glutes'])).state,initial)
 })
+
+test('fits opposing waist and thigh depth on a posed synthetic body, protecting front and back',async()=>{
+  const base={...initial,custom:true}
+  const goal={...base,detail:{survey:{waistDepth:16,thighDepth:-12,seatBlend:5}}}
+  const target=model(goal)
+  const views=['Front','Side','Back'].map(a=>observation(target,a,cameraDefaults,true))
+  const result=await fit(base,views,['body'])
+  const profile=result.results.find(r=>r.mode==='profile')
+  assert.ok(profile&&profile.gapAfter<profile.gapBefore*.65)
+  assert.ok(profile.after.every((v,i)=>v>=result.results[0].before[i]-.002))
+  assert.ok(result.state.detail.survey.waistDepth>6)
+  assert.ok(result.state.detail.survey.thighDepth< -4)
+  assert.deepEqual(base.detail,{})
+  assert.deepEqual(result.state.angles,{})
+})

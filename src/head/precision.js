@@ -5,23 +5,43 @@ import {Matrix3,Vector3} from 'three'
 import {JOINTS,HEAD} from './archive.js'
 
 const clamp=(x,a,b)=>Math.min(b,Math.max(a,Number(x)||0))
-export const maxPoints=160
-function solve(a,n){
+export const maxPoints=256
+// The kernel matrix depends only on the point IDs and radii. Factor it
+// once per layout so a drag only solves three new right-hand sides.
+function factor(points){
+  const n=points.length
+  const a=points.map(({id})=>Float64Array.from(points,p=>p.field[id]))
+  const order=points.map((_,i)=>i)
   // Row pivoting matters when the artist uses different radii on adjacent handles.
   for(let i=0;i<n;i++){
     let p=i
     for(let j=i+1;j<n;j++)if(Math.abs(a[j][i])>Math.abs(a[p][i]))p=j
     if(Math.abs(a[p][i])<1e-7)return false
     const r=a[p];a[p]=a[i];a[i]=r
-    const f=r[i]
-    for(let k=i;k<n+3;k++)r[k]/=f
-    for(let j=0;j<n;j++)if(j!==i){
-      const t=a[j],w=t[i]
-      if(!w)continue
-      for(let k=i;k<n+3;k++)t[k]-=r[k]*w
+    const at=order[p];order[p]=order[i];order[i]=at
+    for(let j=i+1;j<n;j++){
+      const t=a[j]
+      if(!t[i])continue
+      t[i]/=r[i]
+      const w=t[i]
+      for(let k=i+1;k<n;k++)t[k]-=r[k]*w
     }
   }
-  return true
+  return values=>{
+    const result=order.map(i=>[0,1,2].map(k=>clamp(values[i].point[k],-20,20)))
+    for(let i=0;i<n;i++){
+      for(let j=0;j<i;j++)if(a[i][j]){
+        for(let k=0;k<3;k++)result[i][k]-=a[i][j]*result[j][k]
+      }
+    }
+    for(let i=n-1;i>=0;i--){
+      for(let j=i+1;j<n;j++)if(a[i][j]){
+        for(let k=0;k<3;k++)result[i][k]-=a[i][j]*result[j][k]
+      }
+      for(let k=0;k<3;k++)result[i][k]/=a[i][i]
+    }
+    return result
+  }
 }
 
 export function precisionLayer(db,anchor){
@@ -41,16 +61,14 @@ export function precisionLayer(db,anchor){
       field[i]=(1-d)**4*(4*d+1)
       active.push(i)
     }
-    if(cache.size>=192)cache.delete(cache.keys().next().value)
+    if(cache.size>=maxPoints+32)cache.delete(cache.keys().next().value)
     const result={field,active:Uint16Array.from(active)}
     cache.set(key,result)
     return result
   }
-  const displacement=new Float64Array(HEAD*3)
-  return function apply(delta,layer){
-    if(!layer?.points||layer.version!==1)return delta
-    const strength=clamp(layer.strength??1,0,1)
-    if(!strength)return delta
+  let layout=[],solve
+  function weights(layer){
+    if(!layer?.points||layer.version!==1)return
     const points=[]
     for(const [key,point] of Object.entries(layer.points)){
       const id=Number(key)
@@ -58,21 +76,35 @@ export function precisionLayer(db,anchor){
       points.push({id,point,...kernel(id,clamp(point[3]??23,4,90))})
       if(points.length>=maxPoints)break
     }
-    const n=points.length
-    if(!n)return delta
-    const a=points.map(({id,point})=>{
-      const row=new Float64Array(n+3)
-      for(let i=0;i<n;i++)row[i]=points[i].field[id]
-      for(let k=0;k<3;k++)row[n+k]=clamp(point[k],-20,20)
-      return row
+    if(!points.length)return
+    if(layout.length!==points.length||points.some((p,i)=>p.field!==layout[i])){
+      layout=points.map(p=>p.field)
+      solve=factor(points)
+    }
+    if(solve)return {points,rows:solve(points)}
+  }
+  // New handles inherit the sculpt before strength and bind conversion.
+  // A zero offset is an explicit pin and would flatten a nearby edit.
+  function offset(layer,id){
+    const field=weights(layer),out=[0,0,0]
+    if(field)field.points.forEach((p,i)=>{
+      for(let k=0;k<3;k++)out[k]+=p.field[id]*field.rows[i][k]
     })
-    if(!solve(a,n))return delta
+    return out.map(v=>clamp(v,-20,20))
+  }
+  const displacement=new Float64Array(HEAD*3)
+  function apply(delta,layer){
+    const strength=clamp(layer?.strength??1,0,1)
+    if(!strength)return delta
+    const field=weights(layer)
+    if(!field)return delta
+    const {points,rows}=field
     displacement.fill(0)
-    for(let j=0;j<n;j++){
-      const row=a[j],{field,active}=points[j]
+    for(let j=0;j<points.length;j++){
+      const row=rows[j],{field,active}=points[j]
       for(const i of active){
         const f=field[i]
-        for(let k=0;k<3;k++)displacement[3*i+k]+=f*row[n+k]
+        for(let k=0;k<3;k++)displacement[3*i+k]+=f*row[k]
       }
     }
     const v=new Vector3(),out=delta.slice()
@@ -87,6 +119,7 @@ export function precisionLayer(db,anchor){
     }
     return out
   }
+  return Object.assign(apply,{offset})
 }
 
 // The original blink closes the fitted base lids. Fade the extra opening

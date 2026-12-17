@@ -22,9 +22,8 @@ export function pagePack(present,readFile){
     async prepare(bytes){
       this.tables=JSON.parse(new TextDecoder().decode(bytes))
       // Only images assigned synchronously to <img> or CSS need blob URLs.
-      // Full-resolution head materials use the regular on-demand reader.
       await Promise.all(present.map(async key=>{
-        if(!/^(Runtime\/(epic\/(eyes|makeup|grooms)|thumbs)\/.*\.(jpg|webp|png)|Runtime\/epic\/head-material\/(.*-preview|teeth|hair)\.png|Addons\/stockings\/.*\.png)$/.test(key))return
+        if(!/^(Runtime\/thumbs\/.*\.(jpg|webp|png)|Addons\/(stockings|textiles)\/.*\.png)$/.test(key))return
         const path=key.slice(key.indexOf('/')+1)
         try{
           const blob=await (await read(path)).blob()

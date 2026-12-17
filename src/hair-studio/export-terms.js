@@ -1,7 +1,6 @@
 import {preference} from '../app/preferences.js'
-import {confirmExport} from '../app/download.js'
-import {createExportNotice,epicExportNotice} from '../epic/export-terms.js'
-import {isEpicGroom} from './epic-grooms.js'
+import {libraryItems} from '../../services/content-catalog.mjs'
+import {createExportNotice} from '../epic/export-terms.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',
@@ -19,8 +18,8 @@ const confirmResearch=createExportNotice('humanoit.export.safe-hair.v1','Portrai
   <p>Fitted strands can retain source data. Do not redistribute USC-HairSalon data or the reference template.</p>
   <p>By selecting “I agree and download”, I agree to these terms for this and subsequent portrait hair exports in this tab.</p>`)
 
-export function researchHair(groom,asset){
-  return groom?.cut==='custom'&&!!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
+export function researchHair(groom,asset,assetId){
+  return groom?.cut==='custom'&&!original.has(assetId)&&!!(groom.strandOnly||asset?.strandOnly||asset?.follicleIds)
 }
 
 // Neutral exports switch even a wireframe viewport back to Studio. Inspect
@@ -33,20 +32,25 @@ export function exportGroom(look,studio,kind){
   return look.hair==='studio'&&look.showHair!==false&&!covered?look.groom:null
 }
 
-function sourceTerms(groom,asset){
+// Strand-only is a storage format. Only a content-addressed asset from
+// the approved catalog can override the default portrait terms.
+const original=new Map(libraryItems.filter(item=>item.kind==='hairstyle'&&item.strandSha256)
+  .map(item=>[item.strandSha256,item.title]))
+function sourceTerms(groom,asset,assetId){
   if(!groom)return
-  if(isEpicGroom(groom.cut))return {confirm:confirmExport,notice:epicExportNotice.join('\n').trim()}
-  if(researchHair(groom,asset))
+  if(groom.cut==='custom'&&original.has(assetId))
+    return {confirm:()=>true,notice:original.get(assetId)+' · Humanoit Content Library\nhttps://humanoit.dev/licenses/index.html#library'}
+  if(researchHair(groom,asset,assetId))
     return {confirm:confirmResearch,notice:researchNotice}
 }
 
-export async function confirmHairExport(groom,asset){
-  if(researchHair(groom,asset)&&preference('hideResearchHair'))
+export async function confirmHairExport(groom,asset,assetId){
+  if(researchHair(groom,asset,assetId)&&preference('hideResearchHair'))
     throw Error('This project uses research-only hair. Remove or replace the hairstyle, or review Settings → Export → Asset use.')
-  return sourceTerms(groom,asset)?.confirm()??true
+  return sourceTerms(groom,asset,assetId)?.confirm()??true
 }
 
-export function includeHairNotice(files,groom,asset){
-  const notice=sourceTerms(groom,asset)?.notice
+export function includeHairNotice(files,groom,asset,assetId){
+  const notice=sourceTerms(groom,asset,assetId)?.notice
   if(notice)files['TERMS.txt']=new TextEncoder().encode(notice)
 }

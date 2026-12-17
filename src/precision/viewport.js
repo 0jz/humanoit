@@ -1,5 +1,3 @@
-import {loadDental} from '../head/dental.js'
-import {prepareHeadMaterials} from '../portrait/head-material.js'
 import {previewBody} from './preview-body.js'
 import {eyePreview} from '../portrait/eye-preview.js'
 import * as T from 'three'
@@ -10,11 +8,31 @@ import {createSurface,studioLook} from '../studio/fabric.js'
 import {createPortrait} from '../portrait/index.js'
 import {makeLight} from '../studio/rig-light.js'
 
+export function portraitLighting(lights,look){
+  // Face Studio uses lighter shadows than the full-body stage in every mood.
+  lights.setMood(look.light,{keyShadow:14})
+  lights.key.position.set(2.35,3.35,3.85)
+  lights.fill.position.set(-3.4,1.95,2.85)
+  if(look.light==='daylight'){
+    lights.hemi.intensity=1.13
+    lights.fill.intensity=.29
+    lights.key.intensity=2.04
+  }
+  const contrast=T.MathUtils.clamp((look.portraitContrast||0)/100,0,1)
+  const angle=T.MathUtils.clamp(look.portraitAngle||0,-90,90)
+  lights.key.position.applyAxisAngle(T.Object3D.DEFAULT_UP,T.MathUtils.degToRad(angle))
+  lights.key.intensity*=1+.51*contrast
+  lights.hemi.intensity*=1-.63*contrast
+  lights.fill.intensity*=1-.78*contrast
+  lights.edge.intensity*=1-.65*contrast
+  lights.back.intensity*=1-.57*contrast
+}
+
 export async function createViewport(host){
   const data=await readEpic()
   data.engine='epic'
   const {anchor,triangles}=data
-  const [head,surface,asian]=await Promise.all([loadHead(data),createSurface(data),previewBody(data),loadDental(),prepareHeadMaterials()])
+  const [head,surface,asian]=await Promise.all([loadHead(data),createSurface(data),previewBody(data)])
   // This welded preview has no texture tiles. Leave room for the
   // scatter pass on WebGL devices with 16 fragment texture units.
   surface.material.defines.FACE_LAB=1
@@ -35,7 +53,6 @@ export async function createViewport(host){
   Object.assign(lights.key.shadow.camera,{top:.22,bottom:-.22,left:-.22,right:.22})
   lights.key.shadow.camera.updateProjectionMatrix()
   lights.key.shadow.normalBias=.00055
-  lights.key.shadow.intensity=.14
   lights.key.shadow.bias=-.000025
   const camera=new T.OrthographicCamera(-.1,.1,.1,-.1,.01,3)
   const gl=new T.WebGLRenderer({alpha:true,antialias:true,preserveDrawingBuffer:true})
@@ -75,22 +92,7 @@ export async function createViewport(host){
     scatterAmount=clay?0:look.portraitScatter
     portrait.update(fitted,{...look,skin:new T.Color(look.skin),hairColor:new T.Color(look.hairColor),mode:look.shade})
     surface.update(look,portrait.tint)
-    lights.setMood(look.light)
-    lights.key.position.set(2.35,3.35,3.85)
-    lights.fill.position.set(-3.4,1.95,2.85)
-    if(look.light==='daylight'){
-      lights.hemi.intensity=1.13
-      lights.fill.intensity=.29
-      lights.key.intensity=2.04
-    }
-    const contrast=T.MathUtils.clamp((look.portraitContrast||0)/100,0,1)
-    const angle=T.MathUtils.clamp(look.portraitAngle||0,-90,90)
-    lights.key.position.applyAxisAngle(T.Object3D.DEFAULT_UP,T.MathUtils.degToRad(angle))
-    lights.key.intensity*=1+.51*contrast
-    lights.hemi.intensity*=1-.63*contrast
-    lights.fill.intensity*=1-.78*contrast
-    lights.edge.intensity*=1-.65*contrast
-    lights.back.intensity*=1-.57*contrast
+    portraitLighting(lights,look)
   }
   function render(){
     const w=host.clientWidth,h=host.clientHeight

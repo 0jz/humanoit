@@ -21,6 +21,30 @@ function support(angles,lengths,slack){
   return projected
 }
 
+// A spread pushes a chain of neighbours until the end of the foot.
+// Resist it continuously with the strongest opposing request in its path.
+// A tiny angle crossing zero must never switch a whole chain on or off.
+function toeSupport(angles){
+  const result=angles.map((angle,i)=>{
+    if(!angle)return 0
+    const direction=Math.sign(angle)
+    let opposing=0
+    for(let j=i+direction;j>=0&&j<angles.length;j+=direction){
+      opposing=Math.max(opposing,-direction*angles[j])
+    }
+    return angle*smooth(Math.abs(angle),0,opposing)
+  })
+  // Opposing requests cancel at equal strength. The remaining pushes
+  // cannot cross, so a sweep each way preserves the original tip clearance.
+  for(let i=1;i<result.length;i++){
+    if(result[i-1]>0)result[i]=Math.max(result[i],1.23*result[i-1])
+  }
+  for(let i=result.length-2;i>=0;i--){
+    if(result[i+1]<0)result[i]=Math.min(result[i],1.30*result[i+1])
+  }
+  return result
+}
+
 // Positive Z curls fingers toward the palm and lifts toes off the sole.
 // The two phalanges of a toe use opposite signs for extension and flexion.
 export function digitAngles(settings={},base,poseId,amount=1){
@@ -63,19 +87,7 @@ export function digitAngles(settings={},base,poseId,amount=1){
     add('foot',c.ankleTurn,c.ankleRoll,c.ankleFlex)
     add('ball',c.ballRoll,c.ballTurn,c.ballFlex)
     const curl=c.toeCurl/100,fan=c.toeFan/100,lift=c.toeLift/100
-    const splays=support(toes.map(id=>c[id+'Spread']),[1,1,1,1,1],0)
-    for(let i=1;i<toes.length;i++){
-      if(!c[toes[i]+'Spread']&&splays[i-1]>0)splays[i]=Math.max(splays[i],1.23*splays[i-1])
-    }
-    for(let i=toes.length-2;i>=0;i--){
-      if(!c[toes[i]+'Spread']&&splays[i+1]<0)splays[i]=Math.min(splays[i],1.30*splays[i+1])
-    }
-    // If neighbours are explicitly keyed into each other, preserve their
-    // mean heading while redistributing conflicting inward angles.
-    for(let n=0;n<6;n++)for(let i=0;i<4;i++){
-      const overlap=(splays[i]-splays[i+1])*.5
-      if(overlap>0){splays[i]-=overlap;splays[i+1]+=overlap}
-    }
+    const splays=toeSupport(toes.map(id=>c[id+'Spread']))
     let flex=0
     for(const id of toes){
       const base=Math.abs(c[id+'Mtp']),tip=Math.abs(c[id+'Ip'])

@@ -1,7 +1,7 @@
 import {digitNames,digitLabel} from '../extremities/measure.js'
 import {hasClothing} from './visibility.js'
-import {garmentDevice} from './cloth-host.js'
-import {outfitLibrary,switchTop} from './library.js'
+import {garmentDevice,pulloverOptimizer} from './cloth-host.js'
+import {featuredLooks,outfitLibrary,switchTop} from './library.js'
 import {accessoryPresets,addAccessory,addGarmentPreset,garmentPresets,presetRegions,wearAccessorySet} from './atelier.js'
 import {browserAccessories,installedAccessories} from '../content/accessory-library.js'
 import {accessoryEditor,accessoryThumbnail} from './accessory-editor.js'
@@ -10,7 +10,7 @@ import {addGarment,createWardrobe,duplicateGarment,fabrics,moveGarment,removeGar
   resetRegion,selectedGarment,setFabric,templates} from './wardrobe.js'
 import {applyZfab} from './wardrobe-zfab.js'
 import {garmentFields} from './panel-fields.js'
-import {damageRegions,supportsContact} from './definitions.js'
+import {damageRegions,supportsContact,isTop,garmentSlot,usesPulloverGrid} from './definitions.js'
 import './panel.css'
 
 function visible(s){s.look.clothing=true;s.look.shade='studio'}
@@ -38,9 +38,18 @@ export function garmentLibrary(ctx){
   },'commit',{panel:true})
   function card(preset){
     const {id,name,type,accessory}=preset
-    const image=type==='accessory'?accessoryThumbnail(accessory.design):attr(h('img'),{src:'./thumbs/garments/'+type+'.webp',alt:''})
+    const image=type==='accessory'?accessoryThumbnail(accessory.design):attr(h('img'),{src:'./thumbs/garments/'+(preset.slot?id:type)+'.webp',alt:''})
     const pick=button('',()=>add(s=>accessory?addAccessory(s,preset):addGarmentPreset(s,id)),'','garment-template','Add '+name)
     pick.append(image,span('',name,icon('Plus',14)))
+    if(preset.slot){
+      pick.classList.add('garment-product')
+      ctx.clothing.prepareCard(pick,()=>{
+        const wardrobe=ctx.s.wardrobe
+        const state={look:{},wardrobe:wardrobe&&{...wardrobe,items:wardrobe.items.map(i=>({...i}))}}
+        addGarmentPreset(state,id)
+        return state.wardrobe
+      })
+    }
     return attr(pick,{'aria-label':'Add '+name})
   }
   function collection(pack){
@@ -60,8 +69,17 @@ export function garmentLibrary(ctx){
     addGarment(s.wardrobe??=createWardrobe(),'custom')
     visible(s)
   })
+  const builtIn=garmentPresets.filter(p=>!p.accessory)
+  const pieces=div('garment-library',builtIn.map(card))
+  const categories={All:[],Tops:['coat','base','top'],Bottoms:['bottom','stocking'],Dresses:['dress'],
+    Shoes:['feet'],Accessories:['hat','eyes','collar','neck','belt','ribbon']}
+  const filter=select('Garment category',Object.keys(categories),'All',value=>{
+    const slots=categories[value]
+    const rows=builtIn.filter(p=>!slots.length||slots.includes(garmentSlot(p.type)??p.type))
+    pieces.replaceChildren(...rows.map(card))
+  })
   return div('param-body garment-inspector',div('garment-header stack',
-    titleRow('Add garment',span('hint','Built-in')),div('garment-library',garmentPresets.filter(p=>!p.accessory).map(card)),
+    featuredLooks(ctx),titleRow('Add garment',filter),pieces,
     div('garment-sources',button('New accessory',()=>accessoryEditor(ctx),'Plus','secondary small'),
       button('Packages',()=>ctx.preferences('packages'),'Box','secondary small')),
     browserAccessories().active().map(collection),remote,
@@ -115,8 +133,7 @@ function layer(ctx,item,index,items){
     target.visible=!isShown
     if(target.visible)visible(s)
   }))
-  const tailored=i=>templates[i.type]?.fitted||i.type==='sandTop'
-  const swap=!isShown&&tailored(item)&&items.some(i=>tailored(i)&&i.visible)?
+  const swap=!isShown&&isTop(item)&&items.some(i=>isTop(i)&&i.visible)?
     tool('ArrowRightLeft','Wear '+item.name+' instead',()=>switchTop(ctx,item.id)):null
   const grip=attr(h('button','garment-grip'),{'aria-label':'Move '+item.name,title:'Drag or press ↑ / ↓ to reorder'})
   grip.disabled=items.length<2
@@ -268,8 +285,10 @@ function drapeControls(ctx,item){
     delete selectedGarment(s.wardrobe).drape
   },'commit',{panel:true})):null
   ctx.watch(()=>{
-    status.title=ui.restError(item.id)||''
-    status.textContent=busy?'Settling…':ui.restStatus(item.id)??(item.drape?ui.baked(item.id)?'Baked':'Fit changed':item.pattern?garmentDevice():'CPU')
+    const optimizer=usesPulloverGrid(item.type)?pulloverOptimizer():'cpu'
+    const device=item.pattern?garmentDevice():optimizer==='metal'?'Metal + CPU':optimizer==='cpu'?'CPU':'Automatic'
+    status.title=ui.restError(item.id)||('NeDO · '+device)
+    status.textContent=busy?'Settling…':ui.restStatus(item.id)??(item.drape?ui.baked(item.id)?'Baked':'Fit changed':device)
   })
   return div('split garment-bake',div('garment-actions',span('','NeDO'),status),div('garment-actions',start,remove))
 }
@@ -356,7 +375,8 @@ export function clothingPanel(ctx,legacyPanel){
   if(item){
     const key=item.regions[item.region]?item.region:'whole'
     const sections=[]
-    if(item.pattern||key==='bodice'&&!templates[item.type].draped||Object.keys(item.regions[key].fit).length)sections.push('Fit')
+    if(item.pattern||key==='bodice'&&!templates[item.type].draped||
+      key==='body'&&templates[item.type].fitted||Object.keys(item.regions[key].fit).length)sections.push('Fit')
     sections.push('Material')
     if(supportsContact(item,key))sections.push('Contact')
     const eligible=damageRegions(item)

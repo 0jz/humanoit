@@ -1,5 +1,6 @@
 import {fitPhoto} from '../lips/panel.js'
 import {drawMatches} from './auto-align/overlay.js'
+import {referenceOutline} from './reference-outline.js'
 import {referenceCrop} from './reference-focus.js'
 import {poseGizmo,posing} from './pose-gizmo.js'
 import {isRigged} from '../rig/schema.js'
@@ -75,7 +76,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   const load=button('Load set',loadSet,'FolderOpen','secondary small ref-load','Import reference images and alignment from another project')
   load.setAttribute('aria-label','Load set')
   const match=cameraMatch(readCamera,writeCamera,()=>{matching=false;refresh()})
-  const auto=attr(button('Auto Align',()=>runFit(),'Scan','primary small ref-auto','Fit visible reference photos and adjust editable controls'),{'aria-label':'Auto Align'})
+  const auto=attr(button('Auto Align',()=>runFit(),'Scan','primary small ref-auto','Use all loaded views for body and pose fitting, including while zoomed in'),{'aria-label':'Auto Align'})
   async function runAppearance(mode=layer.value){
     if(mode==='lips')return fitPhoto(ctx,true)
     const saved=ctx.s
@@ -88,10 +89,10 @@ export function referenceBoard(ctx,stage,viewport,mount){
     }catch(e){ctx.error(e)}
   }
   const appearance=attr(button('Solve Appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance',
-    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin.'),
+    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin. Choose Light and curvature separately to adjust studio lighting.'),
     {'aria-label':'Solve Appearance'})
   const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
-  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Fit lips…','lips'))
+  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
   const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
   let scopeKey,showMatches=false
   const matches=tool('Waypoints','Show matches · orange rings are photo points, cyan dots are model points',()=>{
@@ -138,15 +139,17 @@ export function referenceBoard(ctx,stage,viewport,mount){
     if(locked||!ctx.s.head)layer.value='skin'
     layer.disabled=appearance.disabled=!facePairs[0].item()
   }
-  async function runFit(pair){
-    const selected=(pair?[pair]:visiblePairs()).filter(p=>p.item())
-    const mode=scope.value,wasFace=face,state=ctx.s
+  async function runFit(pair,mode=scope.value){
+    const multi=!face&&['both','body','pose','glutes','outline'].includes(mode)
+    const selected=(multi?bodyPairs:pair?[pair]:visiblePairs()).filter(p=>p.item())
+    const wasFace=face,state=ctx.s
     if(ctx.loading||!selected.length)return
     if(face&&mode==='mouth'&&selected.some(p=>p.angle==='Front'))return fitPhoto(ctx,true)
     try{
       const {autoAlign}=await import('./auto-align/index.js')
       if(!active||ctx.s!==state||face!==wasFace)return
-      const result=await autoAlign(ctx,selected,face,mode)
+      outline.clear()
+      const result=await autoAlign(ctx,selected,face,mode,outline.show)
       if(result){
         poseBounds=null
         if((!face&&focus)||(face&&!split))setFade(50)
@@ -155,11 +158,14 @@ export function referenceBoard(ctx,stage,viewport,mount){
       return result
     }catch(e){ctx.error(e)}
   }
-  const controls=div('ref-controls',match.panel,adjustments,div('ref-row',load,layout,auto,scope,appearance,layer,matches,blend,hint))
   const bodyHeight=()=>ctx.stage.figure.geometry.boundingBox.max.y
   const bodyPairs=angles.map(a=>makePair(a,false))
   const facePairs=faceAngles.map(a=>makePair(a,true))
+  const outline=referenceOutline(ctx,bodyPairs,()=>runFit(null,'outline'))
+  const controls=div('ref-controls',match.panel,adjustments,outline.panel,
+    div('ref-row',load,layout,auto,scope,outline.toggle,appearance,layer,matches,blend,hint))
   function switchSet(isFace){
+    outline.clear()
     for(const p of pairs)p.asset.clear()
     face=isFace
     pairs=face?facePairs:bodyPairs
@@ -418,6 +424,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
     select(facePairs.find(p=>p.angle===angle)??null)
   }
   function close(){
+    outline.clear()
     if(focus||face)fade=gridFade
     split=true
     poseBounds=null
@@ -428,6 +435,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   function shortcut(e){
     if(editingPose()&&!e.repeat&&!e.target.matches('input')&&poseCell?.pose.shortcut(e.key.toLowerCase()))return true
     if(e.key==='Escape'&&!$('.popover')&&!ctx.dom.root.matches('.open-gallery,.open-inspector')){
+      if(outline.escape())return true
       if(matching){matching=false;refresh()}
       else if(marks||align){if(marks)marks=null;else align=false;refresh()}
       else if(focus)select(null)
@@ -500,6 +508,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
     const visible=visiblePairs()
     const empty=!visible.some(p=>p.item())
     syncScope(empty)
+    outline.sync(!face&&!empty&&!align&&!matching&&!marks)
     for(const b of [model,reference,fadeTrack])b.disabled=empty
     for(const p of pairs){
       const item=p.item(),single=p===focus
@@ -591,6 +600,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
           const guide=p.angle==='Front'&&!marks&&ctx.balance?.active&&ctx.tab==='Face'&&['Shape','Precision'].includes(ctx.sub)
           p.guides.innerHTML=guide?ctx.balance.overlay(project,ctx.stage.model.positions):''
         }
+        if(!face)outline.paint(p)
         drawMatches(p,ctx.stage.model,(array,id)=>{
           point.fromArray(array,id*3).add(figure.group.position).project(camera)
           return [(1+point.x)*w/2,(1-point.y)*h/2]

@@ -130,7 +130,7 @@ export async function gamePackage(bake,fibers,look,name,options={}){
       sample:clip.sample,frames:clip.count,fps:clip.fps,duration:(clip.count-1)/clip.fps,
       space:'head relative',loop:clip.loop},source:{fibers:fibers.ids.length,locks},levels:[]}
   const files={'README.txt':strToU8(readme)}
-  includeHairNotice(files,look.groom)
+  includeHairNotice(files,look.groom,undefined,look.assetId)
   if(target!=='mobile'){
     const {portraitGlb}=await import('./game-portrait.js')
     progress('Baking high-detail cards and fine hairs')

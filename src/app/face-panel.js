@@ -1,4 +1,4 @@
-import {presetPreview} from '../epic/package-reader.js'
+import {neckFitControls} from '../survey/neck.js'
 import tables from '../epic/tables.js'
 import {atlasKey} from '../../services/package-catalog.mjs'
 import {nativePack} from '../platform/packages.js'
@@ -16,9 +16,9 @@ import {gazePad,setGaze} from './gaze.js'
 import {pickBrowMotion} from './auto-align/fit-brow-motion.js'
 import {ocularControls} from '../head/ocular.js'
 import {blendPad} from './blend.js'
-import {anatomyRows,precisionPanel,selectPrecision,regionPresets} from './precision-panel.js'
+import {anatomyRows,precisionPanel,startPrecision,selectPrecision,regionPresets} from './precision-panel.js'
 import {h,div,span,button,tool,choose,toggle,select,row,titleRow,info,slider,section,component,groupBy,fmt,clamp,pressed,attr} from './ui.js'
-import {allPresets,selectedPreset} from '../head/catalog.js'
+import {allPresets} from '../head/catalog.js'
 import {faceSelect} from './face-select.js'
 import {faceSettings} from './models.js'
 const dimensions=['Horizontal','Vertical','Depth']
@@ -102,20 +102,15 @@ export function headPanel(ctx){
         section(ctx,'Eye shape · both sides',head.controls.filter(c=>c.group==='Eyes').map(shapeRow),true),
         lashPanel(ctx))
     }
-    const grid=div('face-presets')
-    const selected=selectedPreset(ctx.s.head)
-    for(const [id,face] of Object.entries(head.presets)){
-      const btn=pressed(h('button','face-card',span('',face.label)),selected===id)
-      const preview=presetPreview('head-'+id)
-      if(preview){
-        const img=h('img')
-        img.alt=''
-        img.onerror=()=>img.remove()
-        img.src=preview
-        btn.prepend(img)
-      }
-      btn.onclick=()=>changeHead(id);grid.append(btn)
-    }
+    const neckRows=neckFitControls.map(control=>{
+      const read=s=>s.head.neckFit?.[control.id]??0
+      return slider(ctx,control,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+        const fit=s.head.neckFit??={}
+        if(value)fit[control.id]=value
+        else delete fit[control.id]
+        if(!Object.keys(fit).length)delete s.head.neckFit
+      },phase,{neck:true}),{saved:read})
+    })
     function changeHead(id){
       ctx.edit(s=>{s.head=faceSettings(id,s.head)},'commit',{panel:true})
     }
@@ -127,11 +122,15 @@ export function headPanel(ctx){
     const frameTools=div('face-shortcuts',...['Skeleton','Tissue','Brows'].map(region=>
       button(region==='Brows'?'Brow shape':region,()=>selectPrecision(ctx,region),'','secondary')))
     const panel=div('param-body',
-      div('pad stack',balance.root,frameTools,shortcuts),
       faceLibrary(ctx),
-      div('pad stack',titleRow('Face preset'),faceSelect('Face preset',all,selected,changeHead),grid,restore),
+      div('pad stack',balance.root,frameTools,shortcuts,
+        button('Surface smoothing',()=>{startPrecision(ctx,'Smooth');ctx.switchSub('Precision')},'','secondary fill')),
+      section(ctx,'Neck fit',neckRows,true),
       creatorHead(true),
       section(ctx,'Additional shape controls',[
+        ...(Object.keys(head.nativePresets??{}).length||ctx.s.head.preset?.startsWith('dna:')?
+          [faceSelect('Source identity',{'':'Choose source identity…',...all},'',changeHead)]:[]),
+        restore,
         component(ctx,{id:'neckInfluence',label:'Face influence on neck',min:0,max:1,step:.01,default:1},shape),
         component(ctx,{id:'globalDelta',label:'Identity strength',min:0,max:2,step:.01,default:1,unit:'×'},shape)
       ],true))

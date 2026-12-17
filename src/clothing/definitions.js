@@ -1,3 +1,4 @@
+import {nightPresets} from '../content/night.js'
 import silver from '../content/silver-jewelry.json' with {type:'json'}
 import {accessoryPackage} from '../content/accessories.js'
 
@@ -9,7 +10,17 @@ const none=Object.freeze([])
 // Preserve the template IDs used by projects from before package support.
 export const includedAccessories=accessoryPackage(silver)
 export const jewelry=Object.fromEntries(includedAccessories.designs.map(d=>[d.id,d]))
+// The tailored NeDO solver samples sewn panel grids and their attached
+// trim. Only pass types for which that transfer has been authored.
+export const usesPulloverGrid=type=>type==='knitCrew'||type==='hoodie'
+export const isPullover=type=>type==='sweater'||usesPulloverGrid(type)
+const nightTemplates=nightPresets.filter(({id,type})=>id===type).map(({type,name,slot})=>{
+  const coverage=slot==='top'||slot==='base'?'meshTop':slot==='bottom'?'meshShorts':slot==='dress'?'dress':undefined
+  const cut=isPullover(type)?{fitted:true}:{stretchFit:true}
+  return [type,{name,slot,coverage,surface:'tailored',...cut,fabric:'woven'}]
+})
 export const templates={
+  ...Object.fromEntries(nightTemplates),
   accessory:{name:'Accessory',surface:'jewelry',fabric:'woven'},
   ...Object.fromEntries(Object.entries(jewelry).map(([key,design])=>[key,{...design,surface:'jewelry',fabric:'woven'}])),
   sandTop:{name:'Sand crop top',fabric:'jersey',surface:'tailored',stretchFit:true,coverage:'meshTop'},
@@ -41,15 +52,26 @@ export function surfaceFamily(item){
   return item?.pattern&&family!=='couture'?'loose':family
 }
 
+const closedShoes=new Set(['boots','buckles','strider','highTops'])
 export function underLayer(look,items){
+  // Preview frames can reuse the last rendered appearance.
+  if(look.hairCover||look.closedFootwear){
+    look={...look}
+    delete look.hairCover
+    delete look.closedFootwear
+  }
   if(look.clothing===false)return look
   const flags={meshTop:false,meshShorts:false,fittedStockings:false}
   for(const item of items){
     if(!item.visible)continue
+    if(closedShoes.has(item.type)&&item.regions?.whole&&
+       Object.values(item.regions).every(r=>r.material?.opacity===1))flags.closedFootwear=true
+    if(item.type==='beanie')flags.hairCover=item.regions?.whole?.fit
     const key=definition(item)?.coverage
-    if(key)flags[key]=true
+    if(key==='dress')flags.meshTop=flags.meshShorts=true
+    else if(key)flags[key]=true
   }
-  if(!flags.meshTop&&!flags.meshShorts&&!flags.fittedStockings)return look
+  if(!flags.meshTop&&!flags.meshShorts&&!flags.fittedStockings&&!flags.hairCover&&!flags.closedFootwear)return look
   return {...look,...flags,stockings:flags.fittedStockings?0:look.stockings}
 }
 
@@ -80,4 +102,22 @@ export function supportsTool(item,tool,region='whole'){
     case 'tear':case 'repair':return damageRegions(item).includes(region)
     default:return false
   }
+}
+
+// A base and its outer piece can be dressed in either order. Retain hidden
+// alternatives and their edits instead of deleting the displaced layers.
+const legacySlots={sandTop:'top',sweater:'top',jacket:'top',skirt:'bottom',sandShorts:'bottom'}
+export const garmentSlot=type=>templates[type]?.slot??legacySlots[type]
+export const isTop=item=>['top','base'].includes(garmentSlot(item.type))
+export function conflicts(a,b){
+  if(!templates[a]?.slot&&!templates[b]?.slot)return false
+  const x=garmentSlot(a),y=garmentSlot(b)
+  if(!x||!y)return false
+  if(x===y)return true
+  if(x==='dress'||y==='dress'){
+    const other=x==='dress'?y:x
+    return other==='top'||other==='bottom'||other==='base'&&![a,b].includes('plaidDress')
+  }
+  if(x==='base'||y==='base')return (x==='top'||y==='top')&&![a,b].includes('tourTee')
+  return false
 }

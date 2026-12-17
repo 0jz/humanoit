@@ -6,14 +6,15 @@ import {generatedKeys,managedFolder} from './character-catalog.mjs'
 import {epicRoot} from './epic-paths.mjs'
 import tables from './epic-tables.json' with {type:'json'}
 import files from './pack-files.json' with {type:'json'}
-import {expectedHash,atlasKey,contactKey,conversions} from './package-catalog.mjs'
+import {expectedHash,atlasKey,contactKey,conversions,textileKeys} from './package-catalog.mjs'
 import {validate,modelRoot} from './package-store.mjs'
 
-function table(root,key,name=key){
+function verified(root,key,name=key){
   const file=join(realpathSync(root),name)
   if(realpathSync(file)!==file||!expectedHash(files[key],statSync(file).size))throw Error('Unexpected table file.')
-  return validate(readFileSync(file),files[key]).toString('utf8')
+  return validate(readFileSync(file),files[key])
 }
+const table=(...args)=>verified(...args).toString('utf8')
 export function loadTables(root=epicRoot,models=modelRoot){
   function readTable(key){
     const name='Tables/'+key
@@ -33,5 +34,11 @@ export function loadTables(root=epicRoot,models=modelRoot){
   if(!data[atlasKey]){
     try{data[atlasKey]=table(models,atlasKey,conversions.anatomy.path)}catch{}
   }
+  // Only pass verified file names to the editor. Image bytes stay in the
+  // private store until a worn garment requests them through epic-local.
+  const present=textileKeys.filter(key=>{
+    try{verified(root,key);return true}catch{return false}
+  })
+  if(present.length)data.textiles=present
   return data
 }

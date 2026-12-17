@@ -4,8 +4,9 @@ import {DataTexture,LinearMipmapLinearFilter,LinearFilter,RepeatWrapping} from '
 // Rasterize the upper envelope of round strands once. Unlike a screen-space
 // bump function the recessed parts of each loop occlude the row below, and
 // hardware filtering can integrate the small loops as the camera pulls back.
-function yarnTile(){
-  const n=384,step=n/6,row=n/8
+const n=384
+function rasterize(){
+  const step=n/6,row=n/8
   const height=new Float32Array(n*n).fill(-.36)
   const ply=new Float32Array(n*n),fiber=new Float32Array(n*n)
   let seed=0x75a4ad
@@ -69,7 +70,13 @@ function yarnTile(){
     data[4*i+2]=91+height[i]*257+38*inv+twist*8+noise*31
     data[4*i+3]=fiber[i]*142+noise*60+38
   }
-  const texture=new DataTexture(new Uint8Array(data.buffer),n,n)
+  return new Uint8Array(data.buffer)
+}
+
+let pixels
+export function woolPixels(prepared){return pixels??=prepared??rasterize()}
+function yarnTile(){
+  const texture=new DataTexture(woolPixels(),n,n)
   texture.name='Wool loops'
   texture.wrapS=texture.wrapT=RepeatWrapping
   texture.minFilter=LinearMipmapLinearFilter

@@ -25,7 +25,7 @@ async function stage(t){
 
 test('the FACE archive uses only geometry, control and calibration data from the pinned revision',()=>{
   assert.deepEqual(spec.outputs,[target])
-  assert.equal(new Set(spec.inputs).size,12)
+  assert.equal(new Set(spec.inputs).size,11)
   for(const name of spec.inputs){
     assert.match(name,/^[\w-]+\.(dna|json|binary|pca)$/)
     assert.match(pins.inputs[name].sha256,/^[a-f0-9]{64}$/)

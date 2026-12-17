@@ -54,7 +54,7 @@ export function voiceLibrary(ctx){
     const studio=ctx.stage.figure.studio
     const {confirmHairExport,exportGroom,includeHairNotice}=await import('../hair-studio/export-terms.js')
     const groom=exportGroom(ctx.s.look,studio,'voice')
-    if(!await confirmHairExport(groom,studio?.asset).catch(e=>{ctx.error(e);return false}))return
+    if(!await confirmHairExport(groom,studio?.asset,studio?.assetId).catch(e=>{ctx.error(e);return false}))return
     const item=current()
     ctx.motion.stop()
     await ctx.task('Exporting voice animation…',async()=>{
@@ -65,7 +65,7 @@ export function voiceLibrary(ctx){
       const glb=await ctx.eyes.still(()=>exportVoice(ctx,name,clip))
       const ext=item.name.match(/\.(wav|mp3|m4a|ogg|flac|aac|webm|opus|aif|aiff)$/i)?.[0]||'.audio'
       const files={[name+'.glb']:glb,[name+ext]:clip.audioBytes}
-      includeHairNotice(files,groom,studio?.asset)
+      includeHairNotice(files,groom,studio?.asset,studio?.assetId)
       download(zipSync(files,{level:1}),name+'-voice.zip','application/zip')
     })
   }

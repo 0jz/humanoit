@@ -1,22 +1,26 @@
 import {web} from '../platform/host.js'
+import {validHairstyle,hairstyleBytes} from '../platform/hairstyles.js'
 import {presetPreview} from '../epic/package-reader.js'
 import {names,presetsFor,engines} from './studio-presets.js'
 import {listProjects} from './project-library.js'
 
 const base='/api/humanoit/projects'
-const url=file=>base+(file?'?file='+encodeURIComponent(file):'')
+const hairstyles=base+'/hairstyles'
+const url=(file,path=base)=>path+(file?'?file='+encodeURIComponent(file):'')
 const unavailable='Open Humanoit on its local server to use the Projects folder.'
 
-async function request(file,bytes,version,mesh=false){
+async function request({file,bytes,version,path=base,preview=false,mesh=false}={}){
   const headers={'X-Humanoit':'projects'}
   if(bytes)headers['Content-Type']='application/octet-stream'
   if(version)headers['X-Project-Version']=version
-  const res=await fetch(url(file)+(mesh?'&mesh=1':''),{method:bytes?'POST':'GET',cache:'no-store',mode:'same-origin',redirect:'error',headers,body:bytes})
+  const target=url(file,path)+(preview?'&thumbnail=1':mesh?'&mesh=1':'')
+  const res=await fetch(target,{method:bytes?'POST':'GET',cache:'no-store',mode:'same-origin',redirect:'error',headers,body:bytes})
   if(!res.ok){
     const message=(await res.json().catch(()=>null))?.error
     throw Object.assign(Error(message||unavailable),{status:res.status})
   }
-  if(!res.headers.get('content-type')?.includes(file&&!bytes?'application/octet-stream':'application/json'))throw Error(unavailable)
+  const type=preview?'image/jpeg':file&&!bytes?'application/octet-stream':'application/json'
+  if(!res.headers.get('content-type')?.includes(type))throw Error(unavailable)
   return res
 }
 
@@ -28,18 +32,27 @@ export let projectStore=web?null:{
     return projects.map(row=>({...row,thumb:row.hasThumbnail?url(row.file)+'&thumbnail=1':null}))
   },
   async read(file){
-    const response=await request(file)
+    const response=await request({file})
     const version=response.headers.get('X-Project-Version')
     if(!version)throw Error('The server did not return a project version.')
     const updated=Number(response.headers.get('X-Project-Updated'))||undefined
     return {bytes:new Uint8Array(await response.arrayBuffer()),version,updated}
   },
   async readMesh(file){
-    const response=await request(file,null,null,true)
+    const response=await request({file,mesh:true})
     return new File([await response.blob()],file)
   },
-  async saveGlb(file,bytes){return (await request(file,bytes)).json()},
-  async save(file,bytes,version){return (await request(file,bytes,version)).json()}
+  async saveGlb(file,bytes){return (await request({file,bytes})).json()},
+  async listHairstyles(){
+    try{return (await (await request({path:hairstyles})).json()).hairstyles}
+    catch(e){if(e.status===404)return [];throw e}
+  },
+  async readHairstyle({file,version},thumbnail=false){
+    if(!validHairstyle(file)||!version)throw Error('Choose a hairstyle from the Projects folder.')
+    const response=await request({file,version,path:hairstyles,preview:thumbnail})
+    return hairstyleBytes(new Uint8Array(await response.arrayBuffer()),thumbnail)
+  },
+  async save(file,bytes,version){return (await request({file,bytes,version})).json()}
 }
 export function mountProjects(store){
   if(projectStore)throw Error('A workspace is already open.')

@@ -1,5 +1,9 @@
 import {hasClothing} from '../clothing/visibility.js'
+import {toeOutline} from './toe-outline.js'
+import {liftButtons,footStudies,restPanel} from './foot-identity.js'
 import {footDetailPanel,resetFootSurface,copyFootSurface} from './foot-detail-panel.js'
+import {handDetailPanel,resetHandSurface,copyHandSurface} from './hand-detail-panel.js'
+import {handLibrary} from './hand-library.js'
 import {clothingPanel,garmentLibrary} from '../clothing/panel.js'
 import {freeMove} from '../posing/ik.js'
 import {precisionState} from './precision-panel.js'
@@ -9,18 +13,19 @@ import {nixiePicker} from './nixie/picker.jsx'
 import {Color} from 'three'
 import {creatorOn,skinFor} from '../skin/creator.js'
 import {defaults} from '../portrait/complexion.js'
-import {restoreKeys,restoreNailPolish} from './reset.js'
+import {copyDigitValue,restoreKeys,restoreNailPolish} from './reset.js'
 import {lashPanel} from './dental-panel.js'
 import {makeupPanel} from './makeup-panel.js'
 import {measurePanel} from './digit-measure.js'
 import {texturePanel} from './texture-panel.js'
 import {qualityPanel} from './quality-panel.js'
+import {closeLightPanel} from './close-light-panel.js'
 import {templateFor} from '../posing/templates.js'
-import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,note,slider,section,component,groupBy,picker,pressed,fmt,attr} from './ui.js'
+import {div,h,span,button,tool,choose,toggle,select,row,titleRow,info,note,slider,section,component,groupBy,picker,colorPicker,pressed,fmt,attr} from './ui.js'
 import {hairPanel} from '../hair-studio/panel.js'
 import {skinPanel} from '../skin/panel.js'
 import {appearanceControls} from '../studio/fabric.js'
-import {moods,defaultKeyElevation} from '../studio/rig-light.js'
+import {moods,defaultKeyElevation,localLights} from '../studio/rig-light.js'
 import {wardrobeItems} from '../wardrobe/index.js'
 import {digitControls,digitPresets} from '../extremities/index.js'
 import {lookFor,poseChoices,poseLabels} from './models.js'
@@ -73,7 +78,7 @@ export function stylePanel(ctx){
       packages:()=>ctx.preferences('packages'),
       saved:()=>ctx.origin.state.look,resetLabel:()=>ctx.resetLabel,
       stage:ctx.stage,view:ctx.view,read:()=>ctx.s.look,base:()=>ctx.library?.get(ctx.s.preset)?.look?.skin||lookFor(ctx.s.preset,ctx.s.engine).skin,
-      focus:id=>ctx.focus(id),open:ctx.open,
+      focus:id=>ctx.focus(id),onMacro:()=>{if(ctx.isolatedHands)ctx.crop='head'},open:ctx.open,
       change:(fn,phase)=>ctx.edit(s=>{
         fn(s.look)
         ctx.stage.figure.surface.update(s.look)
@@ -119,13 +124,24 @@ export function stylePanel(ctx){
       return pressed(chip,id===s.look.light)
     })
     const params=[
-      ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,defaultKeyElevation,'°'],
+      ['lightAngle','Light rotation',-180,180,0,'°'],['keyElevation','Key elevation',-30,80,moods[s.look.light]?.elevation??defaultKeyElevation,'°'],
       ['exposure','Exposure',-2,2,0,'EV',.05],['keyPower','Key light',0,200,100,'%'],
-      ['fillPower','Fill light',0,200,100,'%'],['edgePower','Rim light',0,200,100,'%'],
+      ['keyShadow','Key shadow strength',0,100,76,'%'],
+      ['keyWarmth','Key warmth',-100,100,0,'%'],['fillPower','Fill light',0,200,100,'%'],
+      ['edgePower',s.look.rimIndependent===true?'Back light':'Rim light',0,200,100,'%'],
       ['ambientPower','Ambient light',0,200,100,'%']
     ].map(([id,label,min,max,v,unit,step=1])=>component(ctx,{id,label,min,max,unit,step,default:v},look))
     panel.append(qualityPanel(ctx),div('pad stack',titleRow('Light rig'),div('mood-grid',options),params,
-      toggle('Ground shadow',s.look.floor!==false,v=>ctx.edit(s=>s.look.floor=v))))
+      toggle('Ground shadow',s.look.floor!==false,v=>ctx.edit(s=>s.look.floor=v))),closeLightPanel(ctx))
+    const tints=['#ffb277','#ffd4ac','#ffebd9','#ffffff','#e4efff','#c8e5ff','#b3cbff']
+    for(const {label,color,controls} of localLights){
+      const rows=controls.map(c=>component(ctx,c,look,{aria:label+' '+c.label.toLowerCase()}))
+      panel.append(section(ctx,label,[
+        info('Move the light in the scene. Set intensity to zero to turn it off.'),
+        ...rows,colorPicker(ctx,'Light color',tints,()=>ctx.s.look[color]??'#ffffff',
+          (value,phase)=>ctx.edit(s=>s.look[color]=value,phase))
+      ]))
+    }
     return panel
   }
   const slot=(key,label)=>{
@@ -169,6 +185,8 @@ export function partsPanel(ctx){
   if(ctx.sub==='Measure')return measurePanel(ctx)
   const area=ctx.tab,pose=ctx.sub==='Pose',kind=pose?'pose':'shape'
   const surface=area==='Feet'&&!pose&&ctx.s.engine==='epic'
+  const hands=area==='Hands'&&!pose&&ctx.s.engine==='epic'
+  const nail=hands?'Fingernail':'Toenail',plate=hands?'fingerPlate':'toePlate'
   const subset=digitControls.filter(x=>x.area===area&&x.kind===kind)
   const read=id=>ctx.s.digits[ctx.side==='right'?'right':'left']?.[id]??ctx.s.digits[id]??0
   const put=(s,id,v)=>{
@@ -183,22 +201,30 @@ export function partsPanel(ctx){
   const saved=(s,id)=>active.map(k=>s.digits[k]?.[id]??s.digits[id]??0)
   const restore=(fields,polish=false)=>ctx.edit(s=>{
     const base=ctx.origin.state
-    if(polish)restoreNailPolish(s,base)
-    if(surface&&fields===subset)resetFootSurface(ctx,s)
+    if(polish)restoreNailPolish(s,base,nail)
+    if(hands&&fields===subset)resetHandSurface(ctx,s)
+    if(surface&&fields===subset){
+      resetFootSurface(ctx,s)
+      for(const k of active)restoreKeys(s.digits[k],base.digits[k],['relax'])
+    }
     for(const {id} of fields){
       if(ctx.side==='both'){
         restoreKeys(s.digits,base.digits,[id])
         for(const k of active)restoreKeys(s.digits[k],base.digits[k],[id])
-      }else put(s,id,saved(base,id)[0])
+      }else copyDigitValue(s.digits,side,base.digits,side,id)
     }
   })
   function preset(values){
     ctx.edit(s=>{
-      for(const c of subset)put(s,c.id,values[c.id]??0)
+      for(const {id} of subset){
+        if(side!=='both'&&values[id]==null&&s.digits[id]==null)delete s.digits[side][id]
+        else put(s,id,values[id]??0)
+      }
     },'commit',{panel:true})
   }
   const laterality=choose('Edit side',sides,ctx.side,v=>{
-    ctx.side=v;ctx.panel(true);ctx.focus(area.toLowerCase())
+    if(ctx.footLift.side&&v!=='both'&&ctx.footLift.side!==v)ctx.footLift.cancel()
+    ctx.setDigitSide(v)
   })
   const panel=div('param-body')
   const top=div('pad stack',laterality,div('split',button('Focus '+(area==='Feet'?'foot':'hand'),()=>ctx.focus(area.toLowerCase()),'Focus','link'),
@@ -206,9 +232,16 @@ export function partsPanel(ctx){
   if(ctx.side==='both')top.append(info('Each change applies to both sides. Other left and right values stay independent.'))
   else top.append(button('Copy to '+(ctx.side==='left'?'right':'left'),()=>ctx.edit(s=>{
     const to=ctx.side==='left'?'right':'left'
-    if(surface)copyFootSurface(s,ctx.side,to)
-    for(const c of subset)s.digits[to][c.id]=read(c.id)
+    if(hands)copyHandSurface(s,ctx.side,to)
+    if(surface){
+      copyFootSurface(s,ctx.side,to)
+      restoreKeys(s.digits[to],s.digits[ctx.side],['relax'])
+    }
+    for(const {id} of subset)copyDigitValue(s.digits,to,s.digits,ctx.side,id)
   }),'FlipHorizontal2','secondary fill'))
+  if(area==='Feet')top.append(liftButtons(ctx))
+  if(surface)top.append(footStudies(ctx))
+  if(hands)top.append(handLibrary(ctx))
   if(pose){
     const list=Object.entries(digitPresets).filter(([,p])=>p.area===area)
     top.append(div('chip-grid',list.map(([id,p])=>{
@@ -218,18 +251,38 @@ export function partsPanel(ctx){
     })))
   }
   panel.append(top)
-  if(surface)panel.append(footDetailPanel(ctx))
+  if(hands)panel.append(handDetailPanel(ctx))
+  if(surface)panel.append(toeOutline(ctx),restPanel(ctx),footDetailPanel(ctx))
+  else if(area==='Feet')panel.append(restPanel(ctx))
   if(!pose)panel.append(section(ctx,'Overall size · both sides',overallSizes[area].map(([id,label])=>
     component(ctx,{id,label,min:-100,max:100,step:1,unit:'%'},s=>s.detail,{inspect:true,onSet:s=>s.custom=true})),true))
   const groups=Object.entries(groupBy(subset))
   // Surface the opt-in plate switch before the individual nail parameters.
-  if(area==='Feet'&&!pose)groups.sort(([a],[b])=>Number(b==='Nails')-Number(a==='Nails'))
+  if(!pose)groups.sort(([a],[b])=>Number(b==='Nails')-Number(a==='Nails'))
   for(const [group,fields] of groups){
     const reset=tool('RotateCcw','Reset '+group,e=>{
       e.preventDefault();restore(fields,group==='Nails')
     },'reset-section')
-    const list=fields.map(c=>{
-      if(c.id==='toePlates'){
+    const channels=['Red','Green','Blue'].map(channel=>plate+channel)
+    const plateOff=()=>!saved(ctx.s,plate+'s').every(Boolean)
+    const list=fields.filter(c=>!channels.includes(c.id)).map(c=>{
+      if(c.id===plate+'Tint'){
+        const current=()=>read(c.id)||channels.some(read)?
+          '#'+channels.map(k=>Math.round(read(k)).toString(16).padStart(2,'0')).join(''):
+          ctx.s.look.nailColor??defaults.nailColor
+        const paint=(s,hex)=>channels.forEach((key,i)=>put(s,key,parseInt(hex.slice(1+i*2,3+i*2),16)))
+        const color=nixiePicker(ctx,'Local plate color',current,(hex,phase)=>ctx.edit(s=>{
+          paint(s,hex)
+          if(!read(c.id))put(s,c.id,40)
+        },phase))
+        const amount=slider(ctx,c,()=>read(c.id),(v,phase)=>ctx.edit(s=>{
+          if(v&&!read(c.id)&&!channels.some(read))paint(s,current())
+          put(s,c.id,v)
+        },phase),{saved:s=>saved(s,c.id),restore:()=>restore(fields.filter(f=>f===c||channels.includes(f.id))),
+          disabled:plateOff})
+        return div('stack',color,amount,info('Local polish affects only the selected raised '+nail.toLowerCase()+'s. Set it to zero to use the shared polish.'))
+      }
+      if(c.id===plate+'s'){
         const control=toggle(c.label,read(c.id),v=>ctx.edit(s=>put(s,c.id,v?100:0),'commit'))
         const box=control.querySelector('input')
         ctx.watch(()=>{
@@ -241,14 +294,15 @@ export function partsPanel(ctx){
       }
       return slider(ctx,c,()=>read(c.id),(v,p)=>ctx.edit(s=>put(s,c.id,v),p),{
         inspect:{side,valid:()=>ctx.side===side},aria:group+' '+c.label,saved:s=>saved(s,c.id),restore:()=>restore([c]),
-        disabled:c.plate?()=>!saved(ctx.s,'toePlates').every(Boolean):undefined,
-        title:()=>c.plate&&!saved(ctx.s,'toePlates').every(Boolean)?'Enable raised nail plates in Nails':group+' · '+c.label
+        disabled:c.plate||c.fingerPlate?plateOff:undefined,
+        title:()=>(c.plate||c.fingerPlate)&&plateOff()?'Enable raised '+nail.toLowerCase()+'s in Nails':group+' · '+c.label
       })
     })
     if(group==='Nails'){
-      const scope=creatorOn(ctx.s.look)?'both feet':'all fingernails and toenails'
-      list.splice(1,0,...polishControls(ctx),info('Polish applies to '+scope+'. Adjust raised plates in each toe section. Hosiery hides the plates.'))
-      if(ctx.s.look.clothing!==false&&ctx.s.look.stockings>0)
+      const scope=creatorOn(ctx.s.look)?hands?'both hands':'both feet':'all fingernails and toenails'
+      list.splice(1,0,...polishControls(ctx,nail),info('Polish applies to '+scope+'. '+(hands?
+        'Adjust the free edge, tilt and taper in each finger section.':'Adjust raised plates in each toe section. Hosiery hides the plates.')))
+      if(!hands&&ctx.s.look.clothing!==false&&ctx.s.look.stockings>0)
         list.push(button('Remove hosiery',()=>ctx.edit(s=>{s.look.stockings=0},'commit',{panel:true}),'Eye','secondary fill'))
     }
     panel.append(section(ctx,group,list,['Gesture','Action','Palm','Sole','Thumb','Big toe','Nails'].includes(group),reset))

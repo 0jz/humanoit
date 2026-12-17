@@ -8,6 +8,8 @@
 [![Node.js 22.12 or newer](https://img.shields.io/badge/Node.js-22.12%2B-567846?style=flat-square)](#run-locally)
 [![GLB and OBJ export](https://img.shields.io/badge/export-GLB_%C2%B7_OBJ-82609d?style=flat-square)](#save-and-export)
 
+[![Donate any amount via Stripe](https://img.shields.io/badge/Donate-any_amount-46672f?style=for-the-badge)](https://humanoit.dev/donate)
+
 [Run locally](#run-locally) · [First character](#your-first-character) · [Editor guide](docs/editor.md) · [Export](#save-and-export) · [Contribute](CONTRIBUTING.md)
 
 </div>
@@ -40,7 +42,7 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:5848/editor](http://localhost:5848/editor). The first setup downloads up to about **440 MB** of editor files, plus the installer and any missing tools. No AI account is required.
+Open [localhost:5848/editor](http://localhost:5848/editor). The first setup downloads up to about **186 MB** of editor files, plus the installer and any missing tools. No AI account is required.
 
 1. **Start Companion.** Review **Show command**, copy the Terminal or PowerShell command and run it in a second terminal. Leave it open. If Companion is already running, go straight to **Connect**.
 2. **Connect and download.** Verify the editor address in the approval window, choose **Allow connection**, review the listed packages and terms, then choose **Download**.
@@ -62,7 +64,7 @@ Start a new **Petite** project. In **Body → Params**, pin **Height** and adjus
 <td width="50%" valign="top">
 <a href="docs/images/hair.webp"><img src="docs/images/hair.webp" alt="Using the Tint brush to paint violet streaks into a blue bob" width="100%"></a>
 <br><b>02 · Groom the hair</b>
-<p>Choose <b>Bob Straight</b> in <b>Hair → Hairstyle</b>. Open <b>Edit hairstyle → Edit</b>, select <b>Strands → Tint</b> and choose an accent color. Click a lock to add a streak.</p>
+<p>Choose <b>Shadow Blonde · Layered Waves</b> in <b>Hair → Hairstyle</b>. Open <b>Edit hairstyle → Edit</b>, select <b>Strands → Tint</b> and choose an accent color. Click a lock to add a streak.</p>
 </td>
 </tr>
 <tr>
@@ -105,6 +107,6 @@ See the [editor guide](docs/editor.md) for shortcuts, cloth previews, texture ma
 
 ## License and credits
 
-Created and maintained by [Avetis Zakharyan](AUTHORS). Humanoit’s original code and documentation use the [MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software. A visible credit such as “Based on Humanoit by Avetis Zakharyan” is welcome and optional.
+Created and maintained by [Avetis Zakharyan](AUTHORS). Humanoit’s original code, documentation and three Soft Porcelain v1 texture maps use the [MIT License](LICENSE). Keep the copyright and permission notices in copies or substantial portions of the software or maps. A visible credit such as “Based on Humanoit by Avetis Zakharyan” is welcome and optional.
 
 [Third-party components and assets](LICENSES.md) have their own terms. The editor lists them under **About Humanoit → Licenses and credits**.

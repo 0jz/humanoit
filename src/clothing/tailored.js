@@ -1,8 +1,13 @@
+import {previewSurfaceMesh} from './preview-geometry.js'
+import {nightDesigns} from './night.js'
+import {templates,usesPulloverGrid} from './definitions.js'
+import {contactPanels,supportsPullover} from './pullover-contact.js'
 import {restFit} from './rest-fit.js'
 import {sweaterBody,bindSweaterCollar} from './sweater-body.js'
 import {sweaterSleeves} from './sweater-sleeves.js'
-import {BufferAttribute,BufferGeometry,Group,Mesh,Quaternion,Vector3} from 'three'
+import {BufferAttribute,BufferGeometry,Group,Mesh,Vector3} from 'three'
 import {cutKey,drapeKey,fitKey,fullFitKey,readDrape} from './drape.js'
+import {bind} from './tailored-bind.js'
 import {createPoser} from '../posing/index.js'
 import {bodyColliders} from './cloth-contact.js'
 import {stretchCuts,cutPanels,project} from './stretch-fit.js'
@@ -13,7 +18,6 @@ import {jacketCollar} from './jacket-collar.js'
 import {jacketBows} from './jacket-bows.js'
 import {createGarmentMaterial,updateGarmentMaterial} from './shader.js'
 
-import {templates} from './wardrobe.js'
 
 const cuts={...stretchCuts,sweater:[sweaterBody,sweaterSleeves],jacket:[jacketBody,jacketSleeves,jacketCollar,jacketBows]}
 
@@ -23,92 +27,9 @@ function spreadArms(body,model){
   const wrist=body.jointNames.indexOf('hand_l')*3,arm=body.jointNames.indexOf('upperarm_l')*3
   return Math.abs(model.joints[wrist+1]-model.joints[arm+1])<.065&&model.joints[wrist]>.49
 }
-function fittingPose(body,model){
+export function fittingPose(body,model){
   const ref=spreadArms(body,model)?model:createPoser({...body,...model.skin,poseSkin:null})(model.rest,'asianFitted',{})
   return {...model,positions:ref.positions.slice(),joints:ref.joints.slice(),rotations:ref.rotations.slice(),refinement:null}
-}
-
-// A sparse lattice keeps overlapping trim, stitching, buttons and underlying
-// fabric together. Each occupied corner follows the underlying skin triangle
-// plus its offset rotated by the dominant local joint.
-function bind(body,ref,p,tree=bodyColliders({triangles:body.triangles},ref)[0].tree){
-  const stride=.022,t=body.triangles
-  const {offsets,jointIds,weights}=ref.skin
-  const cells=[],ids=new Map(),corners=new Uint32Array(p.length/3*8),blend=new Float32Array(corners.length)
-  const rot=[],inv=[]
-  function corner(i,j,k){
-    const key=i*1e6+j*1000+k
-    if(ids.has(key))return ids.get(key)
-    const x=i*stride,y=j*stride,z=k*stride
-    tree.closest(x,y,z,Infinity,null)
-    const a=t[tree.face],b=t[tree.face+1],c=t[tree.face+2]
-    const u=tree.u,v=tree.v,w=1-u-v,ix=w>u&&w>v?a:u>v?b:c
-    let joint=0,best=0
-    for(let h=offsets[ix];h<offsets[ix+1];h++)if(weights[h]>best){best=weights[h];joint=jointIds[h]}
-    if(!rot[joint]){
-      rot[joint]=new Quaternion()
-      inv[joint]=new Quaternion().fromArray(ref.rotations,4*joint).invert()
-    }
-    const id=cells.length
-    cells.push({a:3*a,b:3*b,c:3*c,u,v,w,joint,offset:new Vector3(tree.dx,tree.dy,tree.dz)})
-    ids.set(key,id)
-    return id
-  }
-  for(let i=0,h=0;i<p.length;i+=3){
-    const x=p[i]/stride,y=p[i+1]/stride,z=p[i+2]/stride
-    const a=Math.floor(x),b=Math.floor(y),c=Math.floor(z)
-    for(let l=0;l<8;l++,h++){
-      const dx=l&1,dy=l>>1&1,dz=l>>2
-      corners[h]=corner(a+dx,b+dy,c+dz)
-      blend[h]=(dx?x-a:1-x+a)*(dy?y-b:1-y+b)*(dz?z-c:1-z+c)
-    }
-  }
-  const samples=new Float32Array(cells.length*3),q=new Vector3()
-  function follow(frame,out){
-    const src=frame.positions
-    for(let j=0;j<rot.length;j++)if(rot[j])rot[j].fromArray(frame.rotations,j*4).multiply(inv[j])
-    for(let j=0;j<cells.length;j++){
-      const {a,b,c,u,v,w,joint,offset}=cells[j]
-      q.copy(offset).applyQuaternion(rot[joint]).toArray(samples,3*j)
-      for(let k=0;k<3;k++)samples[3*j+k]+=w*src[a+k]+u*src[b+k]+v*src[c+k]
-    }
-    interpolate(out)
-  }
-  function interpolate(out){
-    for(let i=0,h=0;i<p.length;i+=3){
-      let x=0,y=0,z=0
-      for(let n=0;n<8;n++,h++){
-        const j=3*corners[h],w=blend[h]
-        x+=w*samples[j];y+=w*samples[j+1];z+=w*samples[j+2]
-      }
-      out[i]=x;out[i+1]=y;out[i+2]=z
-    }
-  }
-  follow.surface=({delta,scale},out)=>{
-    for(let j=0;j<cells.length;j++){
-      const {a,b,c,u,v,w}=cells[j]
-      for(let k=0;k<3;k++)samples[3*j+k]=w*delta[a+k]+u*delta[b+k]+v*delta[c+k]
-    }
-    interpolate(out)
-    for(let i=0;i<out.length;i++)out[i]=p[i]+scale*out[i]
-  }
-  // Rotate the saved displacement with the same lattice as the cut. This
-  // preserves the baked folds as the wearer moves without re-running NeDO.
-  follow.drape=(frame,out,delta,rotations)=>{
-    const inverse=new Quaternion()
-    for(let j=0;j<rot.length;j++)if(rot[j]){
-      rot[j].fromArray(frame.rotations,4*j).multiply(inverse.fromArray(rotations,4*j).invert())
-    }
-    for(let i=0,h=0;i<delta.length;i+=3){
-      let x=0,y=0,z=0
-      for(let n=0;n<8;n++,h++){
-        q.fromArray(delta,i).applyQuaternion(rot[cells[corners[h]].joint])
-        x+=blend[h]*q.x;y+=blend[h]*q.y;z+=blend[h]*q.z
-      }
-      out[i]+=x;out[i+1]+=y;out[i+2]+=z
-    }
-  }
-  return follow
 }
 
 // Non-stretch layers do not retain collision triangles. Bind their display
@@ -162,7 +83,7 @@ export function garmentPreview(body,model,base,groups,shells){
   return (frame,pose)=>{for(const update of surfaces)update(frame,pose)}
 }
 
-export function createTailored(body,item,{refresh,identity}={}){
+export function createTailored(body,item,{refresh,identity,prepared}={}){
   const group=new Group(),pins=new Map()
   let key,rest,ref,mesh,cut,pose,collar,base,positions,strain,cloth,last,drag,peak=0,dirty=false
   const support={triangles:body.triangles}
@@ -177,13 +98,20 @@ export function createTailored(body,item,{refresh,identity}={}){
     const t=body.triangles,attr=mesh.geometry.attributes.position
     const out=previewPositions??=new Float32Array(positions.length)
     out.set(positions)
+    let moved=false
     for(let i=0;i<contacts.length;i+=3){
       const f=contacts[i]
       if(f<0)continue
       const a=t[f]*3,b=t[f+1]*3,c=t[f+2]*3
       const u=contacts[i+1],v=contacts[i+2],w=1-u-v
-      for(let j=0;j<3;j++)out[i+j]+=scale*(w*delta[a+j]+u*delta[b+j]+v*delta[c+j])
+      for(let j=0;j<3;j++){
+        out[i+j]+=scale*(w*delta[a+j]+u*delta[b+j]+v*delta[c+j])
+        if(out[i+j]!==positions[i+j])moved=true
+      }
     }
+    // A local edit may not move any contact. After a previous displacement
+    // still publish the return to zero and restore its normals.
+    if(!moved&&!previewNormals)return
     attr.array=out;attr.needsUpdate=true
     const normal=mesh.geometry.attributes.normal
     previewNormals??=normal.array
@@ -192,20 +120,27 @@ export function createTailored(body,item,{refresh,identity}={}){
     normal.needsUpdate=true
   }
   let cutId,settings,legacyFit,applied,delta,original,rotations
-  const still=templates[item.type].stretchFit?null:restFit()
+  const still=templates[item.type].stretchFit?null:restFit({pullover:usesPulloverGrid(item.type)})
+  let supports=[]
+  // The dependency follows the lower cut and fit (including its adjustments),
+  // independently of dye edits and the transient pose sampled for this bake.
+  function currentKey(){
+    return drapeKey(cutId,item,undefined,supports.map(layer=>layer.contactKey))
+  }
   function bakeInput(){
     const unbaked=original??base
     const pinIds=Array.from(pins.keys())
-    const stamp=drapeKey(cutId,item),start=rotations.slice(),record=item.drape
+    const stamp=currentKey(),start=rotations.slice(),record=item.drape
     return {
       key:stamp,base:unbaked.slice(),rotations:start,
-      valid:()=>stamp===drapeKey(cutId,item)&&record===item.drape&&!drag&&
+      valid:()=>stamp===currentKey()&&record===item.drape&&!drag&&
         pinIds.length===pins.size&&pinIds.every(i=>pins.has(i))&&
         start.every((x,i)=>Math.abs(x-rotations[i])<1e-5),
       input:{
         type:item.type,positions:Array.from(pinIds.length?positions:unbaked),
         indices:Array.from(cut.indices),groups:cut.groups,bodyPositions:Array.from(last),
         bodyIndices:Array.from(body.triangles),pins:pinIds,
+        ...(supports.length?{supports:supports.map(layer=>layer.contactSurface())}:{}),
         physical:Object.fromEntries(Object.entries(item.regions).map(([name,r])=>[name,r.physical]))
       }
     }
@@ -217,9 +152,13 @@ export function createTailored(body,item,{refresh,identity}={}){
     mesh?.material.forEach(m=>m.dispose())
     pins.clear();drag=null
   }
-  function build(model,signature,fit){
-    ref=fittingPose(body,model)
-    const next=cutPanels(body,ref,item,cuts[item.type])
+  function build(model,signature,fit,frame){
+    // A library cut is only offered on this instance's first update. Edits
+    // and later pose changes always go through the live fitter as usual.
+    const initial=prepared?.(body,model,frame,item)
+    prepared=null
+    ref=initial?.ref??fittingPose(body,model)
+    const next=initial?.cut??cutPanels(body,ref,item,cuts[item.type])
     const geo=new BufferGeometry()
     const materials=next.groups.map(({name,start,count},i)=>{
       geo.addGroup(start,count,i)
@@ -232,9 +171,9 @@ export function createTailored(body,item,{refresh,identity}={}){
     original=applied=delta=null
     collar=item.type==='sweater'?bindSweaterCollar(body,ref,item,cut):null
     positions=cut.positions.slice()
-    contacts=!still&&!body.dynamicPreview?new Float32Array(positions.length):null
+    contacts=initial?.contacts??(!still&&!body.dynamicPreview?new Float32Array(positions.length):null)
     previewPositions=previewNormals=null
-    base=positions.slice()
+    base=initial?.base??positions.slice()
     strain=new Float32Array(cut.regions.length)
     if(cut.occlusion)geo.setAttribute('occlusion',new BufferAttribute(cut.occlusion,1))
     geo.setIndex(new BufferAttribute(cut.indices,1))
@@ -242,10 +181,24 @@ export function createTailored(body,item,{refresh,identity}={}){
     geo.setAttribute('uv',new BufferAttribute(cut.uv,2))
     geo.setAttribute('strain',new BufferAttribute(strain,1))
     mesh=new Mesh(geo,materials)
+    if(!body.dynamicPreview&&nightDesigns[item.type]?.preparePreview){
+      nightDesigns[item.type].preparePreview(mesh)
+      // Share the compact full index list with the fitter. A prepared
+      // library cut can still belong to the worker cache.
+      cut={...cut,indices:geo.index.array}
+    }else if(!body.dynamicPreview&&nightDesigns[item.type])previewSurfaceMesh(mesh)
     mesh.castShadow=mesh.receiveShadow=true
     group.add(mesh)
     cloth={positions,indices:cut.indices,thickness:.002}
-    rest=model.restPositions;key=signature;pose=null;last=null;dirty=true
+    if(supportsPullover(item.type)){
+      let contact
+      cloth.contactKey=[item.type,signature,cutId]
+      cloth.contactSurface=()=>{
+        contact??=contactPanels(item.type,cut.indices,cut.groups)
+        return {positions:Array.from(contact.sample(positions)),indices:contact.indices}
+      }
+    }
+    rest=model.restPositions;key=signature;pose=null;last=initial?.base?frame.positions.slice():null;dirty=true
   }
   // During a body edit the stretch panels already follow the skin.
   // Leave that preview visible while finishing the exact cut off-thread.
@@ -260,6 +213,7 @@ export function createTailored(body,item,{refresh,identity}={}){
       cancelFit()
       ref=next;rest=model.restPositions;pose=null;last=points.slice()
       cutId=cutKey(rest,cut,item.type,fit)
+      if(cloth.contactKey)cloth.contactKey[2]=cutId
       cut.positions=data.positions
       cut.uv.set(data.uv);cut.occlusion.set(data.occlusion)
       const attrs=mesh.geometry.attributes
@@ -282,7 +236,7 @@ export function createTailored(body,item,{refresh,identity}={}){
     previewPositions=null
     last=null
   }
-  function update(frame,next,dt,diagnostic=''){
+  function update(frame,next,dt,diagnostic='',layers=[]){
     cancelFit()
     item=next
     const model=identity?.()??frame
@@ -293,7 +247,7 @@ export function createTailored(body,item,{refresh,identity}={}){
         !pins.size&&!drag&&spreadArms(body,model)&&typeof Worker!=='undefined'){
         return finishStretch(model,fit)
       }
-      if(key!==signature||fit!==cutId.slice(0,8))build(model,signature,fit)
+      if(key!==signature||fit!==cutId.slice(0,8))build(model,signature,fit,frame)
       else rest=model.restPositions
     }
     mesh.name=group.name=item.name
@@ -304,12 +258,14 @@ export function createTailored(body,item,{refresh,identity}={}){
     const p=frame.positions
     rotations=frame.rotations
     const drape=item.drape
-    settings=drapeKey(cutId,item)
+    if(usesPulloverGrid(item.type))supports=layers.filter(layer=>layer.contactSurface)
+    settings=currentKey()
     let current
     if(!still)current=null
     else if(body.dynamicPreview){
       const match=drape&&(drape.key===settings||drape.key===legacyFit+settings.slice(8))
       current=match&&drape.offsets.length===base.length/3*8&&drape.rotations.length===rotations.length?drape:null
+      if(usesPulloverGrid(item.type))mesh.userData.preSettled=!!current
     }else current=still.choose(drape,settings,rotations,base.length,rest)
     let moved=!last||current!==applied,same=true
     if(current!==applied){
@@ -326,8 +282,9 @@ export function createTailored(body,item,{refresh,identity}={}){
       const {position:attr,normal}=mesh.geometry.attributes
       attr.array=positions;attr.needsUpdate=true
       normal.array=previewNormals;normal.needsUpdate=true
-      previewPositions=previewNormals=null
+      previewNormals=null
     }
+    previewPositions=null
     if(!moved&&!dirty)return
     if(moved){
       if(!last)last=p.slice()
@@ -337,9 +294,10 @@ export function createTailored(body,item,{refresh,identity}={}){
         pose??=bind(body,ref,cut.positions)
         pose(frame,base)
         collar?.(frame,base)
+        nightDesigns[item.type]?.pose?.(cut,ref,frame,body,base,item)
       }
       const tree=bodyColliders(support,{positions:p})[0].tree
-      project(tree,base,contacts)
+      project(tree,base,contacts,nightDesigns[item.type]?.clearance)
       if(applied){
         original.set(base)
         if(rotations.every((v,i)=>Math.abs(v-applied.rotations[i])<1e-6)){
@@ -347,7 +305,7 @@ export function createTailored(body,item,{refresh,identity}={}){
         }else{
           pose??=bind(body,ref,cut.positions)
           pose.drape(frame,base,delta,applied.rotations)
-          project(tree,base)
+          project(tree,base,null,nightDesigns[item.type]?.clearance)
         }
       }
     }
@@ -367,7 +325,7 @@ export function createTailored(body,item,{refresh,identity}={}){
     }
     for(const [i,target] of pins)lift(i,target)
     if(drag)lift(drag.index,drag.target)
-    if(pins.size||drag)project(bodyColliders(support,{positions:p})[0].tree,positions)
+    if(pins.size||drag)project(bodyColliders(support,{positions:p})[0].tree,positions,null,nightDesigns[item.type]?.clearance)
     publish()
   }
   function publish(){

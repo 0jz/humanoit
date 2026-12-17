@@ -1,34 +1,9 @@
 import * as T from 'three'
-import {N,style} from './curves.js'
+import {N,guides,style,accentMask} from './curves.js'
 import {scissors} from './scissors.js'
+import {hairLayer,projectLocks,pickLocks,lockSweep} from './lock-picker.js'
+import {rootLine} from './root-line.js'
 import {fiberKey} from './trim.js'
-
-// The nearest hair varies across a brush, especially at a silhouette. Keep
-// the front layer per two screen pixels for the duration of a stroke. Include
-// other sections in the depth test even when they can't be cut.
-function hairLayer({points:p,w,h,perspective}){
-  const width=Math.ceil(w/2),front=new Float32Array(width*Math.ceil(h/2)).fill(Infinity)
-  const segment=new Uint32Array(front.length)
-  const slot=(x,y)=>Math.floor(y/2)*width+Math.floor(x/2)
-  for(let i=3;i<p.length;i+=3){
-    if(!(i/3%N))continue
-    const ax=p[i-3],ay=p[i-2],bx=p[i],by=p[i+1],z0=p[i-1],z1=p[i+2]
-    if(ax<0&&bx<0||ay<0&&by<0||ax>=w&&bx>=w||ay>=h&&by>=h||perspective&&(z0<=0||z1<=0))continue
-    const dx=bx-ax,dy=by-ay
-    const n=Math.ceil(Math.min(Math.max(w,h),Math.max(1,Math.abs(dx),Math.abs(dy))))
-    for(let k=0;k<=n;k++){
-      const t=k/n,x=ax+dx*t,y=ay+dy*t
-      if(x<0||y<0||x>=w||y>=h)continue
-      const index=slot(x,y),z=perspective?z0*z1/((1-t)*z1+t*z0):z0+t*(z1-z0)
-      if(z<front[index]){front[index]=z;segment[index]=i}
-    }
-  }
-  // A segment pointing into the screen must not occlude its own entry.
-  return (x,y,i)=>{
-    const index=slot(x,y)
-    return segment[index]===i?Infinity:front[index]
-  }
-}
 
 // First intersection from root to tip with the circular end of the stroke.
 function disk(x,y,dx,dy,r){
@@ -50,7 +25,7 @@ function entry(x,y,dx,dy,r,length){
   return Math.min(first,side,disk(x-length,y,dx,dy,r))
 }
 
-export function cutSweep(projection,start,radius,zone=0,reach=.03){
+export function cutSweep(projection,start,radius,zone=0,reach=.03,guideFilter){
   const {points:p,perspective,depth,fibers,base,zones,w,h}=projection
   const {times,ids}=fibers,front=hairLayer(projection),hits=new Map()
   let last
@@ -63,7 +38,7 @@ export function cutSweep(projection,start,radius,zone=0,reach=.03){
     const left=Math.min(from.x,end.x)-radius,right=Math.max(from.x,end.x)+radius
     const top=Math.min(from.y,end.y)-radius,bottom=Math.max(from.y,end.y)+radius
     for(let id=0;id<ids.length;id++){
-      if(zone&&zones[ids[id]]!==zone)continue
+      if((zone&&zones[ids[id]]!==zone)||(guideFilter&&!guideFilter.has(ids[id])))continue
       const key=fiberKey(base,ids.length,id),offset=id*N
       const limit=hits.get(key)?.t??times?.[offset+N-1]??N-1
       for(let j=1;j<N;j++){
@@ -97,14 +72,32 @@ export function cutSweep(projection,start,radius,zone=0,reach=.03){
   }
 }
 
-export function brush(ctx,ui){
+// Signed millimetres relative to the global root length. Repainting blends
+// toward the requested offset, so a zero brush can erase one lock at a time.
+export function paintRoots(groom,hits,offset){
+  const values=groom.rootOffsets?.slice()??Array(guides).fill(0)
+  for(const [id,weight] of hits){
+    const target=typeof offset==='function'?offset(id):offset
+    values[id]=Math.round(10*T.MathUtils.lerp(values[id],T.MathUtils.clamp(target,-120,120),weight))/10
+  }
+  groom.strandDetail=true
+  if(values.some(Boolean))groom.rootOffsets=values
+  else delete groom.rootOffsets
+}
+
+export function brush(ctx,ui,select){
   const stage=ctx.stage,studio=stage.figure.studio,canvas=stage.renderer.domElement
   const ring=document.createElement('div')
   ring.className='groom-cursor';ring.hidden=true;document.body.append(ring)
   const abort=new AbortController(),listen=(event,f)=>canvas.addEventListener(event,f,{capture:true,signal:abort.signal})
   const cutting=ui.tool==='Cut'
+  const coloring=ui.tool==='Tint'||ui.tool==='Untint'||ui.tool==='Roots'
+  const tracingRoots=ui.tool==='Roots'&&ui.traceRootLine
+  if(tracingRoots)canvas.classList.add('scissors-active')
+  const playing=()=>stage.model?.preview||stage.model?.hairPlayback
   const cursor=e=>{
-    if(ui.tool==='Orbit'||!studio.root.visible||e.altKey){ring.hidden=true;return}
+    if(tracingRoots)return
+    if(ui.tool==='Orbit'||!studio.root.visible||studio.source?.visible||playing()||e.altKey){ring.hidden=true;return}
     const size=2*(cutting?ui.cutSize:ui.size)+'px'
     ring.hidden=false
     Object.assign(ring.style,{left:e.clientX+'px',top:e.clientY+'px',width:size,height:size})
@@ -114,61 +107,57 @@ export function brush(ctx,ui){
   if(cutting){
     const cancel=scissors(ctx,ui,(e,projection,start)=>{
       cursor(e)
-      return cutSweep(projection,start,ui.cutSize,ui.zone,ui.cutDepth*.001)
+      return cutSweep(projection,start,ui.cutSize,ui.zone,ui.cutDepth*.001,ui.guideFilter)
     })
     return ()=>{cancel();abort.abort();ring.remove()}
   }
-  let first,last,prevOrbit
-  const locate=e=>{
-    const r=canvas.getBoundingClientRect()
-    return {x:e.clientX-r.left,y:e.clientY-r.top,w:r.width,h:r.height}
-  }
-  function pick(e){
-    const {x,y,w,h}=locate(e),a=studio.styled.out
-    const camera=stage.camera
-    studio.root.updateWorldMatrix(true,false)
-    const vp=new T.Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(studio.root.matrixWorld)
-    const p=new T.Vector3(),hit=new Map()
-    let closest=Infinity
-    for(let k=0;k<a.length;k+=3){
-      const id=Math.floor(k/(N*3))
-      if(ui.zone&&studio.styled.zones[id]!==ui.zone)continue
-      p.fromArray(a,k).applyMatrix4(vp)
-      const d=Math.hypot((p.x+1)*w*.5-x,(1-p.y)*h*.5-y)
-      if(d>=ui.size)continue
-      const z=new T.Vector3().fromArray(a,k).applyMatrix4(studio.root.matrixWorld).applyMatrix4(camera.matrixWorldInverse)
-      closest=Math.min(closest,-z.z)
-      if(!hit.has(id)||hit.get(id).d>d)hit.set(id,{d,depth:-z.z,j:(k/3)%N})
+  const selecting=ui.tool==='Select',painting=selecting||coloring
+  const line=painting?document.createElement('canvas'):null
+  if(line){line.className='groom-blade';line.hidden=true;document.body.append(line)}
+  let drag
+  function release(){
+    if(!drag)return
+    const {pointer,orbit,view,initial}=drag
+    drag=null;ring.hidden=true
+    if(line){line.hidden=true;line.width=line.height=0}
+    stage.orbit.enabled=orbit
+    if(canvas.hasPointerCapture(pointer))canvas.releasePointerCapture(pointer)
+    if(initial){
+      if(studio.view===view&&!playing())studio.stop()
+      studio.brush(false)
+      stage.render()
     }
-    const hits=[]
-    let t=0
-    for(const [id,v] of hit)if(v.depth-closest<.046){
-      hits.push([id,Math.round(1000*(1-v.d/ui.size)**.7*ui.strength/100)/1000])
-      t+=v.j/(N-1)
-    }
-    if(!hits.length)return
-    return {x,y,w,h,hits,t:t/hits.length,depth:closest}
   }
-  listen('pointerdown',e=>{
-    if(studio.source?.visible||ui.tool==='Orbit'||e.button!==0||e.altKey||!studio.root.visible||first)return
-    first=pick(e)
-    if(!first)return
-    studio.stop()
-    if(ui.tool!=='Tint'&&ui.tool!=='Untint')studio.brush(true)
-    prevOrbit=stage.orbit.enabled;stage.orbit.enabled=false
-    e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId)
-    last=locate(e)
-  })
-  listen('pointermove',e=>{
-    if(ui.tool==='Orbit'||!studio.root.visible)return
-    if(!first)return
-    last=locate(e)
-    e.stopImmediatePropagation()
-    if(ui.tool==='Tint'||ui.tool==='Untint')return
-    // Preview guide displacement while dragging. Rebuild all fibers once on release.
-    const s=ctx.s.look.groom,view=studio.view
-    const next=style(studio.base,{...s,edits:[...s.edits,stroke()]},studio.base.prev)
-    const initial=style(studio.base,s,studio.base.prev)
+  function onDrag(type,handle){
+    listen(type,e=>{
+      if(!drag||drag.pointer!==e.pointerId)return
+      e.stopImmediatePropagation()
+      if(e.altKey||drag.view!==studio.view||drag.groom!==ctx.s.look.groom||drag.tool!==ui.tool||
+         drag.filter!==ui.guideFilter||!studio.root.visible||studio.source?.visible||playing())return release()
+      try{handle({x:e.clientX-drag.rect.left,y:e.clientY-drag.rect.top},e)}
+      catch(error){release();ctx.error(error)}
+    })
+  }
+  function stroke(end){
+    const {start,tool,hits,rect}=drag
+    if(tracingRoots)return {op:tool,hits:Array.from(hits.keys(),id=>[id,1])}
+    let weight=0,time=0
+    for(const hit of hits.values()){weight+=hit.weight;time+=hit.weight*hit.station}
+    const t=T.MathUtils.clamp(time/(weight*(N-1)),0,1),delta=new T.Vector3()
+    if(!painting){
+      const {camera}=stage,m=camera.projectionMatrix.elements
+      const depth=camera.isOrthographicCamera?1:drag.depth
+      // Convert a displacement at the visible strand's depth to hair-local
+      // metres. A direction transform would normalize away the drag length.
+      const local=new T.Matrix4().copy(studio.root.matrixWorld).invert().multiply(camera.matrixWorld)
+      delta.set(2*(end.x-start.x)*depth/(m[0]*rect.width),2*(start.y-end.y)*depth/(m[5]*rect.height),0)
+      delta.applyMatrix3(new T.Matrix3().setFromMatrix4(local)).clampLength(0,.18)
+    }
+    return {op:tool,hits:Array.from(hits.values(),v=>[v.id,v.weight]),t,delta:delta.toArray()}
+  }
+  function preview(end){
+    const {groom,view,initial}=drag
+    const next=style(studio.base,{...groom,edits:[...groom.edits,stroke(end)]},studio.base.prev)
     const a=view.motion.image.data
     for(let i=0,j=0;i<next.out.length;i+=3,j+=4){
       for(let d=0;d<3;d++){a[j+d]=next.out[i+d]-initial.out[i+d];next.out[i+d]=studio.styled.out[i+d]+a[j+d]}
@@ -176,26 +165,116 @@ export function brush(ctx,ui){
     view.motion.needsUpdate=true
     if(view.guides.visible)view.paint(next.out)
     stage.render()
-  })
-  function release(){
-    if(first){stage.orbit.enabled=prevOrbit;studio.stop();studio.brush(false);stage.render()}
-    first=null;ring.hidden=true
   }
-  function stroke(){
-    const {hits,t,x,y,h,depth}=first
-    if(ui.tool==='Tint'||ui.tool==='Untint')return {op:ui.tool,hits,t,delta:[0,0,0]}
-    const scale=2*(stage.camera.isOrthographicCamera?stage.orbit.getDistance():depth)*Math.tan(stage.camera.fov*Math.PI/360)/h
-    const delta=new T.Vector3(last.x-x,y-last.y,0).multiplyScalar(scale).applyQuaternion(stage.camera.quaternion)
-    delta.applyQuaternion(studio.root.getWorldQuaternion(new T.Quaternion()).invert()).clampLength(0,.18)
-    return {op:ui.tool,hits,t,delta:delta.toArray()}
-  }
-  listen('pointerup',e=>{
-    if(!first)return
+  listen('pointerdown',e=>{
+    if(studio.source?.visible||ui.tool==='Orbit'||e.button!==0||e.altKey||!studio.root.visible||!studio.view||drag)return
     e.stopImmediatePropagation()
-    const edit=stroke()
-    release()
-    ctx.edit(s=>s.look.groom.edits.push(edit),'commit',{panel:ui.tool==='Tint'||ui.tool==='Untint'})
+    if(!selecting&&ui.guideFilter?.size===0)return
+    if(playing())return ctx.notify('Pause playback before editing hair.')
+    if(document.activeElement?.matches('.groom-studio input[type=number]'))document.activeElement.blur()
+    if(abort.signal.aborted)return
+    studio.stop()
+    const rect=canvas.getBoundingClientRect(),start={x:e.clientX-rect.left,y:e.clientY-rect.top}
+    const groom=ctx.s.look.groom
+    drag={pointer:e.pointerId,rect,start,groom,tool:ui.tool,filter:ui.guideFilter,view:studio.view,orbit:stage.orbit.enabled}
+    try{
+      stage.orbit.enabled=false;canvas.setPointerCapture(e.pointerId)
+      stage.render()
+      const projection=projectLocks(stage,studio,rect.width,rect.height)
+      if(painting){
+        // A new selection can add to an existing one. All editing tools
+        // remain constrained by the current group, including an empty set.
+        const options=selecting?{...ui,strength:100,guideFilter:undefined}:ui
+        drag.sweep=tracingRoots?rootLine(projection,start,ui,groom):lockSweep(projection,start,options)
+        drag.hits=drag.sweep(start)
+        drag.mark=paintPreview(line,rect,projection,drag.sweep.path)
+        drag.mark(start,drag.hits)
+      }else{
+        const hits=pickLocks(projection,start,ui)
+        if(!hits.length)return release()
+        drag.hits=new Map(hits.map(v=>[v.id,v]))
+        drag.depth=hits[0].depth
+        drag.initial=style(studio.base,groom,studio.base.prev)
+        studio.brush(true)
+      }
+    }catch(error){release();ctx.error(error)}
   })
-  listen('pointercancel',release);listen('lostpointercapture',release)
-  return ()=>{release();abort.abort();ring.remove()}
+  onDrag('pointermove',end=>{
+    if(painting)drag.mark(end,drag.sweep(end))
+    else preview(end)
+  })
+  onDrag('pointerup',(end,e)=>{
+    if(painting)drag.sweep(end)
+    const {hits,groom,initial}=drag
+    const edit=hits.size&&!selecting?stroke(end):null
+    release()
+    if(!hits.size)return
+    if(selecting)return select?.(new Set(hits.keys()),e)
+    if((edit.op==='Comb'||edit.op==='Grab')&&!edit.delta.some(Boolean))return
+    if(initial){
+      // A clamped length, a straight lock or an already pinned guide can
+      // leave both the shape and hold unchanged. Keep undo for real edits.
+      const next=style(studio.base,{...groom,edits:[...groom.edits,edit]},studio.base.prev)
+      if(next.holds.every((v,i)=>v===initial.holds[i])&&next.out.every((v,i)=>v===initial.out[i]))return
+    }
+    if(edit.op==='Tint'||edit.op==='Untint'){
+      const weights=accentMask(groom),target=edit.op==='Tint'?1:0
+      if(edit.hits.every(([id,w])=>Math.fround(weights[id]+(target-weights[id])*w)===weights[id]))return
+    }
+    const offset=tracingRoots?id=>hits.get(id).offset:ui.rootShift
+    if(edit.op==='Roots'){
+      const next={rootOffsets:groom.rootOffsets}
+      paintRoots(next,edit.hits,offset)
+      if(edit.hits.every(([id])=>(groom.rootOffsets?.[id]??0)===(next.rootOffsets?.[id]??0)))return
+    }
+    ctx.edit(s=>{
+      if(edit.op==='Roots')paintRoots(s.look.groom,edit.hits,offset)
+      else s.look.groom.edits.push(edit)
+    },'commit',{panel:coloring})
+  })
+  for(const event of ['pointercancel','lostpointercapture'])listen(event,e=>{if(drag?.pointer===e.pointerId)release()})
+  const opts={signal:abort.signal}
+  window.addEventListener('blur',release,opts)
+  window.addEventListener('resize',release,opts)
+  window.addEventListener('keydown',e=>{
+    if(drag&&(e.key==='Escape'||e.key==='Alt')){e.stopImmediatePropagation();release()}
+  },{...opts,capture:true})
+  return ()=>{
+    release();abort.abort();line?.remove();ring.remove()
+    if(tracingRoots)canvas.classList.remove('scissors-active')
+  }
+}
+
+// Keep markers on the overlay until release. Do not change pigment or
+// selection just to preview which visible fibers the brush has reached.
+function paintPreview(canvas,rect,{points},path){
+  const g=canvas.getContext('2d'),ratio=devicePixelRatio
+  canvas.width=Math.ceil(rect.width*ratio);canvas.height=Math.ceil(rect.height*ratio)
+  Object.assign(canvas.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'})
+  canvas.hidden=false
+  g.scale(ratio,ratio)
+  return (end,hits)=>{
+    g.clearRect(0,0,rect.width,rect.height)
+    if(path){
+      g.beginPath()
+      for(const p of path)g.lineTo(p.x,p.y)
+      g.lineJoin='round'
+      g.lineWidth=3;g.strokeStyle='#191529ba';g.stroke()
+      g.lineWidth=1.5;g.strokeStyle='white';g.stroke()
+    }
+    g.beginPath()
+    for(const {x,y,segment,fiber,screenFraction:t} of hits.values()){
+      const k=3*(fiber*N+segment)
+      const dx=points[k+3]-points[k],dy=points[k+4]-points[k+1],s=7/Math.max(1,Math.hypot(dx,dy))
+      const a=Math.min(s,t),b=Math.min(s,1-t)
+      g.moveTo(x-a*dx,y-a*dy);g.lineTo(x+b*dx,y+b*dy)
+    }
+    g.lineCap='round'
+    g.lineWidth=3;g.strokeStyle='#191529a0';g.stroke()
+    g.lineWidth=1.5;g.strokeStyle='#73ffdd';g.stroke()
+    const x=Math.max(0,Math.min(rect.width-104,end.x+12)),y=Math.max(0,Math.min(rect.height-26,end.y-34))
+    g.fillStyle='#181727ee';g.beginPath();g.roundRect(x,y,104,26,6);g.fill()
+    g.font='600 12px system-ui';g.fillStyle=hits.size?'#73ffdd':'white'
+    g.fillText(hits.size+' guide'+(hits.size===1?'':'s'),x+10,y+17)
+  }
 }

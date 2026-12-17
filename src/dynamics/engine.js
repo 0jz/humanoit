@@ -1,6 +1,7 @@
 import {Quaternion,Vector3,Matrix4} from 'three'
 import {normals} from '../math/mesh.js'
 import {at,clamp,smooth,zone,handContact} from './contact.js'
+import {airToes} from './air-toes.js'
 import {createPressure} from './pressure.js'
 
 export const defaults={weight:100,lateral:0,forward:0,gravity:100,softness:100,joints:100,spread:100,
@@ -47,6 +48,7 @@ export function createDynamics(body,model){
       if(toe>=0)leg.pads[toe].push(i)
     }
   }
+  const relax=airToes(body,model)
   const solvePressure=createPressure(body,ids,regions,model)
   const matrices=names.map(()=>new Matrix4()),turns=names.map(()=>new Quaternion())
   const joints=out.joints,p=out.positions,tmp=vec(),v=vec(),q=new Quaternion()
@@ -80,6 +82,7 @@ export function createDynamics(body,model){
       reset()
       return source
     }
+    if(relax)source=relax(source)
     const s=profile(input)
     const frame={...source,...out,localTRS:null,skinMatrices:null}
     const src=source.positions,j=source.joints

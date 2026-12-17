@@ -1,3 +1,4 @@
+import {pinned} from '../fit-targets.js'
 import {neckSections} from '../../survey/neck.js'
 import {maskEdges,meshSpan,refineEdge} from './geometry.js'
 import {solve} from './solve.js'
@@ -93,7 +94,7 @@ export async function fitNeck(body,state,modes,side,model,scores,support,baselin
   if(modes.includes('body')&&state.custom){
     for(const [name,limit,id,min=-limit] of offsets){
       const start=state.detail.survey?.[name]??0
-      if(state.targets[id]!=null||start<min||start>limit)continue
+      if(pinned(state,id)||start<min||start>limit)continue
       params.push({lo:min-start,hi:limit-start,set(s,d){
         s.detail={...s.detail,survey:{...s.detail.survey,[name]:+(start+d).toFixed(1)}}
       }})
@@ -111,7 +112,7 @@ export async function fitNeck(body,state,modes,side,model,scores,support,baselin
   let best
   controls.observe=(candidate,m,x,end)=>{
     const after=scores(m)
-    if(!improvesOutline(before,after,baseline)||after.some((a,i)=>a!=null&&a<before[i]-.004))return
+    if(!improvesOutline(before,after,baseline)||after.some((a,i)=>a!=null&&a<baseline[i]-.002))return
     if(!best||best.end>end)best={state:candidate,after,end,changed:x.filter(Boolean).length}
   }
   const result=await solve(controls,s=>{

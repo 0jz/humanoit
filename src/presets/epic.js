@@ -396,6 +396,8 @@ function isBaseHead(head, source) {
     'rawExpression',
     'teeth',
     'precision',
+    'smoothing',
+    'neckFit',
     'anatomy',
     'templateFit',
     'hfRegions',
@@ -517,7 +519,7 @@ function blendFile(body, desc, data, composition) {
     }
     // With no subsequent body edits we already have the exact reconstructed
     // surface. Avoid refitting a second identity on every pointer sample.
-    const projected = joined ? body.head.couple(rest,h,!!options.inspectTeeth) : rest
+    const projected = joined ? body.head.couple(rest,h,!!options.inspectTeeth,options.posePreview?.face) : rest
     const head = joined ? projected.head : options.bodyStateOnly ? undefined :
       attach(desc.head && body.head ? body.head.apply(rest, desc.head).head : null)
     const posed = options.digits

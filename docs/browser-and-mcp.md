@@ -118,6 +118,8 @@ Run `node scripts/qa/mcp-refinement.mjs` with Chrome and a development server ru
 
 **Buy us coffee** sits at the right end of the editor toolbar. Opening it reads `GET /coffee/config`. Only **Continue to Stripe** posts a tier ID to `/coffee/checkout`. The [web server](../deploy/coffee.mjs) sets the USD amount and tags the session and payment with `app=humanoit`, `kind=coffee` and the tier. Stripe opens in a separate tab. The return page shows the launcher so the original project keeps its workspace lock. A donation unlocks nothing.
 
+The **Donate a custom amount** link and GitHub button open [a standalone form](https://humanoit.dev/donate). It accepts one-time USD amounts from $0.50 to $999,999.99 with up to two decimal places. The server validates the amount, creates a Humanoit-branded Stripe Checkout Session and redirects to Stripe. The shared account’s business name can still appear on receipts.
+
 Set `STRIPE_SECRET_KEY` only on the web server at runtime. Use a [restricted Stripe key](https://docs.stripe.com/keys) with Checkout Sessions write access. No separate product catalog is needed. For a local sandbox, supply a test key to the server process. Keep the key out of Vite client variables, builds and Companion. Without a key, checkout stays disabled. A static file host needs the same server routes to accept donations.
 
 The default return origin is `https://humanoit.dev`. For another host, set `HUMANOIT_SITE_ORIGIN` to the exact HTTPS origin without a trailing slash. Loopback previews also accept their own local origin.

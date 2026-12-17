@@ -84,7 +84,7 @@ export async function fitGlutes(state,body,side,model,scores,baseline,progress){
     // This local curve occupies very few pixels in the full-body mask.
     // Use dense profile error for acceptance and every view as a guard.
     const after=scores(m)
-    if(before.some((s,i)=>s!=null&&(after[i]<s-.001||after[i]<baseline[i]-.008)))return
+    if(before.some((s,i)=>s!=null&&(after[i]<s-.001||after[i]<baseline[i]-.002)))return
     const changed=controls.params.filter(({id})=>(state.detail.glutes?.left?.[id]??0)!==(candidate.detail.glutes?.left?.[id]??0)).length
     best={state:candidate,info:{mode:'glutes',changed,end,before,after,gapBefore,gapAfter,count:rows.length}}
   }
@@ -95,6 +95,12 @@ export async function fitGlutes(state,body,side,model,scores,baseline,progress){
     const residual=e.map(d=>.5*d*Math.sqrt(2/(1+Math.hypot(1,d/5))))
     for(let i=3;i<rows.length;i++)if(rows[i].i-rows[i-3].i===3)
       residual.push(.24*(e[i]-e[i-3]))
+    // Absolute prior across repeated runs. Do not compound target
+    // displacement at both extremes just to fit a trouser seam.
+    for(const id of ['upper','lower','roundness']){
+      const value=s.detail.glutes?.left?.[id]??0
+      residual.push(Math.max(0,Math.abs(value)-80)*.18)
+    }
     return {model:m,residual}
   },()=>progress('Fitting glute profile'))
   if(best)best.info.start=result.start

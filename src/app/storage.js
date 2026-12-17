@@ -1,9 +1,13 @@
+import {checkNeckFit} from '../survey/neck.js'
 import {tx} from './project-library.js'
 import {athleticKey} from '../epic/definition.js'
 export {listProjects} from './project-library.js'
 import {voiceSlot,checkVoice} from '../motion/voice.js'
+import {restProfile} from '../extremities/rest-profile.js'
 import {checkedFootDetail} from '../extremities/foot-detail.js'
+import {checkedHandDetail} from '../extremities/hand-detail.js'
 import {checkDentalIdentity} from '../head/dental-identity.js'
+import {checkSmoothing} from '../head/smoothing.js'
 import {outfitName} from '../clothing/outfits.js'
 import {samePose} from '../clothing/rest-fit.js'
 import {captureFace} from './face-recipe.js'
@@ -26,8 +30,9 @@ import {referenceSlots,validateReference} from './reference-data.js'
 import {checkedMaterialSet,materialFiles} from '../studio/material-slots.js'
 import {textureSlots,legacyTextureSlots} from '../studio/overrides.js'
 import {verifiedQuality} from '../studio/quality.js'
+import {normalizeCloseLights} from '../studio/close-light.js'
 import {readViewpoint} from '../studio/view.js'
-import {validateGroom} from '../hair-studio/curves.js'
+import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
@@ -135,6 +140,11 @@ export function normalizeProject(input,library){
   }
   if(engine==='epic'&&plain(source.dynamics))s.dynamics=dynamicsProfile(source.dynamics)
   for(const [k,v] of Object.entries(source))if(k in base||['camera','scale','measurements','customId','rig'].includes(k))s[k]=v
+  if(engine==='epic'&&plain(source.fitTargets)){
+    const entries=Object.entries(source.fitTargets).filter(([id,v])=>/^([0-9]|[12][0-9])$/.test(id)&&
+      Number.isFinite(v)&&source.targets?.[id]===v)
+    if(entries.length)s.fitTargets=Object.fromEntries(entries)
+  }
   if(typeof source.hairHistoryId==='string'&&/^[a-f0-9-]{36}$/.test(source.hairHistoryId))s.hairHistoryId=source.hairHistoryId
   const viewpoint=readViewpoint(source.viewpoint)
   if(viewpoint)s.viewpoint=viewpoint
@@ -205,8 +215,13 @@ export function normalizeProject(input,library){
   if(!plain(s.head.teeth))s.head.teeth={}
   if(source.head&&source.head.teeth==null)s.head.teeth={}
   checkDentalIdentity(s.head)
+  checkSmoothing(s.head.smoothing)
+  checkNeckFit(s.head.neckFit)
   if(source.head&&source.head.lashes==null)s.head.lashes='default'
   s.digits={...s.digits,left:{...s.digits.left},right:{...s.digits.right}}
+  for(const side of ['left','right']){
+    if(s.digits[side].relax!=null)s.digits[side].relax=restProfile(s.digits,side)
+  }
   const sections=source.detail?.sections??source.sections
   if(engine==='epic'&&sections?.units!=null&&sections.units!==legacyDetail.sections.units){
     // Standalone profiles have their own coordinate system. Matching them
@@ -235,10 +250,16 @@ export function normalizeProject(input,library){
   }
   if(source.keepRootHeight===true&&s.poseOffsets)s.keepRootHeight=true
   if(s.look.quality)s.look.quality=verifiedQuality(s.look.quality)
+  normalizeCloseLights(s.look)
   if('footDetail' in s.look){
     const detail=checkedFootDetail(s.look.footDetail)
     if(engine==='epic'&&Object.keys(detail).length)s.look.footDetail=detail
     else delete s.look.footDetail
+  }
+  if('handDetail' in s.look){
+    const detail=checkedHandDetail(s.look.handDetail)
+    if(engine==='epic'&&Object.keys(detail).length)s.look.handDetail=detail
+    else delete s.look.handDetail
   }
   for(const key of ['mapFaceStrength','mapBodyStrength'])if(key in s.look)s.look[key]=clamp(Number(s.look[key])||0,0,100)
   if('glutes' in s.detail){
@@ -257,7 +278,7 @@ export function normalizeProject(input,library){
   if(typeof s.name!=='string')s.name=base.name
   s.name=s.name.trim().slice(0,80)||base.name
   if(!Object.hasOwn(engine==='momentum'?momentumPoses:poses,s.pose))s.pose=base.pose
-  if(!['nocturne','sand','daylight','graphite'].includes(s.look.light))s.look.light='nocturne'
+  if(!['nocturne','sand','daylight','graphite','softbox'].includes(s.look.light))s.look.light='nocturne'
   if(!['clay','wire','rig','studio'].includes(s.look.shade))s.look.shade='studio'
   if(source.clothing!==undefined)s.look.clothing=source.clothing!==false
   if(source.engine==null&&!source.ranges&&Object.hasOwn(presets,key)){
@@ -293,7 +314,8 @@ export function normalizeProject(input,library){
   }
   validateRig(s)
   for(const slot of referenceSlots)if(s.attachments[slot])validateReference(s.attachments[slot])
-  if(s.look.hair==='studio'||s.look.groom)validateGroom(s.look.groom,!!s.attachments.groom)
+  if(s.look.hair==='studio'||s.look.groom)validateGroom(s.look.groom,!!s.attachments.groom,{project:true})
+  if(s.look.hair==='studio'&&retiredCut(s.look.groom.cut))s.look.hair='none'
   return s
 }
 export function legacyDraft(){return json(current)||json('forma.preview.3')||json('forma.preview.2')||json('forma.live')}
@@ -465,10 +487,12 @@ export function checkedFace(row){
     typeof row.thumb!=='string'||row.thumb.length>128000||!/^data:image\/jpeg;base64,[a-zA-Z0-9+/]+=*$/.test(row.thumb)||
     !plain(row.head)||!plain(row.look)||!plain(row.lighting)||typeof row.head.preset!=='string')
     throw Error('Invalid saved face.')
+  return {id:row.id,name:row.name.trim(),thumb:row.thumb,...checkedRecipe(row)}
+}
+export function checkedRecipe(row){
   // Reuse the editor's existing decoders for controls and the fixed-size
   // pigment map. No recursive collections or attachment references.
-  const data=captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
-  return {id:row.id,name:row.name.trim(),thumb:row.thumb,...data}
+  return captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
 }
 export async function listFaces(){
   const rows=await tx('assets','readonly',t=>t.getAll(IDBKeyRange.bound('face:','face:~')))
@@ -497,10 +521,13 @@ export const removeLipPreset=id=>tx('assets','readwrite',t=>t.delete('lip:'+id))
 // Keep the ordinary JSON budget even for files with a personalized surface.
 // The extra space only covers the fixed-size base64 chart and its key.
 const projectBudget=2e6,lipBudget=700000
-function checkProjectSize(doc,length){
+function projectLimit(doc){
   const chart=doc?.look?.lipMap
   const extra=typeof chart==='string'?Math.min(lipBudget,chart.length+32):0
-  if(length>projectBudget+extra)throw Error('This archive exceeds the local project budget')
+  return projectBudget+extra
+}
+function checkProjectSize(doc,length){
+  if(length>projectLimit(doc))throw Error('This archive exceeds the local project budget')
 }
 function readDocument(bytes){
   if(bytes.byteLength>projectBudget+lipBudget)throw Error('Choose a valid Humanoit file')
@@ -529,8 +556,12 @@ export async function projectFiles(s){
     files['wardrobe.json']=data
     doc.wardrobeHash=await digest(data)
   }
-  files['project.json']=strToU8(JSON.stringify(doc,null,2))
-  checkProjectSize(doc,files['project.json'].length)
+  // Indenting every coordinate of a dense sculpt can exceed the project
+  // budget on its own. Keep formatted files when they already fit.
+  let json=strToU8(JSON.stringify(doc,null,2))
+  if(json.length>projectLimit(doc))json=strToU8(JSON.stringify(doc))
+  checkProjectSize(doc,json.length)
+  files['project.json']=json
   return files
 }
 export function assemblyIncludesProject(s){

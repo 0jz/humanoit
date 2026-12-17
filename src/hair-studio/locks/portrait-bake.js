@@ -1,6 +1,8 @@
 import {Color,Vector3} from 'three'
 import {strToU8} from 'fflate'
 import {N,accentMask,defaultAccent} from '../curves.js'
+import {guideRootLengths,lockRootLengths,packDye,rootMaterial} from '../root-pigment.js'
+import {packLockWidth} from '../guide-width.js'
 import {cardGeometry} from './render-geometry.js'
 import {bakePortraitPose,validatePortraitPose,portraitPoseGLSL,portraitPoseHLSL} from './portrait-pose.js'
 import {viewDirections,viewWeights,validBindings,validExposure,fiberSeed} from './view-bins.js'
@@ -89,13 +91,14 @@ function bakeOrder(bake){
 
 // Store local directions per rail. At playback one posed basis suffices,
 // including on the two outer rails of a curved three-column lock.
-function rails(bake,paint){
+function rails(bake,paint,lengths){
   const {lockIds,stations,positions,cards,uv,indices}=bake.cards
   const {normals,binormals,tangents}=bake.rig.frames
   const geometry=cardGeometry(bake)
   const {path,strip,rail}=geometry.attributes
   const direction=new Int16Array(3*lockIds.length),width=new Int16Array(direction.length)
-  const dye=new Uint8Array(lockIds.length),ranges=new Uint32Array(cards.length+1)
+  const dye=lengths?new Float32Array(lockIds.length):new Uint8Array(lockIds.length)
+  const ranges=new Uint32Array(cards.length+1)
   const v=new Vector3(),q=new Vector3()
   for(const [id,{first,count,columns,indexStart,indexCount}] of cards.entries()){
     ranges[id]=indexStart
@@ -111,14 +114,15 @@ function rails(bake,paint){
       width[3*i]=round(32767*v.x)
       width[3*i+1]=round(32767*v.y)
       width[3*i+2]=round(32767*v.z)
-      dye[i]=byte(paint[lockIds[i]])
+      const lock=lockIds[i]
+      dye[i]=lengths?packDye(paint[lock],lengths[lock]):byte(paint[lock])
     }
   }
   geometry.dispose()
   return {cardLock:lockIds,position:positions,uv,path:path.array,strip:strip.array,direction,width,dye,indices,ranges,orders:bakeOrder(bake)}
 }
 
-function packFine(bake,fibers,mask){
+function packFine(bake,fibers,mask,roots,widths){
   const {path,tipLengths,layout}=bake.bindings
   const detail=new Uint16Array(path.length),scale=[0,0,0]
   const info=new Float32Array(Math.ceil(fibers.ids.length/256)*256*4)
@@ -131,9 +135,9 @@ function packFine(bake,fibers,mask){
     detail[k+3]=round((t&2047)*255/2046)|(round((t>>11)*255/2046)<<8)
   }
   for(let i=0;i<fibers.ids.length;i++){
-    info[4*i]=bake.fiberLocks[i]
+    info[4*i]=packLockWidth(bake.fiberLocks[i],widths?.[fibers.ids[i]])
     info[4*i+1]=fiberSeed(i+9847)+(fibers.ids[i]>=fibers.wispStart?2:0)
-    info[4*i+2]=mask[fibers.ids[i]]
+    info[4*i+2]=packDye(mask[fibers.ids[i]],roots?.[fibers.ids[i]])
     info[4*i+3]=tipLengths[i]
   }
   const flags=layout.round.map((v,i)=>v?7:layout.risks[i]?3:0)
@@ -151,8 +155,9 @@ export function bakePortraitData(bake,fibers,look,options){
   const {support,scalp}=options
   const mask=accentMask(s),paint=bake.clusters.groups.map(group=>
     group.reduce((sum,i)=>sum+mask[fibers.ids[i]],0)/group.length)
-  const {detail,scale,info,flags}=packFine(bake,fibers,mask)
-  const arrays={poseData,poseIndex,...rails(bake,paint),visibility:optics.visibility,sheen:optics.sheen,
+  const roots=guideRootLengths(s),lengths=lockRootLengths(bake,fibers,roots)
+  const {detail,scale,info,flags}=packFine(bake,fibers,mask,roots,s.guideWidths)
+  const arrays={poseData,poseIndex,...rails(bake,paint,lengths),visibility:optics.visibility,sheen:optics.sheen,
     detail,info,flags,cells:cells(),masks:exposure.masks}
   if(support){
     if(!Array.isArray(support)||support.length!==pose.keys||support.some(a=>!(a instanceof Uint8Array)||a.length!==supportBytes))
@@ -175,6 +180,10 @@ export function bakePortraitData(bake,fibers,look,options){
     tint:new Color(look.hairColor).toArray(),
     accent:new Color(s.accent??defaultAccent).toArray(),coverage:(s.coverage??100)/100,
     finish:[.0000021*s.width,.01*s.gloss,.01*s.roots,.01*s.tips]}
+  Object.assign(meta,rootMaterial(s))
+  if(roots)meta.packedDye=true
+  if(s.guideWidths?.some(v=>v!==100))meta.packedWidths=true
+  if(roots||meta.rootSpan?.[0])arrays.arcLengths=rig.frames.arcLengths
   return {bytes:encode(meta,arrays),meta}
 }
 
@@ -246,6 +255,22 @@ barrier. Include the file with UHP_READ_PALETTE in each vertex shader and
 bind that texture as hairPalette. Call samplePose just as before. This
 output is specific to one clip time. Reuse it across passes and actors
 at that time. Skip the dispatch when paused, culled or showing a GLB.
+
+When rootSpan is present, apply the painted accent along the whole fiber.
+Its two values give the regrowth and feather lengths in metres. With
+positive regrowth, the arcLengths array gives the distance from the root
+at each rest station. Mix rootDye into the painted color in optical density
+as shown in the included vertex shader. These data are shared across keys.
+
+With packedDye, each card dye value and each fiber info.z is a float.
+Set code = -value - 1. The low twelve bits divided by 4095 give the accent
+weight. The upper twelve bits times 0.12 / 4095 give the regrowth length
+in metres for that card or fiber, replacing rootSpan.x before variation.
+
+With packedWidths, the integer part of each fiber's info.x remains the
+lock index. Multiply its fractional part by 256 to recover the local
+width percentage. Zero uses the original width. Scale the fine strand
+radius before projecting to pixels and leave card coverage unchanged.
 
 Each body and garment contact is specific to the exported clip and outfit.
 The reference shader uses precomputed moving support bounds when present.

@@ -13,11 +13,10 @@ export function inspectCheek(stage,view){
     }
     cheeks.set(a,vertex)
   }
-  view.stop()
   const geometry=figure.geometry
-  orbit.target.fromBufferAttribute(geometry.attributes.position,vertex).add(figure.group.position)
-  const dir=camera.position.fromBufferAttribute(geometry.attributes.normal,vertex)
-  dir.normalize().multiplyScalar(Math.max(.17,.14/camera.aspect)).add(orbit.target)
-  orbit.update()
-  stage.render()
+  const target=orbit.target.clone().fromBufferAttribute(geometry.attributes.position,vertex).add(figure.group.position)
+  const eye=camera.position.clone().fromBufferAttribute(geometry.attributes.normal,vertex)
+  eye.normalize().multiplyScalar(Math.max(.17,.14/camera.aspect)).add(target)
+  // Restore through the camera tools so a previous crop cannot clip the cheek.
+  view.restore({target:target.toArray(),position:eye.toArray()})
 }

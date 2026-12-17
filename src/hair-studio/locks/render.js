@@ -2,7 +2,9 @@ import * as T from 'three'
 import {keyVector} from '../../studio/rig-light.js'
 import {origin,size} from '../contact.js'
 import {scalpOrigin} from '../scalp-field.js'
+import {fitHeadwear} from '../headwear.js'
 import {N,defaultAccent} from '../curves.js'
+import {rootDefaults} from '../root-pigment.js'
 import {transportFrames} from './frames.js'
 import {followCurlAxes,maxFan} from './friction.js'
 import {neutralSheen} from './optics.js'
@@ -104,13 +106,15 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
   body.format=T.RedFormat;body.magFilter=body.minFilter=T.LinearFilter;body.needsUpdate=true
   const sheet=()=>dataMap(new Uint8Array(supportBytes),supportWidth,supportHeight)
   const textures={framesMap:palette.texture,visibilityMap:dataMap(optics.visibility,N,count),
+    arcMap:dataMap(rig.frames.arcLengths,N,count,T.RedFormat,T.FloatType),
     sheenMap:dataMap(optics.sheen??neutralSheen(count),N,count),
     supportA:sheet(),supportB:sheet(),
     coverageMap:atlasMap(cards.atlas,'coverage'),flowMap:atlasMap(cards.atlas,'flow'),
     skinRadius:skin,bodyField:body,detailPath:details.texture,...details.maps}
   const uniforms={}
   for(const [key,value] of Object.entries({...textures,checkScalp:!!scalp,checkBody:!!contact,
-    checkSupport:false,supportMix:0,
+    checkSupport:false,supportMix:0,hairCover:new T.Vector4(),
+    rootDye:new T.Color(),rootSpan:new T.Vector2(-1,0),
     skinOrigin:new T.Vector3(...scalpOrigin),fieldOrigin:new T.Vector3(...origin),fieldSize:new T.Vector3(...size),
     power:1,density:1,opticalScale:1,viewportHeight:1,detailCount:detailLimit,detailStride:1,curveDetail:1,
     influence:details.selection?.influence,showLocks:false,
@@ -213,6 +217,7 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     uniforms.checkBody.value=!!live||!!contact&&!playback
   }
   function update(look,dynamic=false){
+    fitHeadwear(uniforms.hairCover.value,look.hairCover)
     playback=dynamic
     // Dynamic already includes moving garment contacts. Applying the
     // stationary torso field as well would pin hair to the initial pose.
@@ -223,6 +228,8 @@ export function hybridHair(bake,fibers,scalp,contact,wispStart){
     uniforms.density.value=(s.coverage??100)*.01
     uniforms.tint.value.set(clay?'#aaa8ae':look.hairColor)
     uniforms.accent.value.set(clay?'#aaa8ae':s.accent??defaultAccent)
+    uniforms.rootDye.value.set(clay?'#aaa8ae':s.rootColor??rootDefaults.rootColor)
+    uniforms.rootSpan.value.set(s.strandDetail===true?(s.rootLength??0)*.001:-1,(s.rootFeather??rootDefaults.rootFeather)*.001)
     // Surface lighting uses the lock frame. Radius controls the projected
     // coverage of the thin details, independently of the card fill.
     const radius=details.selection?.0000021*s.width:

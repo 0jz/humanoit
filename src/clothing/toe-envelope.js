@@ -37,7 +37,7 @@ export function toeEnvelope(body,shell,sign,plane=.12){
   const shift=stitches.map(i=>smooth(plane,plane+.025,ref[i+2]))
   const coeff=new Float32Array(samples.length*3)
   const support=new Float32Array(dirs.length/3)
-  function update(skin,offset,position=shell.attrs.position){
+  function update(skin,offset,position=shell.attrs.position,inflate){
     center(position)
     x.set(0,0,0)
     y.set(0,0,0)
@@ -71,17 +71,23 @@ export function toeEnvelope(body,shell,sign,plane=.12){
     for(let t=0;t<stitches.length;t++){
       const i=stitches[t]
       const angle=twist*shift[t],ca=Math.cos(angle),sa=Math.sin(angle)
-      const a=ref[i]-c.x
-      const b=(ref[i+1]-c.y)*ca+(ref[i+2]-c.z)*sa
-      const h=(ref[i+2]-c.z)*ca-(ref[i+1]-c.y)*sa+.015
+      let a=ref[i]-c.x
+      let b=(ref[i+1]-c.y)*ca+(ref[i+2]-c.z)*sa
+      let h=(ref[i+2]-c.z)*ca-(ref[i+1]-c.y)*sa+.015
+      // Preview stitches already follow skin anchors. Keep each ray
+      // instead of sliding across the toe while the bridge eases in.
+      if(inflate!=null){
+        v.fromArray(position,i).sub(origin)
+        a=v.dot(x);b=v.dot(y);h=v.dot(z)
+      }
       let ratio=Infinity
       for(let j=0;j<dirs.length;j+=3){
         const d=a*dirs[j]+b*dirs[j+1]+h*dirs[j+2]
         if(d>0&&d*ratio>support[j/3])ratio=support[j/3]/d
       }
-      if(!Number.isFinite(ratio))continue
+      if(!Number.isFinite(ratio)||inflate!=null&&ratio<=1)continue
       v.copy(origin).addScaledVector(x,a*ratio).addScaledVector(y,b*ratio).addScaledVector(z,h*ratio)
-      const w=weight[t]
+      const w=weight[t]*(inflate??1)
       // Preserve minimum normal clearance where the shell transitions
       // from skin stitches to radial support. The two curves need not
       // coincide at the sides of the ball during a deeply rolled stance.

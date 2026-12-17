@@ -15,7 +15,7 @@ export function viewportProperties(ctx){
     render(watch){
       const panel=div('viewport-settings')
       let live,dirty=false,busy=false
-      const state=()=>[ctx.s.camera,ctx.stage.camera.aspect,ctx.ruler,ctx.allBones,ctx.motion.template,ctx.motion.fullTake,studioTint]
+      const state=()=>[ctx.s.camera,ctx.stage.camera.aspect,ctx.stage.cropGate,ctx.ruler,ctx.allBones,ctx.motion.template,ctx.motion.fullTake,studioTint]
       function mount(){
         live=state()
         dirty=false

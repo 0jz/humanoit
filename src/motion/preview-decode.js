@@ -1,8 +1,10 @@
+import {envelope} from './preview-bounds.js'
 import {restoreFaceKey} from './take.js'
 import {blendContacts} from '../hair-studio/follower-contact.js'
 import {Quaternion} from 'three'
 import {createPatch,finishPatch} from '../dynamics/refine.js'
 import {normals} from '../math/mesh.js'
+import {layerLightTrack} from '../clothing/layer-light.js'
 import {validFan} from './preview-fan.js'
 import {knitLength,samePreviewLayout} from './preview-layout.js'
 
@@ -60,11 +62,11 @@ export function joinSections(sections,overlap){
   return {samples,layouts}
 }
 
-export function previewDecoder(body,samples,layouts,stride,track,first=0){
+export function previewDecoder(body,samples,layouts,stride,track,first=0,items){
   const patch=createPatch(body)
   const coarse={positions:new Float32Array(body.anchor.length),normals:new Float32Array(body.anchor.length)}
-  let layout,detail,size,knitSize
-  return ({index,buffer,boundary})=>{
+  let layout,detail,size,knitSize,light
+  return ({index,buffer,boundary,hidden})=>{
     const key=Math.floor(index/stride)
     const a=samples[key],b=samples[(key+1)%samples.length],id=a.id
     const header=layouts[id]
@@ -73,6 +75,7 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0){
       detail=layout.mask?patch(layout.mask):null
       if(detail)detail.weights.set(layout.weights)
       knitSize=knitLength(layout)
+      light=layerLightTrack(items,layout.meshes)
       size=a.positions.reduce((n,v)=>n+v.length,0)+a.positions[0].length+(a.motion?.length??0)+knitSize
       for(const mesh of layout.meshes)size+=mesh.count*(mesh.attributes.strain?4:3)
     }
@@ -88,7 +91,8 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0){
       throw Error('Mismatched lock fan in hair preview')
     const supportOffset=size*4+(a.contactSize??0)
     const fanOffset=supportOffset+2*(a.support?.byteLength??0)
-    const bytes=fanOffset+(a.fan?.byteLength??0)
+    const lightOffset=fanOffset+(a.fan?.byteLength??0)
+    const bytes=lightOffset+(light?.size??0)
     if(buffer?.byteLength!==bytes)buffer=new ArrayBuffer(bytes)
     let offset=0
     function take(n){
@@ -103,6 +107,12 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0){
     const contact=a.contact&&new Uint8Array(buffer,size*4,a.contactSize)
     const out={index,id,buffer,positions,strain,knit,motion,contact,joints:a.joints.slice(),rotations:a.rotations.slice(),raw:a.raw.slice()}
     interpolate(out,a,next,blend,a.joinContacts?.[step])
+    if(light){
+      out.layerKey=light.key
+      out.layerShadow=new Uint8Array(buffer,lightOffset,light.size)
+      const start=light.read(a)
+      mixFan(out.layerShadow,start,t?light.read(last):start,t)
+    }
     if(a.fan){
       out.fan=new Uint8Array(buffer,fanOffset,a.fan.length)
       mixFan(out.fan,a.fan,last.fan,t)
@@ -126,7 +136,15 @@ export function previewDecoder(body,samples,layouts,stride,track,first=0){
       for(let i=0;i<strain.length;i++)if(strain[i])mix(strain[i],a.strain[i],boundary.strain[i],t)
       if(knit)mix(knit,a.knit,boundary.knit,t)
     }
-    out.shading=layout.meshes.map(({index,count},j)=>normals(positions[j+6],index,take(count*3)))
+    out.bounds=layout.meshes.map((_,j)=>envelope(a.positions[j+6],last.positions[j+6],t))
+    out.shading=layout.meshes.map(({index,count,id},j)=>{
+      const dst=take(count*3)
+      if(hidden?.includes(id)){
+        ;(out.deferred??=[]).push(j)
+        return dst
+      }
+      return normals(positions[j+6],index,dst)
+    })
     out.normal=take(positions[0].length)
     if(detail){
       detail.positions=positions[0]

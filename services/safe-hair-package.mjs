@@ -6,6 +6,7 @@ import {lstat,readFile,rename,rm,writeFile} from 'node:fs/promises'
 import {join} from 'node:path'
 import {hairAssets,hairAssetBytes,hairAssetTerms,verifyHairAssets} from './safe-hair-assets.mjs'
 import {hairPythonDownloadBytes,hairPythonRevision} from './safe-hair-python.mjs'
+import {maxPigmentBytes,readPortraitPigment} from '../src/platform/portrait-pigment.js'
 
 export const templates=Object.freeze(['assets/usc_template.npz','assets/usc_template_landmarks.npz'])
 const notice='For internal, noncommercial research only. Setup builds the head template locally. Do not redistribute the USC data or template.'
@@ -114,22 +115,28 @@ export async function writePortrait(cwd,raw,signal){
   await writeFile(join(cwd,'portrait'),raw,{flag:'wx',mode:0o600,signal})
 }
 
-export async function readStrandResult(cwd,edge){
+export async function readStrandResult(cwd,edge,colors=false){
   const path=join(cwd,'strands.bin')
   const info=await lstat(path)
   const invalid='Invalid SAFE-Hair export.'
-  if(!info.isFile()||info.size<16||info.size>16+32768*(4+64*12))throw Error(invalid)
+  if(!info.isFile()||info.size<16||info.size>16+32768*(4+64*12)+(colors?maxPigmentBytes:0))throw Error(invalid)
   const bytes=await readFile(path)
   const n=bytes.readUInt32LE(0),t=bytes.readUInt32LE(4)
+  const legacy=16+n*(4+t*12)
   if(bytes.readUInt32LE(12)!==0x31464853||n<1||n>32768||![48,64].includes(t)||
-     bytes.readUInt32LE(8)>0xffffff||bytes.length!==16+n*(4+t*12))throw Error(invalid)
+     bytes.readUInt32LE(8)>0xffffff||bytes.length<legacy)throw Error(invalid)
+  if(bytes.length>legacy){
+    if(!colors)throw Error(invalid)
+    readPortraitPigment(new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),legacy,n,t)
+    bytes.legacySize=legacy
+  }
   const ids=new Uint8Array(32768)
   for(let i=0;i<n;i++){
     const id=bytes.readUInt32LE(16+i*4)
     if(id>=ids.length||ids[id])throw Error(invalid)
     ids[id]=1
   }
-  for(let i=16+4*n;i<bytes.length;i+=4){
+  for(let i=16+4*n;i<legacy;i+=4){
     const x=bytes.readFloatLE(i)
     if(!Number.isFinite(x)||Math.abs(x)>5000)throw Error(invalid)
   }

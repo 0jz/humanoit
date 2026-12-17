@@ -1,5 +1,5 @@
 import {isCharacterFile,writeCharacterFile,writeRecords} from '../epic/package-writer.js'
-import {epicExportNotice,lipDetailNotice} from './export-notice.js'
+import {epicExportNotice} from '../epic/export-terms.js'
 import {confirmExport} from './download.js'
 import {confirmHairExport,exportGroom,includeHairNotice} from '../hair-studio/export-terms.js'
 import {isRigged} from '../rig/schema.js'
@@ -30,7 +30,7 @@ export async function exportAsset(ctx,kind,save=download){
     throw Error('Unsupported export format.')
   if(ctx.s.engine==='epic'&&kind!=='csv'&&!await confirmExport(kind))return false
   const studio=ctx.stage?.figure?.studio
-  if(!await confirmHairExport(exportGroom(ctx.s.look,studio,kind),studio?.asset))return false
+  if(!await confirmHairExport(exportGroom(ctx.s.look,studio,kind),studio?.asset,studio?.assetId))return false
   const run=()=>ctx.eyes ? ctx.eyes.still(()=>exportStill(ctx,kind,save)) : exportStill(ctx,kind,save)
   const inspecting=ctx.model?.head?.inspectTeeth||ctx.drawnDentalPose
   try{
@@ -78,7 +78,7 @@ async function exportStill(ctx,kind,download){
       'preview.png':new Uint8Array(await (await capture(ctx)).arrayBuffer()),
       'character.glb':await glb(ctx.stage,name,ctx.resolution,null,posedOptions)
     }
-    includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset)
+    includeHairNotice(files,state.look?.groom,ctx.stage.figure.studio?.asset,ctx.stage.figure.studio?.assetId)
     if(isRigged(s)){
       const {exportAnimation}=await import('../rig/local.js')
       files['animation.glb']=await exportAnimation(ctx,name,animationReport)
@@ -102,7 +102,7 @@ async function exportStill(ctx,kind,download){
         s.rig.options?.multi?'Multi-weight GLB. Call enableFullSkin(gltf.scene) from three/influences.js after loading in Three.js.':'The portable GLB fits four influences per vertex.']:[]),
         'state/ contains the two Creator records. Import them independently to transfer the body or face.',
         'The preview image shows the studio camera at export time.',
-        ...epicExportNotice,...lipDetailNotice
+        ...epicExportNotice
       ].join('\n'))
     const records=await writeRecords(ctx)
     files['state/'+name+'.body']=records.body

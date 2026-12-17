@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {unzipSync,zipSync} from 'fflate'
 import {project} from '../../src/app/models.js'
-import {captureFace,useFace,sameFace} from '../../src/app/face-recipe.js'
+import {captureFace,useFace,sameFace,presetCards,selectedFace} from '../../src/app/face-recipe.js'
 import {bundle,readProject,normalizeProject,checkedFace} from '../../src/app/storage.js'
 import {packFaceMap,mapSize} from '../../src/skin/face-map.js'
 
@@ -72,4 +72,48 @@ test('legacy projects have no inherited collection and imported library data is 
     assert.throws(()=>normalizeProject({...s,faceLibrary}))
   }
   assert.throws(()=>captureFace({...s,attachments:{face:{id:'dna'}}}),/imported/)
+})
+
+test('one picker distinguishes a fitted Neutral head and combines identical personal and project copies',()=>{
+  const s=project('asian'),base=card(s,'Neutral')
+  s.head.neckFit={length:-20,width:-8}
+  const personal=card(s,'Fitted'),saved=card(s,'Fitted copy')
+  const entries=presetCards([base],[saved],[personal])
+  assert.equal(entries.length,2)
+  assert.equal(entries[1].project.id,saved.id)
+  assert.equal(entries[1].personal.id,personal.id)
+  assert.equal(selectedFace(s,entries,false),1)
+  s.head.expression={smile:.3}
+  s.look.keyPower=260
+  assert.equal(selectedFace(s,entries,false),1)
+  assert.equal(selectedFace(s,entries,true),-1)
+  useFace(s,base)
+  assert.equal(s.head.neckFit,undefined)
+  assert.equal(selectedFace(s,entries,false),0)
+  useFace(s,personal)
+  assert.deepEqual(s.head.neckFit,{length:-20,width:-8})
+  saved.head.neckFit.width=-3
+  assert.equal(presetCards([base],[saved],[personal]).length,3)
+})
+
+test('reject malformed neck fit values before loading a face or a project',()=>{
+  for(const neckFit of [null,[],{length:-200},{width:'-12'},{width:Infinity},{height:12}]){
+    const s=project('asian')
+    s.head.neckFit=neckFit
+    assert.throws(()=>normalizeProject(s),/neck fit|Invalid project value/)
+    assert.throws(()=>card(s,'Invalid'),/neck fit|Invalid project value/)
+  }
+})
+
+test('a package and matching saved faces share a tile without losing either saved ID',()=>{
+  const s=project('asian')
+  const builtIn={...card(s,'Sample'),packageId:'sample'}
+  const saved=card(s,'Sample'),personal=card(s,'Sample')
+  const [entry,...others]=presetCards([builtIn],[saved],[personal])
+  assert.equal(others.length,0)
+  assert.equal(entry.project,saved)
+  assert.equal(entry.personal,personal)
+  assert.equal(entry.row,builtIn)
+  saved.head.neckFit={length:-2,width:0}
+  assert.equal(presetCards([builtIn],[saved],[personal]).length,2)
 })

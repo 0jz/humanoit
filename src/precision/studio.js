@@ -17,7 +17,7 @@ import {download,button,tool,h,div,span,select,clamp,pressed,attr,icon,$} from '
 import {faceBalance} from './balance/panel.js'
 import {createViewport} from './viewport.js'
 import {faceDocument,parseFace,sharedKey,draftKey} from './document.js'
-import {groups,curves,definition,locationName} from './features.js'
+import {groups,curves,definition,locationName,newPoints} from './features.js'
 import {appearanceControls} from '../portrait/complexion.js'
 import {maxPoints} from '../head/precision.js'
 import {anatomyPanel,chooseRegion} from './anatomy-panel.js'
@@ -185,7 +185,7 @@ function pointPanel(){
     panel.append(line(label,()=>value(active)[i],v=>{const p=value(active).slice();p[i]=v;write(active,p)},i===3?4:-20,i===3?90:20,i===3?1:.05,'mm','point'+i))
   }
   panel.append(div('hint','Drag a dot to reshape the face. Shift-drag changes depth. Pin holds a point at its original position. Clear removes its constraint.'),
-    caption('Detail layer · '+Object.keys(layer().points).length+' points'),
+    caption('Detail layer · '+Object.keys(layer().points).length+' / '+maxPoints+' points'),
     line('Strength',()=>100*layer().strength,x=>layer().strength=x/100,0,100,1,'%'),
     button('Clear layer',()=>{layer().points={};active=groups[group][0][0];update()},'Trash2','wide'))
 }
@@ -312,7 +312,7 @@ function inspector(){
       else delete doc.previewBody
       checkpoint();paint()
     }))
-    for(const [k,options] of [['hair',['bun','crop','none']],['light',['daylight','nocturne','sand','graphite']],['lashes',[{id:'none',label:'None'},...head.lashes]]]){
+    for(const [k,options] of [['hair',['bun','crop','none']],['light',['daylight','nocturne','sand','graphite','softbox']],['lashes',[{id:'none',label:'None'},...head.lashes]]]){
       const target=k==='lashes'?doc.head:l
       panel.append(caption(k),select(k,options,target[k]??'default',v=>{target[k]=v;checkpoint();paint()}))
     }
@@ -425,7 +425,11 @@ function events(){
     if(add){
       id=stage.pick(e.clientX-left,e.clientY-top)
       if(id==null)return notify('Choose a point on the face')
-      add=false;baseline=false;active=+id;write(active,value(active));update()
+      const added=newPoints(head,layer(),+id,mirror)
+      if(Object.keys(added).some(i=>!head.canDetail(+i)))return notify('Choose a point on the editable face.')
+      if(Object.keys(layer().points).length+Object.keys(added).length>maxPoints)return notify('Point limit reached')
+      Object.assign(layer().points,added)
+      add=false;baseline=false;active=+id;update()
     }
     if(id!=null){active=+id;inspector()}
     drag={id,x:e.clientX,y:e.clientY,v:value(active).slice(),origin:{...view},photo:{...slot()},depth:e.shiftKey,pan:e.button!==0||(!e.altKey&&e.pointerType!=='touch')}

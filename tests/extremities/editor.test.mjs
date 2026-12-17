@@ -78,7 +78,7 @@ test('all 30 finger and thumb joints plus all 20 toe joints rotate independently
 
 test('every welded sculpt control moves real geometry while preserving the unedited side and its input',()=>{
   const snapshot=structuredClone(rest)
-  for(const c of digitControls.filter(c=>c.kind==='shape'&&!c.plate)){
+  for(const c of digitControls.filter(c=>c.kind==='shape'&&!c.plate&&!c.fingerPlate)){
     const m=digits.sculpt(rest,{left:{[c.id]:c.max}})
     assert.notEqual(m.positions,rest.positions)
     let moved=0,other=0

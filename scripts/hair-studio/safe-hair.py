@@ -205,7 +205,236 @@ def probe(assets, device):
            backend='metal' if device == 'mps' else device)
 
 
-def solve(source, assets, device):
+def estimate_pigment(points, frame, hair, visible, project):
+    """Optional color evidence in the *reframed* camera. All lengths are mm.
+
+    The upstream fit fills hidden colors and suppresses its darkest values.
+    Use its visibility to reject unseen fibers. Recheck depth per sample to
+    measure dark roots only where the photograph and the fit both show hair.
+    """
+    import numpy as np
+    from scipy.ndimage import binary_erosion, minimum_filter, uniform_filter
+
+    if points.ndim != 3 or points.shape[2] != 3:
+        return
+    n, steps, _ = points.shape
+    if not (480 <= n <= 32768 and steps in (48, 64) and frame.shape == (512, 512, 3)
+            and frame.dtype == np.uint8 and hair.shape == frame.shape[:2] and visible.shape == (n,)
+            and np.isfinite(points).all() and hair.dtype == np.bool_
+            and np.isfinite(visible).all() and np.all((visible >= 0) & (visible <= 1))):
+        return
+    visible = visible >= 6 / steps
+    if visible.sum() < 24:
+        return
+
+    # Accumulate the depth of *all* strands, including those without
+    # reliable pigment. Bound projection temporaries to 512 source rows.
+    near = np.full(hair.shape, np.inf, dtype=np.float32)
+    pixel = np.empty((n, steps), dtype=np.int32)
+    depth = np.empty((n, steps), dtype=np.float32)
+    for start in range(0, n, 512):
+        block = slice(start, start + 512)
+        xy, z = project(points[block])
+        if xy.size != points[block].shape[0] * steps * 2 or z.size != xy.size // 2:
+            return
+        xy = np.rint(xy.reshape(-1, steps, 2))
+        z = z.reshape(-1, steps)
+        valid = ((xy >= 0) & (xy < 512)).all(2) & (z > 0) & np.isfinite(z)
+        xy[~valid] = 0
+        at = pixel[block] = (512 * xy[..., 1] + xy[..., 0]).astype(np.int32)
+        depth[block] = np.where(valid, z, np.inf)
+        np.minimum.at(near.ravel(), at, depth[block])
+
+    # A broad, local bright-hair estimate cancels exposure when deciding
+    # whether an adjacent lock is a lowlight. Exclude clipping and borders.
+    rgb = frame.astype(np.float32) / 255
+    rgb = np.where(rgb < .04045, rgb / 12.92, ((rgb + .055) / 1.055) ** 2.4)
+    weights = np.array([.2126, .7152, .0722], np.float32)
+    y = rgb @ weights
+    interior = binary_erosion(hair, np.ones((3, 3), bool))
+    interior &= (frame.max(2) < 250) & (frame.min(2) > 2) & (y > .002)
+    ok = np.isfinite(depth) & (depth <= minimum_filter(near, 3).ravel()[pixel] + 4)
+    ok &= interior.ravel()[pixel] & visible[:, None]
+    ids, = np.nonzero(ok.sum(1) >= 6)
+    if len(ids) < 24:
+        return
+    w = (y * interior)[..., None]
+    local = uniform_filter(rgb * w, (31, 31, 1)) / uniform_filter(w, (31, 31, 1)).clip(.001)
+    local = local.reshape(-1, 3)
+    rgb, y = rgb.reshape(-1, 3), y.ravel()
+    pixel, ok = pixel[ids], ok[ids]
+    row = np.arange(len(ids))
+    arc = np.zeros(ok.shape, np.float32)
+    for start in range(0, len(ids), 512):
+        block = slice(start, start + 512)
+        delta = np.diff(points[ids[block]], axis=1)
+        arc[block, 1:] = np.cumsum(np.linalg.norm(delta, axis=2), axis=1)
+    light = y[pixel]
+
+    def median_sample(begin, end):
+        take = ok & (arc >= begin) & (arc <= end)
+        count = take.sum(1)
+        order = np.where(take, light, np.inf).argsort(axis=1, kind='stable')
+        return order[row, count // 2], count
+
+    def chroma(x):
+        return np.log((x[:, [0, 2]] + .0002) / (x[:, 1:2] + .0002))
+
+    def tiles(at):
+        return len(np.unique((at // 2048) * 128 + at % 512 // 4))
+
+    # Compare a sustained dark start and a lighter shaft on the same strand.
+    # A brightness change alone is indistinguishable from neutral lighting.
+    first = ok.argmax(1)
+    second = (ok & (arc >= arc[row, first, None] + 3)).argmax(1)
+    body, count = median_sample(60, 145)
+    root = .5 * (rgb[pixel[row, first]] + rgb[pixel[row, second]])
+    shaft = rgb[pixel[row, body]]
+    paired = (count >= 4) & (second > first) & (arc[row, first] <= 14) & (arc[row, second] <= 26)
+    # Multiple front fibers can hit the very same pair of camera pixels.
+    # Count that observation once, both for inference and for guide votes.
+    valid, = np.nonzero(paired)
+    key = pixel[row, first].astype(np.int64) * hair.size + pixel[row, body]
+    _, unique = np.unique(key[valid], return_index=True)
+    paired[valid] = False
+    paired[valid[unique]] = True
+    contrast = np.log((shaft @ weights).clip(.002) / (root @ weights).clip(.002))
+    change = chroma(root) - chroma(shaft)
+    eligible = paired & (contrast > 1.35) & ((shaft @ weights) > .14)
+    if eligible.sum() < 24:
+        return
+
+    # Interpolate two crossings in optical density. A smoothstep reaches
+    # 15% and 85% at ~24.44% and ~75.56% of its blend length.
+    signal = np.log(light.clip(.002) / (root @ weights)[:, None].clip(.002)) / contrast[:, None].clip(1)
+    station = np.arange(steps)
+
+    def crossing(level):
+        hi = (ok & (signal >= level)).argmax(1)
+        lo = np.where(ok & (station < hi[:, None]), station, 0).max(1)
+        a, b = arc[row, lo], arc[row, hi]
+        s = signal[row, lo]
+        f = ((level - s) / (signal[row, hi] - s).clip(.001)).clip(0, 1)
+        p, q = pixel[row, lo], pixel[row, hi]
+        x = (1 - f) * (p % 512) + f * (q % 512)
+        y = (1 - f) * (p // 512) + f * (q // 512)
+        return a + (b - a) * f, (hi > lo) & (b - a <= 19) & ok[row, lo], np.column_stack((x, y))
+
+    early, seen_a, front = crossing(.15)
+    late, seen_b, _ = crossing(.85)
+    feather = (late - early) / .5112
+    length = early - feather * .2444
+    mid = (ok & (signal > .15) & (signal < .85) & (arc <= late[:, None])).any(1)
+    eligible &= seen_a & seen_b & mid & (length >= 4) & (length <= 65) & (feather >= 6) & (feather <= 52)
+    if eligible.sum() < 24:
+        return
+    shift = np.median(change[eligible], axis=0)
+    magnitude = np.linalg.norm(shift)
+    if magnitude < .18:
+        return
+    direction = shift / magnitude
+    center = (late + early) * .5
+    pairs = eligible & (change @ direction > .1) & (np.abs(center - np.median(center[eligible])) < 15)
+    # An image-space shadow edge often cuts across unrelated root
+    # distances or forms a straight boundary on one side of the part.
+    if (pairs.sum() < max(24, .35 * paired.sum())
+            or np.ptp(np.percentile(center[pairs], [10, 90])) > 20):
+        return
+    dx = pixel[row, body] % 512 - pixel[row, first] % 512
+    for side in (pairs & (dx < -8), pairs & (dx > 8)):
+        xy = front[side]
+        if (len(xy) < max(6, .12 * pairs.sum()) or len(np.unique(xy // 4, axis=0)) < 5
+                or np.linalg.eigvalsh(np.cov(xy.T))[0] < 4):
+            return
+
+    # Carry one global palette and only *relative* local variation. Never
+    # store projected pixel colors on individual fibers or copy a highlight.
+    base = np.median(shaft[pairs], axis=0)
+    dye = base * np.median(root[pairs] / shaft[pairs].clip(.002), axis=0)
+    if (base @ weights) <= .13 or (dye @ weights) >= .4 * (base @ weights):
+        return
+
+    # Invert smoothstep on well-resolved transitions. Interpolation at
+    # the flat ends otherwise overestimates width on widely spaced knots.
+    sample = ok & (arc > early[:, None] - 7) & (arc < late[:, None] + 7)
+    sample &= (signal > .04) & (signal < .96)
+    lo = sample.argmax(1)
+    hi = np.where(sample, station, 0).max(1)
+
+    def progress(i):
+        return .5 - np.sin(np.arcsin((1 - 2 * signal[row, i]).clip(-1, 1)) / 3)
+
+    span = progress(hi) - progress(lo)
+    width = (arc[row, hi] - arc[row, lo]) / span.clip(.001)
+    resolved = pairs & (span > .3) & (width >= 6) & (width <= 52) & (np.abs(width - feather) < 13)
+    if resolved.sum() >= max(24, .25 * pairs.sum()):
+        blend = np.median(width[resolved])
+    else:
+        blend = np.median(feather[pairs])
+
+    # The editor has one blend width. Preserve each observed midpoint
+    # when reducing varying per-strand widths to this common setting.
+    onset = np.rint((center[pairs] - .5 * blend).clip(4, 65))
+    values = np.zeros((n, 2), np.uint8)
+    values[ids[pairs], 0] = onset
+
+    def ratio(begin, end):
+        j, count = median_sample(begin, end)
+        at = pixel[row, j]
+        c, ref = rgb[at], local[at]
+        relative = (c @ weights) / (ref @ weights).clip(.002)
+        observed = (count >= 3) & ((ref @ weights) > .08)
+        dark = (relative < .68) & ((chroma(c) - chroma(ref)) @ direction > .065)
+        return observed, dark, c / ref.clip(.002), relative, at
+
+    # A lowlight must remain distinct from neighbors across two disjoint
+    # windows. Zero means unknown, one means observed with no tint.
+    a, dark_a, ra, ya, pa = ratio(58, 98)
+    b, dark_b, rb, yb, pb = ratio(113, 175)
+    # A shadow across a whole lock also darkens its root. Require a
+    # *smaller* increase from that root to its shaft than on bright locks.
+    seen = a & b & paired
+    lift = np.exp(contrast) * (dye @ weights) / (base @ weights)
+    dark = (seen & dark_a & dark_b & (np.abs(ya - yb) < .22)
+            & (lift < .8) & (np.abs(lift - .5 * (ya + yb)) < .24))
+    accent = np.zeros(3)
+    if 12 <= dark.sum() <= .4 * seen.sum() and min(tiles(pa[dark]), tiles(pb[dark])) >= 5:
+        accent = base * np.median((ra[dark] + rb[dark]) * .5, axis=0).clip(.05, .86)
+        strength = (1 - .5 * (ya[dark] + yb[dark])) / (1 - (accent @ weights) / (base @ weights))
+        values[ids[seen], 1] = 1
+        values[ids[dark], 1] = 1 + np.rint(254 * strength.clip(0, 1))
+
+    def packed(linear):
+        c = linear.clip(0, 1)
+        srgb = np.where(c < .0031308, c * 12.92, 1.055 * c ** (1 / 2.4) - .055)
+        return int.from_bytes(np.rint(srgb * 255).astype(np.uint8).tobytes(), 'big')
+
+    root_rgb = packed(dye)
+    if not root_rgb:
+        return
+    return struct.pack('<4IHBB', 0x31474950, packed(base), root_rgb, packed(accent), n,
+                       round(float(onset.mean())), round(float(blend))) + values.tobytes()
+
+
+def optional_pigment(points, frame, mask, visible, camera):
+    # Color estimation is an optional enhancement. Keep the completed
+    # geometry usable if a local package lacks the optional observations.
+    if visible is None:
+        return None
+    try:
+        import torch
+
+        def project(block):
+            p, z = camera.project(torch.from_numpy(block).reshape(1, -1, 3))
+            return p.cpu().numpy(), z.cpu().numpy()
+
+        return estimate_pigment(points, frame, mask, visible.cpu().numpy(), project)
+    except Exception as error:
+        print('Portrait colors unavailable (' + type(error).__name__ + ').', file=sys.stderr)
+        return None
+
+
+def solve(source, assets, device, pigment=False):
     import numpy as np
     import torch
     import trimesh
@@ -275,10 +504,15 @@ def solve(source, assets, device):
                                      iters=500, seed=0)
     if np.abs(points[:, 0] - strands[:, 0].numpy()).max() > .0001:
         reject('SAFE-Hair lost the original strand roots during fitting.')
-    color = estimate_hair_colors(torch.from_numpy(points), photo, camera, head.surface_samples(),
-                                 hair_mask=torch.from_numpy(mask))['color']
-    rgb = (linear_to_srgb(color) * 255).round().int().tolist()
-    return points, ids, ''.join(f'{value:02x}' for value in rgb), info.get('grow_to')
+    appearance = estimate_hair_colors(torch.from_numpy(points), photo, camera, head.surface_samples(),
+                                      hair_mask=torch.from_numpy(mask))
+    rgb = (linear_to_srgb(appearance['color']) * 255).round().int().tolist()
+    result = points, ids, ''.join(f'{value:02x}' for value in rgb), info.get('grow_to')
+    if pigment:
+        visible = appearance.get('visible')
+        del appearance  # Release the much larger per-knot array before reprojection.
+        return (*result, optional_pigment(points, frame, mask, visible, camera))
+    return result
 
 
 def cached_strands(asset, sha):
@@ -291,7 +525,7 @@ def cached_strands(asset, sha):
         return groom['points'], groom['follicle_id'], meta['hair_color_srgb'], meta['refine'].get('grow_to')
 
 
-def export(work, points, ids, color, edge):
+def export(work, points, ids, color, edge, colors=None):
     import numpy as np
     n, t, dims = points.shape
     if (not 0 < n <= 32768 or t not in (48, 64) or dims != 3
@@ -305,6 +539,8 @@ def export(work, points, ids, color, edge):
         out.write(struct.pack('<IIII', n, t, int(color, 16), 0x31464853))
         ids.astype('<u4', copy=False).tofile(out)
         points.astype('<f4', copy=False).tofile(out)
+        if colors is not None:
+            out.write(colors)
 
 
 def main():
@@ -339,7 +575,8 @@ def main():
     assets = home / 'assets'
     if options.probe:
         return probe(assets, device)
-    export(work, *solve(source, assets, device))
+    pigment = os.environ.get('HUMANOIT_HAIR_PIGMENT') == '1'
+    export(work, *solve(source, assets, device, pigment))
 
 
 if __name__ == '__main__':

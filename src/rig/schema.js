@@ -40,6 +40,7 @@ export function detachRig(s){
 const poses=digitControls.filter(c=>c.kind==='pose').map(c=>c.id)
 function stripPose(d){
   if(!d)return
+  delete d.relax
   for(const k of poses)delete d[k]
 }
 // An A-pose bind must have zero expression, finger curls, gestures, offsets

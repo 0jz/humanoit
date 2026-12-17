@@ -1,5 +1,5 @@
 const names=['right','left']
-const keys=['hairStart','hairEnd','hairHead','hairBodyY','hairPeak','hairTail','hairApex',
+const keys=['hairStart','hairEnd','hairHead','hairDip','hairBodyY','hairPeak','hairTail','hairApex',
   'hairInnerWidth','hairMidWidth','hairOuterWidth','hairBrush','hairTuft','hairGauge','hairFan','hairSpread']
 const clamp=(x,l=0,h=100)=>Math.min(h,Math.max(l,x))
 const mean=a=>a.reduce((s,v)=>s+v,0)/Math.max(1,a.length)

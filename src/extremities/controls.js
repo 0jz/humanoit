@@ -4,7 +4,8 @@ import {addNailControls} from './nail-controls.js'
 export const fingers=['thumb','index','middle','ring','pinky']
 export const toes=['bigtoe','indextoe','middletoe','ringtoe','littletoe']
 export const digitControls=[]
-const labels=['Thumb','Index','Middle','Ring','Little','Big toe','Second toe','Third toe','Fourth toe','Little toe']
+export const toeLabels=['Big toe','Second toe','Third toe','Fourth toe','Little toe']
+const labels=['Thumb','Index','Middle','Ring','Little',...toeLabels]
 const hands='Hands',feet='Feet'
 function control(area,group,kind,id,label,min,max,unit='%',step=1){
   digitControls.push({id,label,area,group,min,max,step,unit,kind})
@@ -26,6 +27,7 @@ action(hands,'Gesture','opposition','Thumb opposition')
 angle(hands,'Wrist','wristFlex','Flexion',-55,55)
 angle(hands,'Wrist','wristDeviation','Radial tilt',-30,20)
 angle(hands,'Wrist','wristTurn','Roll',-70,70)
+action(hands,'Wrist','wristSupport','Wrist support')
 shape(hands,'Wrist','wristWidth','Width',-15,20)
 shape(hands,'Wrist','wristDepth','Depth',-15,20)
 shape(hands,'Palm','palmWidth','Width',-16,18)
@@ -33,6 +35,7 @@ shape(hands,'Palm','palmLength','Length',-14,16)
 shape(hands,'Palm','palmDepth','Depth',-22,25)
 shape(hands,'Palm','thenar','Thumb pad',-3,5,'mm',.1)
 shape(hands,'Palm','hypothenar','Outer pad',-3,5,'mm',.1)
+shape(hands,'Palm','hypothenarWidth','Outer palm width',-2,3,'mm',.1)
 shape(hands,'Palm','knuckleHeight','Knuckles',-2,3,'mm',.1)
 shape(hands,'Palm','fingerSpacing','Finger spacing',-1.5,4,'mm',.1)
 for(const [i,id] of fingers.entries()){
@@ -45,6 +48,7 @@ for(const [i,id] of fingers.entries()){
     angle(hands,group,'thumbIp','IP flexion',-22,65)
     shape(hands,group,'thumbPlacement','Base offset',-7,7,'mm',.1)
     shape(hands,group,'thumbReach','Base reach',-7,7,'mm',.1)
+    shape(hands,group,'thumbWebDepth','Web depth',-2,4,'mm',.1)
   }else{
     angle(hands,group,id+'Base','Metacarpal',-5,i>2?15:6)
     angle(hands,group,id+'Mcp','MCP flexion',-35,52)
@@ -56,6 +60,9 @@ for(const [i,id] of fingers.entries()){
 }
 action(feet,'Action','toeCurl','Curl toes',-100,100)
 action(feet,'Action','toeFan','Splay toes',-58,100)
+action(feet,'Sole','toeCompliance','Contact softness')
+action(feet,'Sole','toeSideFill','Soft tissue between toes')
+action(feet,'Action','toeGather','Draw toes together')
 action(feet,'Action','toeLift','Lift toes')
 angle(feet,'Ankle','ankleFlex','Dorsiflexion',-48,27)
 angle(feet,'Ankle','ankleRoll','Inversion',-20,32)
@@ -68,15 +75,23 @@ angle(feet,'Sole','metatarsalFan','Metatarsal fan',-2,7)
 action(feet,'Sole','padCompression','Pad loading')
 action(feet,'Sole','plantarFolds','Flexion creases')
 shape(feet,'Ankle','ankleWidth','Width',-15,18)
+shape(feet,'Ankle','ankleOffset','Ankle side offset',-5,5,'mm',.1)
 shape(feet,'Ankle','ankleDepth','Depth',-15,18)
 shape(feet,'Ankle','ankleBone','Ankle bones',-2,2.5,'mm',.1)
 shape(feet,'Sole','forefootWidth','Ball width',-14,16)
 shape(feet,'Sole','forefootTaper','Forefoot taper',-15,14)
+shape(feet,'Sole','innerBall','Inner ball fullness',-4,5,'mm',.1)
+shape(feet,'Sole','outerBall','Outer ball fullness',-4,5,'mm',.1)
+shape(feet,'Sole','instepFullness','Instep fullness',-5,7,'mm',.1)
 shape(feet,'Sole','ballDepth','Ball depth',-16,20)
 shape(feet,'Sole','heelWidth','Heel width',-18,20)
 shape(feet,'Sole','heelDepth','Heel projection',-5,7,'mm',.1)
 shape(feet,'Sole','archHeight','Arch height',-5,11,'mm',.1)
 shape(feet,'Sole','archWidth','Midfoot width',-14,16)
+shape(feet,'Sole','archBend','Midfoot side offset',-5,5,'mm',.1)
+shape(feet,'Sole','toeWebDepth','Toe web depth',-4,7,'mm',.1)
+shape(feet,'Sole','toePacking','Close-set toes',0,100)
+shape(feet,'Sole','toeJointFullness','Toe joint fullness',-1,2.5,'mm',.1)
 shape(feet,'Sole','toeSpacing','Toe spacing',0,2.8,'mm',.1)
 for(const [i,id] of toes.entries()){
   const group=labels[i+5]
@@ -89,7 +104,37 @@ for(const [i,id] of toes.entries()){
 for(const [i,id] of [...fingers,...toes].entries()){
   const group=labels[i],area=i<5?hands:feet
   shape(area,group,id+'Length','Length',-22,24)
+  if(area===hands){
+    if(i){
+      shape(hands,group,id+'PipPosition','PIP position',-5,5,'mm',.1)
+      shape(hands,group,id+'DipPosition','DIP position',-5,5,'mm',.1)
+    }else shape(hands,group,'thumbIpPosition','IP position',-5,5,'mm',.1)
+  }else{
+    shape(feet,group,id+'Heading','Resting angle',i===5?-8:-5,i===5?10:5,'°',.1)
+    shape(feet,group,id+'TipHeading','Tip angle',-18,18,'°',.1)
+    if(i===5){
+      shape(feet,group,'bigtoeProminence','Inner prominence',-1.5,4,'mm',.1)
+      shape(feet,group,'bigtoeRestRoll','Resting roll',-10,10,'°',.1)
+    }
+  }
   shape(area,group,id+'Width','Width',-20,20)
+  if(area===hands){
+    shape(hands,group,id+'ShaftWidth','Shaft width',-20,16)
+    shape(hands,group,id+'JointWidth',i?'PIP width':'IP width',-16,18)
+    if(i){
+      shape(hands,group,id+'DistalJointWidth','DIP width',-16,18)
+      shape(hands,group,id+'JointBias','Joint bias toward little finger',-10,10)
+      shape(hands,group,id+'PipDefinition','PIP definition',0,100)
+    }
+  }else{
+    shape(feet,group,id+'ShaftWidth','Shaft width',-18,24)
+    shape(feet,group,id+'JointWidth','Joint width',-18,24)
+    shape(feet,group,id+'JointHeight','Joint crest height',-1.5,2.5,'mm',.1)
+    shape(feet,group,id+'JointShift','Crest toward little toe',-2.5,2.5,'mm',.1)
+    shape(feet,group,id+'JointTilt','Inner shoulder lift',-3.5,3.5,'mm',.1)
+    shape(feet,group,id+'PulpWidth','Tip fullness',-20,32)
+    shape(feet,group,id+'PulpBias','Tip bias toward little toe',-20,20)
+  }
   shape(area,group,id+'Depth','Depth',-18,22)
   shape(area,group,id+'Taper','Tip taper',-18,24)
   shape(area,group,id+'Offset','Side offset',i<5?-3:-1.5,i<5?3:1.5,'mm',.1)
@@ -114,7 +159,7 @@ export const digitPresets={
   pointed:{area:feet,label:'Point',values:{ankleFlex:-35,ballFlex:-6,toeCurl:14}},
   ballet:{area:feet,label:'Turn out',values:{ankleTurn:21,ankleFlex:-6,ballFlex:8}}
 }
-addNailControls({shape,angle,feet,toes,labels,action,digitControls})
+addNailControls({shape,angle,hands,fingers,feet,toes,labels,action,digitControls})
 const keys=Object.fromEntries(digitControls.map(c=>[c.id,c]))
 export function controlsFor(settings,side,kind){
   const values=Object.create(null)
@@ -122,7 +167,7 @@ export function controlsFor(settings,side,kind){
   let active=false
   for(const id in keys){
     const c=keys[id]
-    if((c.plate?'plates':c.kind)!==kind)continue
+    if((c.fingerPlate?'fingerPlates':c.plate?'plates':c.kind)!==kind)continue
     const raw=local?.[id]??settings?.[id]
     const v=Number.isFinite(raw)?Math.min(c.max,Math.max(c.min,raw)):0
     values[id]=v

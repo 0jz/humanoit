@@ -1,5 +1,6 @@
 import {strFromU8,strToU8,zipSync} from 'fflate'
 import {N,stride,accentMask} from '../curves.js'
+import {guideRootLengths,rootMaterial,rootPigmentGLSL} from '../root-pigment.js'
 import {detailOrder} from './render-geometry.js'
 import {hairGLSL} from './optics.js'
 import {scalpOrigin} from '../scalp-field.js'
@@ -8,6 +9,8 @@ import {scalpOrigin} from '../scalp-field.js'
 // duplicate 5.76 MB of floating point offsets on a 20k-fiber groom.
 const bindings=`
 // Frame columns are N, B, T. p and center are head-local metres.
+// When guideWidths is present, multiply each detail radius by
+// guideWidths[links[fiber]]. Card coverage remains independent.
 vec3 lockOffset(vec3 p, vec3 center, mat3 frame){
   return (p-center)*frame;
 }
@@ -97,6 +100,10 @@ export function buildRuntimeZip({files,bake,fibers,scalp}){
   if(fibers.shade)add('shade',fibers.shade,'f32',count)
   if(fibers.sourceLocks)add('sourceLocks',fibers.sourceLocks,'i32',count)
   add('guideDye',accentMask(recipe.groom).subarray(0,guides),'f32',guides)
+  const roots=guideRootLengths(recipe.groom)
+  if(roots)add('guideRootLengths',roots.subarray(0,guides),'f32',guides)
+  const widths=recipe.groom.guideWidths
+  if(widths?.some(v=>v!==100))add('guideWidths',Float32Array.from(widths.slice(0,guides),v=>v*.01),'f32',guides)
   const order=detailOrder(bake,fibers)
   add('detailOrder',order,'u16',order.length)
   for(const name of ['centers','axes','tangents','normals','binormals'])
@@ -130,6 +137,7 @@ export function buildRuntimeZip({files,bake,fibers,scalp}){
       fiber:'fiberLocks[i] * stations + j',vertex:'cards.lockIds[v] * stations + cards.stations[v]',
       chain:'fiber -> fine lock -> parent -> representative fine lock'},
     kinds:frames.kinds,strips:cards.cards,arrays,
+    pigment:rootMaterial(recipe.groom),
     exposure:addExposure(add,bake.exposure,count),
     scalp:scalp?{array:add('scalp',scalp.data,'u8',scalp.h,scalp.w),format:'R8_UNORM',
       center:scalpOrigin,radiusScale:.2,projection:'equirectangular, +Z at u=0.5, +Y at v=1'}:undefined,
@@ -140,7 +148,7 @@ export function buildRuntimeZip({files,bake,fibers,scalp}){
       sheen:arrays.sheen?['128/255 + tangentN','128/255 + tangentB','coherence','ambient reach']:undefined}
   }
   result['locks/manifest.json']=strToU8(JSON.stringify(manifest))
-  result['locks/hair.glsl']=strToU8(bindings+hairGLSL)
+  result['locks/hair.glsl']=strToU8(bindings+hairGLSL+(manifest.pigment?rootPigmentGLSL:''))
   return zipSync(result,{level:1})
 }
 

@@ -63,13 +63,13 @@ export function digitSurface(body,area,side,id){
   return rigParts(body)[area+side].digits.find(d=>d.id===id)
 }
 
-function sweep(edges,p,axis,plane,across,up){
-  const result=[{min:Infinity,max:-Infinity},{min:Infinity,max:-Infinity}],directions=[across,up]
+function sweep(edges,p,axis,plane,...directions){
+  const result=directions.map(()=>({min:Infinity,max:-Infinity}))
   for(let i=0;i<edges.length;i+=2){
     const a=edges[i],b=edges[i+1],x=project(p,a,axis)-plane,y=project(p,b,axis)-plane
     if(x*y>0||Math.abs(x-y)<1e-10)continue
     const t=x/(x-y)
-    for(let k=0;k<2;k++){
+    for(let k=0;k<directions.length;k++){
       const v=directions[k],u=(1-t)*project(p,a,v)+t*project(p,b,v)
       const r=result[k]
       if(u<r.min){r.min=u;r.lo={a,b,t}}
@@ -79,6 +79,35 @@ function sweep(edges,p,axis,plane,across,up){
   return result
 }
 const joint=i=>({joint:i}),vertex=i=>({a:i})
+
+// Measure across the finger's own lateral axis in each neutral section.
+// Bisect the hinge tangents at the PIP so resting flexion cannot turn a
+// perpendicular width into a longer, oblique slice through the joint.
+function measureFingerWidths(m,site,{id,chain,edges},metrics){
+  const [base,pip,dip]=chain.map(i=>point(m.restJoints,i))
+  const incoming=pip.clone().sub(base).normalize()
+  const outgoing=dip.clone().sub(pip).normalize()
+  const rotation=new Quaternion().fromArray(m.restRotations,4*chain[1]).normalize()
+  const lateral=new Vector3(0,0,site.sign).applyQuaternion(rotation)
+  function width(name,label,center,axis){
+    const across=lateral.clone().addScaledVector(axis,-lateral.dot(axis))
+    let mm=null,path=[]
+    if(axis.lengthSq()&&across.lengthSq()>1e-10){
+      const [r]=sweep(edges,m.restPositions,axis,center.dot(axis),across.normalize())
+      if(r.lo&&r.hi&&r.max>r.min){
+        mm=(r.max-r.min)*1000
+        path=[r.lo,r.hi]
+      }
+    }
+    metrics[name]={id:id+name,label,mm,path}
+    return mm
+  }
+  const hinge=incoming.lengthSq()&&outgoing.lengthSq()?incoming.add(outgoing).normalize():new Vector3()
+  const joint=width('PipWidth','PIP width',pip,hinge)
+  const shaft=width('MidShaftWidth','shaft width',pip.clone().lerp(dip,.5),outgoing)
+  return joint!=null&&shaft!=null?joint/shaft:null
+}
+
 function readDigit(m,site,d){
   const {id,chain,vertices,edges,label}=d
   const last=chain.at(-1),p=m.restPositions,j=m.restJoints
@@ -110,11 +139,13 @@ function readDigit(m,site,d){
     const r=section[k]
     add(which,sizes[k]==null?null:sizes[k]*1000,r.lo?[r.lo,r.hi]:[])
   }
-  return {id,label,chain,tip,segments,metrics}
+  const row={id,label,chain,tip,segments,metrics}
+  if(site.hand&&chain.length===3)row.pipToShaft=measureFingerWidths(m,site,d,metrics)
+  return row
 }
 export function sampleMetric(b,m,area,side,id){
   const s=rigParts(b)[area+side]
-  const d=s.digits.find(x=>id===x.id+'Length'||id===x.id+'Width'||id===x.id+'Depth')
+  const d=s.digits.find(x=>id.startsWith(x.id))
   if(d)return readDigit(m,s,d).metrics[id.slice(d.id.length)]
   return measureExtremity(b,m,area,side).overall.find(r=>r.id===id)
 }
@@ -159,14 +190,20 @@ export function markerPosition(m,sample){
   const a=point(m.positions,sample.a)
   return sample.b===undefined?a:a.lerp(point(m.positions,sample.b),sample.t)
 }
-export function measurementCSV(b,m){
-  const lines=['Area,Side,Region,Metric,Millimetres,Control']
-  const emit=(r,description,metric,item)=>lines.push([r.area,r.side,description,metric,item.mm?.toFixed(4)??'',item.control?.id??''].join(','))
+export function measurementCSV(b,m,{fingerWidths=false}={}){
+  const extra=fingerWidths?',PIP width (mm),Mid-shaft width (mm),PIP to shaft ratio':''
+  const lines=['Area,Side,Region,Metric,Millimetres,Control'+extra]
+  const emit=(r,description,metric,item,row)=>{
+    const cells=[r.area,r.side,description,metric,item.mm?.toFixed(4)??'',item.control?.id??'']
+    if(fingerWidths)cells.push(row?.metrics.PipWidth?.mm?.toFixed(4),
+      row?.metrics.MidShaftWidth?.mm?.toFixed(4),row?.pipToShaft?.toFixed(4))
+    lines.push(cells.join(','))
+  }
   for(const area of ['Hands','Feet'])for(const side of ['left','right']){
     const r=measureExtremity(b,m,area,side)
     for(const overall of r.overall)emit(r,'Overall',overall.label,overall)
     for(const row of r.rows){
-      for(const [name,v] of Object.entries(row.metrics))emit(r,row.label,name,v)
+      for(const name of ['Length','Width','Depth'])emit(r,row.label,name,row.metrics[name],name==='Width'?row:null)
       row.segments.forEach((mm,i)=>emit(r,row.label,'Segment '+(i+1),{mm}))
     }
   }

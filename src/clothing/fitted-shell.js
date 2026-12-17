@@ -1,8 +1,9 @@
 import {Box3,Vector3,Triangle,BufferGeometry,BufferAttribute,DynamicDrawUsage,StaticDrawUsage} from 'three'
 import {ConvexHull} from 'three/examples/jsm/math/ConvexHull.js'
 import {MeshBVH} from 'three-mesh-bvh'
-import {smooth} from '../math/mesh.js'
+import {smooth,normals} from '../math/mesh.js'
 import {bandCoordinate,bandEdge} from './contact.js'
+import {toeEnvelope} from './toe-envelope.js'
 
 const tau=2*Math.PI
 const point=(a,i)=>new Vector3().fromArray(a,i*3)
@@ -375,6 +376,8 @@ export function buildShell(body,patch,settings){
   // existing stitch anchors without touching the fitted buffers or pins.
   function posePreview({left,right}){
     const scratch=patch?new Float32Array(anchor.length):null
+    const bridges={}
+    let knitNormals,welded
     const gap=new Float32Array(count)
     for(let i=0,k=0;i<count;i++,k+=3){
       let offset=0
@@ -387,6 +390,23 @@ export function buildShell(body,patch,settings){
       for(let i=0,k=0;i<count;i++,k+=3){
         const length=Math.sqrt(shade[k]**2+shade[k+1]**2+shade[k+2]**2)||1
         for(let j=k;j<k+3;j++)out[j]+=gap[i]*(shade[j]/=length)
+      }
+      // The lift preview bypasses fitted.update. Rebuild just the moving
+      // toe bridge in preview buffers and ease back onto the saved knit.
+      const sign=frame.airToeSide==='left'?1:frame.airToeSide==='right'?-1:0
+      const offset=sign>0?left:right
+      const amount=smooth(0,.68,frame.airToeAmount??1)
+      if(frame.airToes&&sign&&!ribbon&&offset&&amount){
+        const bridge=bridges[sign]??=toeEnvelope(body,{ref,count,attrs},sign)
+        bridge?.(frame.positions,offset,out,amount)
+        knitNormals??=new Float32Array(shade.length)
+        welded??=geometry.index.array.map(i=>baseVertex[i])
+        normals(out,welded,knitNormals)
+        for(let k=0;k<count*3;k+=3){
+          if(ref[k]*sign<=0||ref[k+1]>.097||ref[k+2]<toePlane-.031)continue
+          const w=amount*smooth(toePlane-.031,toePlane,ref[k+2])
+          for(let j=k;j<k+3;j++)shade[j]+=w*(knitNormals[j]-shade[j])
+        }
       }
       for(const [a,b] of wrap)for(let j=0;j<3;j++){
         out[3*b+j]=out[3*a+j];shade[3*b+j]=shade[3*a+j]

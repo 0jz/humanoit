@@ -267,7 +267,7 @@ export function createIdentity(b,rig,mesh,archive,editor){
       shapeKey=key
     }
     const posed=options.digits?{...options,angles:digits.angles(options.digits,options.angles,id,options.amount)}:options
-    const rest=joined?b.head.couple(cache,opts.head,!!opts.inspectTeeth):cache
+    const rest=joined?b.head.couple(cache,opts.head,!!opts.inspectTeeth,opts.posePreview?.face):cache
     const out=digits.finish(pose(rest,id,posed),options.digits,{rest,ground:options.ground!==false})
     poseTorso(b,rest,out,preview??options.posePreview)
     return {...out,digits:options.digits,normals:normals(out.positions,b.triangles,normal),restPositions:rest.positions,

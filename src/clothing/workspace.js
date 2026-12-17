@@ -1,11 +1,13 @@
+import {prepareLibrary} from './library-prepare.js'
 import {garmentTests} from './garment-tests.js'
 import {confirmResetTests} from './reset-dialog.js'
-import {supportsTool,damageRegions,surfaceFamily} from './definitions.js'
+import {templates,supportsTool,damageRegions,surfaceFamily,isPullover} from './definitions.js'
 import {committedBody} from '../app/committed-body.js'
 import {hasClothing} from './visibility.js'
 import {garmentProperties} from './properties.js'
 import {fittedBandKeys} from './contact.js'
 import {fittedOutfit} from '../hair-studio/outfit.js'
+import {createLayerLight} from './layer-light.js'
 import {restQueue,waitForEditor} from './rest-fit.js'
 import {canAutoFit} from './cloth-host.js'
 import {settlePattern} from './nedo.js'
@@ -30,6 +32,19 @@ const maxFile=32e6
 // (including the timeline, lab and reset) goes through this same layer.
 export function clothingWorkspace(ctx){
   const records=new Map()
+  const library=prepareLibrary(ctx)
+  const lightLayers=createLayerLight()
+  function shadeOutfit(preview){
+    const parts=instances().map(({instance:{group},item})=>({
+      type:item.type,mesh:group.children[0],shift:group.position
+    }))
+    if(preview)for(const mesh of preview.group.children){
+      if(!mesh.visible)continue
+      const item=preview.items.find(i=>i.id===mesh.userData.previewGarmentId)
+      if(item)parts.push({type:item.type,mesh,shift:mesh.position})
+    }
+    lightLayers(parts,preview)
+  }
   const hairFit=fittedOutfit(ctx,records)
   const selected=()=>selectedGarment(ctx.s.wardrobe)
   const editing=()=>ctx.s.engine==='epic'&&ctx.tab==='Clothing'
@@ -59,11 +74,14 @@ export function clothingWorkspace(ctx){
   const resting=restQueue({
     instances:()=>instances().filter(({item})=>canAutoFit(item)),
     allowed:()=>shown()&&!ctx.motion.active&&!ctx.motion.dynamic&&!bake&&!previewGroup,
-    busy:()=>publication||ctx.pending||ctx.loading||gestures?.dragging,
+    // Hold completed drapes during a foot lift. Refresh would otherwise
+    // refit the outfit to the inspection pose and replace its preview.
+    busy:()=>publication||ctx.pending||ctx.loading||ctx.footLift?.active||gestures?.dragging,
     async solve(item,snapshot,signal){
       const {positions,stats}=await solveStill(item,snapshot,signal,{interactive:false})
       const result=packDrape(snapshot,positions)
       if(item.pattern)result.backend=stats.backend
+      if(stats.optimizer)result.optimizer=stats.optimizer
       return result
     },
     redraw(item,result){
@@ -133,6 +151,7 @@ export function clothingWorkspace(ctx){
     }
   }
   function clear(){
+    library.clear()
     garmentDrag?.();garmentDrag=null
     hairFit.clear();hairDirty=false
     resting.stop()
@@ -154,7 +173,7 @@ export function clothingWorkspace(ctx){
     return Array.from(records.values()).filter(r=>r.instance.group.visible&&r.item.visible)
   }
   function awake(){
-    if(ctx.bodyPreview||publication||playback())return false
+    if(ctx.bodyPreview||ctx.footLift?.active||publication||playback())return false
     if(!shown()||ctx.motion.active||!records.size||!instances().length)return false
     if(pulled.size||running||gestures?.dragging&&mode!=='slide'||touched||editing()&&ctx.dynamics.recovering())return true
     return !paused&&instances().some(r=>r.instance.active)
@@ -245,6 +264,30 @@ export function clothingWorkspace(ctx){
     }finally{step=0;localGrip=false}
     if(!request){last=0;buttons()}
   }
+  // Only stateless, reconstructible stretch fits can be evicted. Solved
+  // cloth, tests, pins and transient publication records stay untouched.
+  function trimHidden(items){
+    let remaining=24*1024*1024
+    const cold=[]
+    for(const item of items){
+      const r=records.get(item.id)
+      if(!r)continue
+      if(item.visible){r.seen=performance.now();continue}
+      const layer=r.instance
+      if(!templates[item.type]?.stretchFit||layer.rest||item.drape||layer.active||
+         layer.pinIndices?.().length||item.id===selected()?.id||!layer.cloth)continue
+      cold.push(r)
+    }
+    for(const {instance,item} of cold.sort((a,b)=>b.seen-a.seen)){
+      const g=instance.group.children[0]?.geometry
+      if(!g)continue
+      const bytes=Object.values(g.attributes).reduce((n,a)=>n+a.array.byteLength,g.index?.array.byteLength??0)
+      if(bytes<=remaining){remaining-=bytes;continue}
+      instance.group.removeFromParent()
+      instance.dispose()
+      records.delete(item.id)
+    }
+  }
   function update(frame,look,dt,depth=-1){
     const items=ctx.s.engine==='epic'?ctx.s.wardrobe?.items:undefined
     if(!items?.length&&!records.size)return
@@ -290,10 +333,13 @@ export function clothingWorkspace(ctx){
       if(!r){
         const refresh=geometryChanged=>{
           if(records.get(item.id)!==r)return
-          if(geometryChanged)stage.renderer.shadowMap.needsUpdate=true
+          if(geometryChanged){
+            stage.renderer.shadowMap.needsUpdate=true
+            shadeOutfit(stage.model?.preview)
+          }
           stage.render()
         }
-        const instance=createLayer(body,item,frame,layers.length,()=>ctx.model,refresh)
+        const instance=createLayer(body,item,frame,layers.length,()=>ctx.model,refresh,library.read)
         const cached=ctx.saved.find(row=>row.id===ctx.saveId)?.cloth?.find(entry=>entry.id===item.id)
         const previous=publication?.get(item.id)?.instance.rest?.snapshot().preview
         if(previous||cached?.preview)instance.rest?.apply(previous??cached.preview)
@@ -308,7 +354,7 @@ export function clothingWorkspace(ctx){
       // In a static weight test the upper body translates with the root.
       // Keep the fitted top in that frame, without reprojecting its entire
       // mesh. Pinned garments and pattern collisions need the full solve.
-      if(item.type==='sweater'||item.type==='jacket'){
+      if(isPullover(item.type)||item.type==='jacket'){
         if(weightOnly&&r.loadShift&&instance.group.visible&&!instance.active&&!instance.pinIndices().length){
           instance.group.position.subVectors(frame.dynamics.shift,r.loadShift)
           layers.push(instance.cloth)
@@ -332,11 +378,15 @@ export function clothingWorkspace(ctx){
       if(instance.cloth)layers.push(instance.cloth)
     }
     if(animated)return underLayer(look,items)
+    if(!publication&&!ctx.motion.active&&!running&&!bake&&!dt&&!gestures?.dragging)trimHidden(items)
+    shadeOutfit()
     schedule()
     if(!publication&&look.hair==='studio'&&!look.bodyEditing&&(!dt||!request))hairFit.remember(frame)
     return underLayer(look,items)
   }
-  function previewSurface(surface){
+  // A foot lift keeps ctx.model in the authored pose. Knit anchors must
+  // sample the positions and normals of the displayed pose instead.
+  function previewSurface(surface,pose=ctx.model){
     const loose=[]
     const shells=surface.pose&&!garmentDrag?new Map():null
     for(const {instance} of instances()){
@@ -348,7 +398,7 @@ export function clothingWorkspace(ctx){
     }
     if(loose.length){
       garmentDrag??=garmentPreview(ctx.body,ctx.model,surface.base,loose,shells)
-      garmentDrag(surface,ctx.model)
+      garmentDrag(surface,pose)
     }
   }
   function detachPreview(){
@@ -375,7 +425,9 @@ export function clothingWorkspace(ctx){
     // this derived visibility out of project data and undo history.
     if(look.clothing!==false&&!hasClothing(ctx.s))look={...look,clothing:false}
     if(look.bodyEditing)return underLayer(look,ctx.s.wardrobe?.items??[])
-    garmentDrag?.();garmentDrag=null
+    // During publication the original garments are detached. Their
+    // preview bindings still belong to the pose we are about to restore.
+    if(!publication){garmentDrag?.();garmentDrag=null}
     const preview=frame.preview
     if(!publication&&gestures?.dragging&&((preview||ctx.motion.active)&&!movingTest()||
       previewGroup!==preview?.group||!selected()?.visible||look.clothing===false))gestures.cancel()
@@ -399,6 +451,7 @@ export function clothingWorkspace(ctx){
       if(movingTest())updateGrip(frame,look)
       else if(ctx.s.wardrobe?.items.some(i=>surfaceFamily(i)==='jewelry')||
         Array.from(records.values()).some(r=>surfaceFamily(r.item)==='jewelry'))update(frame,look,0)
+      if(previewGroup.visible)shadeOutfit(preview)
       return underLayer(look,preview.items)
     }
     const time=ctx.motion.active?ctx.motion.time:null
@@ -635,6 +688,8 @@ export function clothingWorkspace(ctx){
       if(running){running=false;paused=false}
     }
     if(!supportsTool(item,mode)||!item?.visible||playback()&&!ctx.motion.clothing)mode='select'
+    // A saved project can reach the grip tools without visiting the library.
+    if(visible&&item.visible&&item.type==='stocking'&&(changed||toolbar.hidden))library.warmStockings(ctx.s.wardrobe.items)
     toolbar.hidden=!visible
     const next=split?{id:item.id,region:item.region}:null
     if(highlight?.id!==next?.id||highlight?.region!==next?.region){
@@ -645,7 +700,10 @@ export function clothingWorkspace(ctx){
     buttons()
   }
   function attach(){
-    if(!toolbar)mount()
+    if(!toolbar){
+      mount()
+      window.addEventListener('humanoit-companion-changed',()=>resting.schedule())
+    }
     if(stage===ctx.stage)return
     stage?.onRender.delete(drawPins)
     stage?.onUpdate.delete(onFrame)
@@ -715,7 +773,7 @@ export function clothingWorkspace(ctx){
       }
     }catch(e){ctx.error(e)}
   }
-  const ui={attach,clear,sync,instances,previewSurface,bakeDrape,ribbonHeight,committed,animateGrip,
+  const ui={attach,clear,sync,prepareCard:library.connect,instances,previewSurface,bakeDrape,ribbonHeight,committed,animateGrip,
     hasDraft:tests.hasDraft,confirmReplace:tests.confirmReplace,clearTests:tests.clearTests,
     damageStatus:tests.damageStatus,bakeDamage:tests.bakeDamage,restoreIntact:tests.restoreIntact,
     contactLayer(id){

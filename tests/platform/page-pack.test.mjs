@@ -36,9 +36,29 @@ test('embedded readers deny missing, invalid and unknown files without forwardin
   assert.throws(()=>packFetch('https://outside.test/epic/form-v1.bin'))
   assert.throws(()=>packFetch('/epic/form-v1.bin',{method:'POST'}))
   assert.throws(()=>packFetch('/api/humanoit/grooms?file=private'))
-  assert.deepEqual(await (await packFetch('/api/humanoit/grooms')).json(),[])
+  assert.equal((await packFetch('/api/humanoit/grooms')).status,404)
   await assert.rejects(packFetch('/api/humanoit/grooms',{signal:AbortSignal.abort()}),{name:'AbortError'})
   reader.close()
   await assert.rejects(packFetch('/epic/form-v1.bin'),/closed/)
   assert.equal(request.mock.callCount(),0)
+})
+
+test('blocked registration uses the page reader only when no old worker controls the editor',async t=>{
+  const {controlPack}=await import('../../src/platform/web/pack-control.js')
+  const origin='https://editor.test'
+  const denied=new DOMException('Registration denied','SecurityError')
+  const sw={controller:null,register:async()=>{throw denied}}
+  const before=Object.getOwnPropertyDescriptor(navigator,'serviceWorker')
+  Object.defineProperty(navigator,'serviceWorker',{configurable:true,value:sw})
+  globalThis.location=new URL(origin+'/editor')
+  t.after(()=>{
+    if(before)Object.defineProperty(navigator,'serviceWorker',before)
+    else delete navigator.serviceWorker
+    delete globalThis.location
+  })
+  assert.equal(await controlPack(),null)
+  sw.controller={scriptURL:origin+'/pack-worker.js'}
+  await assert.rejects(controlPack(),{name:'SecurityError'})
+  sw.controller={scriptURL:origin+'/other.js'}
+  await assert.rejects(controlPack(),/Unexpected service worker/)
 })

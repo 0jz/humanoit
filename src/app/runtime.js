@@ -1,10 +1,8 @@
 import {starter} from '../content/starter.js'
 import {dnaKind,readIdentity,fingerprint} from '../epic/identity-files.js'
 import {prepareEyeSurfaces} from '../portrait/eye-accessories.js'
-import {prepareHeadMaterials} from '../portrait/head-material.js'
 import {prepareMakeup} from '../portrait/makeup-material.js'
 import {prepareLookEyes} from '../portrait/eye-atlas.js'
-import {prepareEpicGroom} from '../hair-studio/epic-grooms.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
 import {petiteCard} from '../survey/petite-fit.js'
 import {hasRegions} from '../head/regions.js'
@@ -21,6 +19,7 @@ const slots=['outer','bottom','head']
 const creatorSource=(file,s)=>s.engine==='epic'&&(file?.kind==='preset'||file?.kind==='archive'||
   file?.kind==='blend'||s.attachments?.body?.format==='creator-body'||s.layers?.length>0)
 const adapt=(body,file)=>file?{...body,evaluate:file.evaluate}:body
+const missingAthletic='This project needs Athletic shape. Restore your licensed Athletic.body file in ~/Humanoit/PrivateAssets/Epic/BodySources/ and reload the editor.'
 const engineData={}
 export async function engineFor(key,progress){
   if(!engineData[key])engineData[key]=(async()=>{
@@ -71,7 +70,7 @@ export function bindRuntime(ctx){
   const designKey=(id,raw)=>'base/'+id+(raw?'/'+JSON.stringify(raw):'')
   async function baseFile(id,engine,sourceRaw){
     if(id===athleticKey)return asset(id,async()=>{
-      if(!engine.athletic)throw Error('This blend requires the local Athletic body data.')
+      if(!engine.athletic)throw Error(missingAthletic)
       const name='Athletic'
       const file=await readIdentity(engine.root,'body',engine.athletic,{name,format:'creator-body'})
       return {...file,id,name}
@@ -176,11 +175,11 @@ export function bindRuntime(ctx){
   ctx.prepareBlend=prepareBlend
   ctx.openIdentity=async s=>{
     const engine=await engineFor(s.engine)
+    // Check saved dependencies before replacing the active project or its blend plan.
+    if(s.engine==='epic'&&!engine.athletic&&(s.detail?.muscleDefinition||
+      s.layers?.some(layer=>layer.sources?.some(row=>row.key===athleticKey))))throw Error(missingAthletic)
     const file=await identity(s,engine)
-    if(s.engine==='epic'&&s.detail?.muscleDefinition&&!engine.athletic)
-      throw Error('This project requires the local Athletic body data.')
-    await Promise.all([prepareEyeSurfaces(s.look),prepareLookEyes(s.look),prepareMakeup(s.look.creatorMakeup),
-      prepareEpicGroom(s.look.groom?.cut),s.engine==='epic'?prepareHeadMaterials():null])
+    await Promise.all([prepareEyeSurfaces(s.look),prepareLookEyes(s.look),prepareMakeup(s.look.creatorMakeup)])
     if(hasRegions(s.head)||creatorSource(file,s))await engine.root.head?.enableCreator()
     ctx.s=s;ctx.runtime=engine;ctx.library=engine.library
     ctx.file=file;ctx.body=adapt(engine.root,file)

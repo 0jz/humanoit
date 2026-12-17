@@ -12,6 +12,12 @@ const groups={
     ['skinBodyTexture','Body texture index',2,'Choose a body normal and cavity set independently of body shape.',0,8,1,''],
     ['skinBodyDefinition','Texture strength',100,'Adjust Studio body normals and cavity shading. Zero restores the procedural surface. The mesh stays unchanged.',0,200]
   ],
+  'Body pigmentation':[
+    ['skinPatchTone','Pigment patches',0,'Irregular lighter and darker areas on the body, independent of pores and freckles.'],
+    ['skinPatchFlush','Uneven flush',0,'Local warmth and pallor below the neck, separate from the base tone.'],
+    ['skinPatchSize','Patch size',8,'Spacing of the broadest pigment variation in the resting skin.',3,24,1,'mm'],
+    ['skinPatchSeed','Patch pattern',0,'Choose a repeatable arrangement without changing body shape.',0,99,1,'']
+  ],
   'Pigment':[
     ['skinMelanin','Melanin',0,'Lighten or deepen the base tone through epidermal absorption.',-100],
     ['skinPheo','Pheomelanin',18,'Shift the pigment mix from brown-black toward red-yellow.'],
@@ -114,12 +120,12 @@ export function readSkin(look){
   for(const c of skinControls){
     const v=look[c.id]
     result[c.id]=Number.isFinite(v)?Math.max(c.min,Math.min(c.max,v)):c.default
-    if(c.id==='skinBodyTexture')result[c.id]=Math.round(result[c.id])
+    if(c.id==='skinBodyTexture'||c.id==='skinPatchSeed')result[c.id]=Math.round(result[c.id])
   }
   return result
 }
 export function applyFinish(look,key){
   // Leave the individual's underlying complexion and optical profile alone.
-  for(const g of skinGroups)if(!['Library detail','Body detail','Photo detail','Pigment','Subsurface scattering'].includes(g.name))
+  for(const g of skinGroups)if(!['Library detail','Body detail','Body pigmentation','Photo detail','Pigment','Subsurface scattering'].includes(g.name))
     for(const c of g.controls)look[c.id]=finishes[key]?.[c.id]??c.default
 }

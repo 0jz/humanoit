@@ -5,7 +5,7 @@ import {takeTrack,bakeFaceKeys} from './take.js'
 import {openBake} from '../dynamics/cache.js'
 import {Vector3} from 'three'
 import {poseFromFit} from '../head/index.js'
-import {readClip} from './clip.js'
+import {loadClip} from './clip.js'
 import {seatedTrack} from './sitting.js'
 import {animateIdentity} from './frame.js'
 import {createDynamics} from '../dynamics/engine.js'
@@ -17,7 +17,7 @@ import {N} from '../hair-studio/curves.js'
 
 export async function sittingSection(input){
   const {body,model,state,items,fit,cuff,db,tracks,stride,groom,take}=input
-  const clip=take?await takeTrack(take,tracks):seatedTrack(tracks.Sitting,await readClip('Idle',tracks.Idle))
+  const clip=take?await takeTrack(take):seatedTrack(tracks.Sitting,await loadClip('Idle'))
   body.head={rawControls:db.raw,previewPose:settings=>poseFromFit(db,body.anchor,settings,fit)}
   for(const cages of [model.rest.breastCages,model.rest.gluteCages]){
     for(const cage of cages??[]){

@@ -1,5 +1,8 @@
 import {cell} from '../contact.js'
+import {headwearGLSL} from '../headwear.js'
+import {scalpProjectionGLSL} from '../scalp-field.js'
 import {N} from '../curves.js'
+import {rootPigmentGLSL} from '../root-pigment.js'
 import {blockSize,blocksPerFiber} from './view-bins.js'
 import {hairGLSL} from './optics.js'
 import {supportGLSL,spanGLSL} from './support.js'
@@ -12,6 +15,7 @@ uniform sampler2D framesMap,skinRadius;
 uniform highp sampler3D bodyField;
 uniform bool checkBody,checkScalp;
 uniform vec3 skinOrigin,fieldOrigin,fieldSize;
+${headwearGLSL}
 
 vec3 unitOr(vec3 v,vec3 fallbackAxis){
   float d=dot(v,v);
@@ -43,15 +47,15 @@ vec3 drape(vec3 p){
   return p;
 }
 #endif
+${scalpProjectionGLSL}
 vec3 clearSurface(vec3 p,float station){
   if(station<.5)return p;
   p=drape(p);
   vec3 r=p-skinOrigin;
   float len=length(r);
   if(!checkScalp||len>.2||len<1.e-6||r.y<-.135)return p;
-  vec2 uv=vec2(.5+atan(r.x,r.z+.0000001)/6.2831853,.5+atan(r.y,length(r.xz))/3.14159265);
-  float radius=.2*textureLod(skinRadius,uv,0.).r+mix(.00055,.0028,smoothstep(0.,4.,station));
-  return p+r*max(0.,radius/len-1.);
+  float clearance=mix(.00055,.0028,smoothstep(0.,4.,station));
+  return projectScalp(p,r,len,clearance);
 }
 vec3 deformed(vec4 point, int lock, out mat3 basis){
   #ifdef GAME_POSE
@@ -79,8 +83,27 @@ uniform bool showLocks;
 vec3 palette(float id){
   return .52+.45*cos(id*2.39996+vec3(0.,2.1,4.2));
 }
-vec3 pigment(float t,float weight){
-  return mix(tint,accent,weight*smoothstep(.14,.44,t));
+`
+const pigment=`
+${rootPigmentGLSL}
+uniform sampler2D arcMap;
+uniform vec2 rootSpan;
+uniform vec3 rootDye;
+vec3 pigment(float t,float weight,int id,int j,float bend,float seed){
+  // Negative span preserves the original accent ramp. With guide paint,
+  // unpack both the length and accent from the existing weight channel.
+  if(rootSpan.x<0.)return mix(tint,accent,weight*smoothstep(.14,.44,t));
+  vec2 span=rootSpan;
+  if(weight<0.){
+    float code=-weight-1.;
+    span.x=floor(code/4096.)*(.12/4095.);
+    weight=mod(code,4096.)/4095.;
+  }
+  if(span.x==0.)return mix(tint,accent,weight);
+  float arc=texelFetch(arcMap,ivec2(j,id),0).r;
+  if(bend>0.)arc=mix(arc,texelFetch(arcMap,ivec2(max(0,j-1),id),0).r,.5*bend);
+  float grow=hairGrowth(span,arc,float(id),seed);
+  return hairPigment(tint,accent,weight,rootDye,grow);
 }
 `
 const attributes=`
@@ -100,6 +123,7 @@ ${deform}
 ${attributes}
 ${cardVaryings}
 ${common}
+${pigment}
 uniform sampler2D visibilityMap,sheenMap;
 #ifdef SECTIONS
 uniform sampler2D represented;
@@ -155,7 +179,7 @@ void main(){
     residual=1.;
   #endif
   float seed=fract(.61803399*lockId);
-  illumination=hairLighting(pigment(strip.z,dyeWeight),tangent,radial,v,l,
+  illumination=hairLighting(pigment(strip.z,dyeWeight,id,int(path.w),0.,.5),tangent,radial,v,l,
     finish.y,finish.z,finish.w,strip.z,seed,silk.b,.5,reach);
   vec3 h=.5*(l+v);
   float slope=-dot(h,tangent)*dot(h,width-tangent*dot(tangent,width));
@@ -233,6 +257,7 @@ void main(){
 export const detailVertex=`
 ${deform}
 ${common}
+${pigment}
 #ifdef SECTIONS
 ${bendGLSL}
 #else
@@ -351,6 +376,9 @@ void main(){
   vec3 side=unitOr(cross(dir,v),frame[0]);
   float t=(float(j)-.5*bend)/${N-1}.;
   float px=.5*viewportHeight*projectionMatrix[1][1]/(isOrthographic?1.:max(.001,-mv.z));
+  // Only the integer part identifies the lock for motion, dye and light.
+  float localWidth=fract(detail.x)*2.56;
+  if(localWidth>0.)radiusScale*=localWidth;
   float radius=finish.x*radiusScale*px*hairStrandTaper(t);
   float edge=(gl_VertexID%2==0?-1.:1.)*(radius+.72);
   edgeRadius=vec2(edge,radius);
@@ -363,8 +391,8 @@ void main(){
   vec4 silk=texelFetch(sheenMap,ivec2(j,id),0);
   tangent=hairSheenTangent(silk,frame,tangent);
   reach=hairSheenVisibility(silk,reach);
-  float seed=mix(fract(detail.x*.61803399),detail.y,.4);
-  vec3 c=hairLighting(pigment(t,dyeWeight),tangent,normalVS,v,l,
+  float seed=mix(fract(float(id)*.61803399),detail.y,.4);
+  vec3 c=hairLighting(pigment(t,dyeWeight,id,j,bend,detail.y),tangent,normalVS,v,l,
     finish.y,finish.z,finish.w,t,seed,silk.b,.76,reach);
   float facing=dot(normalVS,v);
   #ifdef SECTIONS
@@ -377,7 +405,7 @@ void main(){
     float opacity=mix(.18+.82*smoothstep(-.44,.09,facing),1.,smoothstep(.54,.86,t));
   #endif
   float fiberGain=mix(.46,1.77,detail.y);
-  strandColor=vec4(showLocks?palette(detail.x):power*c*fiberGain,fade*opacity*hairStrandOpacity(t,seed));
+  strandColor=vec4(showLocks?palette(float(id)):power*c*fiberGain,fade*opacity*hairStrandOpacity(t,seed));
 }
 `
 export const detailFragment=`

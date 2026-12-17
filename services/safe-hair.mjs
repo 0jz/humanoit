@@ -16,8 +16,11 @@ async function run(python,home,raw,job,signal){
   const cwd=await mkdtemp(join(tmpdir(),'humanoit-safe-hair-'))
   try{
     await writePortrait(cwd,raw,signal)
+    // Older workers ignore this variable and still return plain SHF1.
+    const options=hairWorkerOptions(cwd,python)
+    options.env.HUMANOIT_HAIR_PIGMENT='1'
     const proc=execute(python,['-IBu',hairWorker,home],{
-      ...hairWorkerOptions(cwd,python),signal,timeout:20*60*1000,
+      ...options,signal,timeout:20*60*1000,
     })
     let edge,rejection
     createInterface({input:proc.child.stdout}).on('line',line=>{
@@ -34,7 +37,7 @@ async function run(python,home,raw,job,signal){
       if(rejection)throw new SolveError(rejection)
       throw error
     }
-    return await readStrandResult(cwd,edge)
+    return await readStrandResult(cwd,edge,true)
   }finally{
     await rm(cwd,{recursive:true,force:true})
   }
@@ -70,17 +73,24 @@ export function safeHairService(external){
     }).finally(()=>{active=null})
     return {task}
   }
-  async function poll({task}={}){
+  async function poll({task,pigment}={}){
     const job=jobs.get(task)
     if(!job)throw Error('Unknown or expired SAFE-Hair job. Choose the portrait again.')
     if(job.error)throw Error(job.error)
+    // Only v1-aware clients request the optional evidence. Reuse the
+    // same immutable solve on resume, including from an older editor.
+    if(job.bytes?.legacySize&&pigment!==1){
+      const bytes=job.bytes.subarray(0,job.bytes.legacySize)
+      if(Number.isFinite(job.bytes.edge))bytes.edge=job.bytes.edge
+      return bytes
+    }
     return job.bytes??job.status
   }
   return {
     get available(){return available()},
     get setupStatus(){
       const state=setup.status()
-      return state.state==='ready'?{...state,notice:hairPackage.notice}:state
+      return state.state==='ready'?{...state,notice:hairPackage.notice,pigment:1}:state
     },
     install:setup.start,start,poll,close:()=>lifetime.abort()
   }

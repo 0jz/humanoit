@@ -1,3 +1,4 @@
+import {fitProfile} from './fit-profile.js'
 import {fitGlutes} from './fit-glutes.js'
 import {fitNeck} from './fit-neck.js'
 import {supportFeet} from './contact.js'
@@ -83,6 +84,11 @@ export async function fitBody(ctx,original,views,modes,progress){
   }
   if(side?.hipFrame&&ctx.body.engine==='epic'&&(modes.includes('body')||glutesOnly)){
     const fit=await fitGlutes(state,ctx.body,side,model,scores,baseline,progress)
+    if(fit){state=fit.state;results.push(fit.info)}
+  }
+  if(ctx.body.engine==='epic'&&modes.includes('body')&&state.custom){
+    await progress('Checking the full profile',true)
+    const fit=await fitProfile(ctx,state,views,baseline,support,progress)
     if(fit){state=fit.state;results.push(fit.info)}
   }
   return {state,results}

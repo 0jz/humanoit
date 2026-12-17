@@ -3,6 +3,11 @@
 .digit-measure .digit-unit{font:11px var(--mono);color:var(--faint)}
 .digit-measure .digit-grid{display:grid;grid-template-columns:minmax(60px,1.22fr) repeat(3,minmax(0,1fr));align-items:center;gap:5px}
 .digit-measure .digit-head{text-align:center;font-size:11px;color:var(--sub)}
+.digit-widths .digit-grid{row-gap:2px}
+.digit-widths .digit-name,.digit-widths .digit-value{line-height:24px;height:24px;padding:0}
+.digit-widths .digit-value:hover{background:var(--soft);color:var(--strong)}
+.digit-widths .digit-ratio{text-align:center;font:12px var(--mono);color:var(--ink)}
+.digit-widths .hint{margin:6px 0 0}
 .digit-value{font:11.5px var(--mono);width:100%;min-width:0;height:27px;border:1px solid var(--line);border-radius:4px;background:var(--fill);color:var(--ink);padding:3px 2px;appearance:textfield;text-align:center}
 .digit-value::-webkit-inner-spin-button,.digit-value::-webkit-outer-spin-button{appearance:none}
 .digit-value.readonly{background:transparent;border-color:transparent;color:var(--sub)}
@@ -18,6 +23,9 @@
 .digit-chain b{font-size:11px}
 .digit-numbers{padding:0 14px 13px}
 .digit-measure .digit-bottom .hint{margin:0}
+.digit-nail-result{font-size:12px;line-height:1.5;color:var(--ink)}
+.digit-nail-result:empty{display:none}
+.digit-nail-result.overlap{color:var(--pg-danger)}
 .overlay .digit-path,.overlay .digit-sample{pointer-events:none;fill:none;stroke:#ffbb88;stroke-width:2;filter:drop-shadow(0 0 2px #261305a0)}
 .overlay .digit-path.right{stroke:#83d5ee}
 .overlay .digit-sample{fill:#fff;stroke:#38261c;stroke-width:1.25}

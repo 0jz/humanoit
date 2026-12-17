@@ -1,6 +1,8 @@
+import {profileOffsets} from '../survey/profile.js'
 import {neckSections} from '../survey/neck.js'
 
 export const sculptOffsets={
+  ...profileOffsets,
   shoulderSpan:['Shoulder breadth',-36,36],shoulderLevel:['Shoulder height',-40,40],neckLift:['Neck height',-22,22],
   ...Object.fromEntries(neckSections.map(([id,label,max,,min=-max])=>[id,[label,min,max]])),
   sternalDrop:['Sternum position',-16,16],pelvisLift:['Pelvis height',-24,24],pelvicSpan:['Pelvis breadth',-26,26],

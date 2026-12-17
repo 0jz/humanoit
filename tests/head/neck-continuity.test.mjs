@@ -30,3 +30,34 @@ for(const pose of ['asianFitted','asianReference','relaxed','a'])test('Neck stay
  }
  assert.ok(drift<.00001,'Neck drift in mm '+drift*1000)
 })
+
+test('face neck fit moves the skull rigidly and fades along the nape before reaching the upper back',()=>{
+  const s=stateFor('asian','epic')
+  const initial=calculate(body,s).restPositions.slice()
+  for(const fit of [{length:-25,width:-12},{length:-32,width:-18},{length:20,width:18}]){
+    s.head.neckFit=fit
+    const after=calculate(body,s).restPositions
+    let count=0
+    for(let i=0;i<anchor.length;i+=3){
+      const x=Math.abs(anchor[i]),y=anchor[i+1],z=anchor[i+2]
+      if(y>1.57&&x<.10){
+        assert.ok(Math.abs(after[i+1]-initial[i+1]-fit.length*.001)<1e-5)
+        assert.ok(Math.abs(after[i]-initial[i])<1e-5)
+        count++
+      }
+      if(y<1.4&&z<-.052||x>.15)for(let k=i;k<i+3;k++)assert.ok(Math.abs(after[k]-initial[k])<1e-5)
+    }
+    assert.ok(count>100)
+    assert.equal(folded(neck,initial,after),false)
+    // Bound the change in neighbouring surface directions across the back.
+    for(let j=0;j<neck.length;j+=3){
+      const i=3*neck[j],k=3*neck[j+1]
+      if(anchor[i+2]>-.045||anchor[i+1]>1.51)continue
+      const length=Math.hypot(...[0,1,2].map(c=>initial[i+c]-initial[k+c]))
+      const shift=Math.abs(after[i+1]-initial[i+1]-after[k+1]+initial[k+1])
+      assert.ok(shift<.55*length+1e-5,'abrupt change at the base of the neck')
+    }
+  }
+  delete s.head.neckFit
+  assert.deepEqual(calculate(body,s).restPositions,initial)
+})

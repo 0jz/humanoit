@@ -19,7 +19,7 @@ export function browStyle(options,m,anatomy){
     // Leave room on the temple for the longest individual strands.
     return {start:3.4*amount('hairStart'),shift:.105*amount('hairApex'),drop:3.15*amount('hairTail'),
       end:(7-4*length)*amount('hairEnd'),head:3.5*amount('hairHead'),peak:3.1*amount('hairPeak'),
-      bend:amount('hairBend'),inner:amount('hairInnerWidth'),middle:amount('hairMidWidth'),outer:amount('hairOuterWidth'),
+      dip:2*amount('hairDip'),bend:amount('hairBend'),inner:amount('hairInnerWidth'),middle:amount('hairMidWidth'),outer:amount('hairOuterWidth'),
       body:amount('hairBodyY'),brush:amount('hairBrush'),tuft:amount('hairTuft'),
       gauge:amount('hairGauge'),fan:amount('hairFan'),spread:amount('hairSpread')}
   })
@@ -30,11 +30,13 @@ function pathX(t,side,b){
   return b.start+b.span*t+a.start*(1-t)+a.end*t
 }
 function pathY(t,side,b){
-  const {shift,drop,head,peak,bend,body}=b.sides[+(side>0)]
+  const {shift,drop,head,peak,bend,body,dip}=b.sides[+(side>0)]
+  // Measure from the first follicles, independently of the arch position.
+  const inner=dip*smooth(.21,.05,t)
   t-=shift*4*t*(1-t)
   const arch=bell((t-.65)/.23)
   const lift=body*3.8*bell((t-.32)/.29)+head*smooth(.55,.02,t)+peak*arch+1.5*bend*(bell((t-.65)/.105)-.55*arch)
-  return browY(t,b.m,side)+lift-drop*smooth(.54,1,t)+.6*arch+.42+b.length*(.58*Math.sin(Math.PI*t)-3.3*smooth(.53,1.04,t))
+  return browY(t,b.m,side)+lift-inner-drop*smooth(.54,1,t)+.6*arch+.42+b.length*(.58*Math.sin(Math.PI*t)-3.3*smooth(.53,1.04,t))
 }
 function width(t,b,side){
   const a=b.sides[+(side>0)]

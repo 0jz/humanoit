@@ -1,5 +1,4 @@
 import {attr,div,h,icon,span} from './ui.js'
-import {isEpicGroom} from '../hair-studio/epic-grooms.js'
 import {researchHair} from '../hair-studio/export-terms.js'
 import {preference} from './preferences.js'
 
@@ -10,7 +9,7 @@ export function assetTerms(ctx){
   const epic=engine==='epic'
   const studio=ctx.stage.figure.studio
   const groom=look.hair==='studio'&&look.groom
-  const portrait=researchHair(groom,studio?.asset)
+  const portrait=researchHair(groom,studio?.asset,studio?.assetId)
   const stocking=look.clothing!==false&&wardrobe?.items.some(item=>item.type==='stocking'&&item.visible!==false)
   const warning=portrait||stocking
   const summary=h('summary','',icon(warning?'TriangleAlert':'FileText',15),
@@ -25,7 +24,6 @@ export function assetTerms(ctx){
   }else row('Body & rig',link('Momentum Human Rig','./body/NOTICE.txt'),' · ',link('Apache 2.0','./body/LICENSE.txt'))
   if(portrait)row('SAFE-Hair',link('Internal noncommercial research only.','./licenses/SAFE-Hair.txt'),
     preference('hideResearchHair')?' Remove this style to export the character.':' Replace this style before commercial use.')
-  else if(groom&&isEpicGroom(groom.cut))row('Hair',link('Epic groom terms','./licenses/Unreal-Engine.txt'))
   if(stocking)row('Stockings','Distribution rights for the detail maps are under review.')
   row('Credits','Check imported clothing, hair and textures separately. ',link('Licenses and credits','./licenses/index.html#exports'))
   const details=h('details','asset-terms',summary,rows)

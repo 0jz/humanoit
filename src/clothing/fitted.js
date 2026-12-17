@@ -240,9 +240,11 @@ export function createFitted(body,initial,options={}){
   function build(shape){
     patch=frame.refinement
     shell=buildShell(body,patch,shape)
-    const reuse=shape.ribbon&&mesh?.material.length===1&&shell.keys.length===1?mesh.material:null
+    // A new pressure patch changes the mesh, not the knit shaders,
+    // textures or live tear atlas. Keep them when the groups still match.
+    const reuse=mesh&&mesh.material.length===shell.keys.length&&
+      shell.keys.every((name,i)=>mesh.material[i].name===name)?mesh.material:null
     clear(!!reuse)
-    if((options.movingToeCap||frame.seated||frame.rightToe)&&!shape.ribbon) shell.caps=[toeEnvelope(body,shell,-1),toeEnvelope(body,shell,1)]
     shell.samples=new Uint8Array(shell.count)
     if(knit){
       shell.attrs.knitMagnitude=new Float32Array(shell.baseVertex.length)
@@ -504,8 +506,13 @@ export function createFitted(body,initial,options={}){
       updateGarmentMaterial(mesh.material[i],item.regions[region].material,{...options,type:item.type,region,diagnostic,legOpacity:item.regions.leg?.material.opacity})
     }
     const dt=clamp(seconds||0,0,.05)
-    if(!shell.base||shell.rest!==frame.restPositions){
+    // A clip can enable toe relaxation without changing seam topology.
+    // Keep the mesh, pin state and damage intact when the mode changes.
+    const bridge=!shape.ribbon&&!!(options.movingToeCap||frame.seated||frame.rightToe||frame.airToes)
+    if(!shell.base||shell.rest!==frame.restPositions||bridge!==!!shell.caps){
       dirty=true
+      if(bridge)shell.caps??=[toeEnvelope(body,shell,-1),toeEnvelope(body,shell,1)]
+      else shell.caps=undefined
       shell.rest=frame.restPositions
       shell.base=shell.fitRest(shell.rest)
       if(shell.caps&&shell.rest)for(const cap of shell.caps)cap?.(shell.rest,stockingClearance*.001,shell.base)
@@ -534,7 +541,7 @@ export function createFitted(body,initial,options={}){
     }
     if(!moved&&!dirty&&!handles.length){bowUpdate();return}
     advance(dt)
-    if(knit)bindTears(mesh.material,knit.runs,options.refresh)
+    if(knit)bindTears(mesh.material,knit.runs,options.refresh,mesh)
     const handleList=pins.length?[...handles,...pins]:handles
     for(let i=0;i<count;i++){
       const k=i*3,x=ref[k],y=ref[k+1],z=ref[k+2]

@@ -1,5 +1,6 @@
 import {sliders,adjusted,protectedPoints,displaced,motionGuard} from '../../precision/solve/parameters.js'
 import {folded} from '../../precision/solve/step.js'
+import {pinned,fitBounds} from '../fit-targets.js'
 import {momentumPoseControls} from '../models.js'
 
 export function faceControls(ctx,state,model,views,scope){
@@ -71,18 +72,24 @@ export function bodyControls(ctx,state,model,views){
   const params=[]
   for(const c of ctx.body.controls){
     const id=c.id
-    if(!ids.has(id)||epic&&state.targets[id]!=null)continue
-    const initial=(model.creatorValues??model.values)[id]
-    const {min,max}=epic?ctx.bounds[id]:c
-    if(!(initial>=min&&initial<=max))continue
+    if(!ids.has(id)||epic&&pinned(state,id))continue
+    const initial=state.targets[id]??(model.creatorValues??model.values)[id]
+    if(!Number.isFinite(initial))continue
+    const {min,max}=epic?fitBounds(initial,ctx.bounds[id]):c
     const unit=epic?Math.min(.35,(max-min)/90):2
     if(unit>0)params.push({id,...bounded(initial,min,max,unit,epic?25:30)})
   }
   return {params,probe:6,penalty:.004,iterations:4,quantum:epic?.5:1,
     change(x){
       const targets={...state.targets}
-      x.forEach((d,i)=>{if(d)targets[params[i].id]=params[i].value(d)})
-      return {...state,targets,solved:x.some(Boolean)?null:state.solved}
+      const estimates={...state.fitTargets}
+      x.forEach((d,i)=>{
+        if(!d)return
+        const p=params[i]
+        targets[p.id]=p.value(d)
+        if(epic)estimates[p.id]=targets[p.id]
+      })
+      return {...state,targets,...(epic&&x.some(Boolean)?{fitTargets:estimates}:{}),solved:x.some(Boolean)?null:state.solved}
     }}
 }
 
@@ -107,15 +114,30 @@ export function poseControls(ctx,state,views,support){
       const start=keys.map(k=>state.angles[k]?.[axis]??0)
       const lo=Math.max(-limit,...start.map(v=>-180-v)),hi=Math.min(limit,...start.map(v=>180-v))
       if(lo<=0&&hi>=0)params.push({lo,hi,set(angles,d){
-        keys.forEach((k,i)=>{
+        keys.forEach(k=>{
           const a=angles[k]=[...(angles[k]??[0,0,0])]
-          a[axis]=+(start[i]+d).toFixed(1)
+          a[axis]=Math.max(-180,Math.min(180,+(a[axis]+d).toFixed(2)))
         })
       }})
     }
   }
   if(epic){
     if([11,12,23,24].every(i=>seen.has(i)))add('spine_04',10)
+    // Sagittal posture is only observed in profile. Counter-rotate the
+    // thighs for pelvic tilt and the ribcage for lumbar bending.
+    if(views.some(v=>v.angle==='Side')&&seen.has(23)&&seen.has(11)){
+      for(const chain of [
+        {pelvis:1,thigh_l:-1,thigh_r:-1,spine_01:-1},
+        {spine_01:.55,spine_02:.45,spine_03:-.65,spine_04:-.35}
+      ]){
+        params.push({lo:-5,hi:5,set(angles,d){
+          for(const [name,weight] of Object.entries(chain)){
+            const a=angles[name]=[...(angles[name]??[0,0,0])]
+            a[2]=Math.max(-180,Math.min(180,+(a[2]+d*weight).toFixed(2)))
+          }
+        }})
+      }
+    }
     if(seen.has(0))add('head',16)
     for(const [i,suffix] of ['_l','_r'].entries()){
       if(mirror&&i)continue

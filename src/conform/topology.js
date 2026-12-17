@@ -1,4 +1,4 @@
-import {epicExportNotice} from '../app/export-notice.js'
+import {epicExportNotice} from '../epic/export-terms.js'
 import {assembly} from '../dna/archive.js'
 import {faceLayout} from '../dna/face.js'
 import {Reader} from '../dna/format.js'

@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {N,stride,accentMask} from '../curves.js'
+import {guideRootLengths,lockRootLengths,packDye} from '../root-pigment.js'
+import {packLockWidth} from '../guide-width.js'
 import {localOffset} from './frames.js'
 import {chordLength} from './support.js'
 import {fiberSeed} from './view-bins.js'
@@ -146,18 +148,34 @@ export function dyeBindings(bake,fibers,card,details){
   const {fiberLocks,rig:{parent},cards:{lockIds}}=bake
   const counts=new Uint32Array(parent.length),sum=new Float32Array(parent.length)
   for(const id of fiberLocks)counts[id]++
-  let previous=null
+  let previous=null,previousRoots,previousWidths
   return s=>{
-    const weights=accentMask(s)
-    if(previous&&weights.every((v,i)=>previous[i]===v))return
-    previous=weights;sum.fill(0)
+    // Width affects the individual fine hairs. The coverage cards and
+    // shadow mesh keep their independent fill, just like global width.
+    const widths=s.guideWidths
+    if(widths?!previousWidths||widths.some((v,i)=>v!==previousWidths[i]):previousWidths){
+      const map=details.maps?.fiberInfo,binding=map??details.geometry.attributes.detail
+      const data=map?map.image.data:binding.array
+      for(let i=0;i<(details.order?.length??fiberLocks.length);i++){
+        const id=details.order?.[i]??i
+        data[i*(map?4:2)]=packLockWidth(fiberLocks[id],widths?.[fibers.ids[id]])
+      }
+      binding.needsUpdate=true
+      previousWidths=widths?.slice()
+    }
+    const weights=accentMask(s),roots=guideRootLengths(s)
+    const sameRoots=roots?previousRoots&&roots.every((v,i)=>previousRoots[i]===v):!previousRoots
+    if(sameRoots&&previous&&weights.every((v,i)=>previous[i]===v))return
+    previous=weights;previousRoots=roots;sum.fill(0)
+    const lengths=lockRootLengths(bake,fibers,roots)
     for(let i=0;i<fiberLocks.length;i++)sum[fiberLocks[i]]+=weights[fibers.ids[i]]
-    for(let i=0;i<sum.length;i++)sum[i]/=counts[i]||1
+    for(let i=0;i<sum.length;i++)sum[i]=packDye(sum[i]/(counts[i]||1),lengths?.[i])
     const a=card.attributes.dyeWeight,b=details.geometry.attributes.dyeWeight
     for(let i=0;i<a.count;i++)a.array[i]=sum[lockIds[i]]
     a.needsUpdate=true
-    if(details.updateDye)return details.updateDye(weights)
-    for(let i=0;i<b.count;i++)b.array[i]=weights[fibers.ids[details.order[i]]]
+    const fine=roots?weights.map((w,i)=>packDye(w,roots[i])):weights
+    if(details.updateDye)return details.updateDye(fine)
+    for(let i=0;i<b.count;i++)b.array[i]=fine[fibers.ids[details.order[i]]]
     b.needsUpdate=true
   }
 }

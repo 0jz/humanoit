@@ -8,17 +8,20 @@ export {neutralSheen} from './optics-sheen.js'
 const extinctionWidth=.000055
 const reach=.055
 
-function densityField(out){
+export function densityGrid(out,target){
   const low=[Infinity,Infinity,Infinity],high=[-Infinity,-Infinity,-Infinity]
   for(let i=0;i<out.length;i+=3)for(let d=0;d<3;d++){
     low[d]=Math.min(low[d],out[i+d])
     high[d]=Math.max(high[d],out[i+d])
   }
   const span=high.map((v,d)=>v-low[d])
-  const cell=Math.max(.005,Math.max(...span)/96)
-  const [w,h,l]=span.map(x=>Math.ceil(x/cell)+4)
-  const plane=w*h,data=new Float32Array(plane*l)
-  const [ox,oy,oz]=low.map(v=>v-cell)
+  // A moving shadow reuses one fixed-size texture. Anchor to the fitted
+  // lattice until motion exceeds the extra guard cells on either side.
+  const cell=target?Math.max(target.cell,...span.map((x,i)=>x/(target.size[i]-4))):Math.max(.005,Math.max(...span)/96)
+  const [w,h,l]=target?.size??span.map(x=>Math.ceil(x/cell)+4)
+  const plane=w*h,data=target?target.data.fill(0):new Float32Array(plane*l)
+  const [ox,oy,oz]=low.map((v,i)=>target?
+    Math.min(v-1.01*cell,Math.max(target.origin[i],high[i]-(target.size[i]-2.01)*cell)):v-cell)
   const scale=1/cell
   // Splat segments by length so sparse long chords and densely sampled
   // bends give the same shadow. Taper the extinction near the tips too.
@@ -46,6 +49,11 @@ function densityField(out){
       data[i+plane+w+1]+=far*u*v
     }
   }
+  return {data,w,h,l,ox,oy,oz,scale}
+}
+
+function densityField(out){
+  const {data,w,h,l,ox,oy,oz,scale}=densityGrid(out),plane=w*h
   // Start close to the lock's surface. The short rays measure neighboring
   // hair that generally moves with it, not a permanent world-space shadow.
   return function visibility(centers,k,axis,sign,radius){

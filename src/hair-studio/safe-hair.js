@@ -1,4 +1,5 @@
 import {smooth} from '../portrait/surface.js'
+import {readPortraitPigment} from '../platform/portrait-pigment.js'
 import {guides,N,stride} from './curves.js'
 import {groupFibers} from './flow.js'
 import {earColliders,scalpOrigin} from './scalp-field.js'
@@ -13,8 +14,9 @@ function readStrands(buffer){
     buffer instanceof ArrayBuffer?new DataView(buffer):null
   if(!view||view.byteLength<16||view.getUint32(12,true)!==0x31464853)throw Error('Invalid SAFE-Hair file.')
   const n=view.getUint32(0,true),t=view.getUint32(4,true),rgb=view.getUint32(8,true)
-  if(n<guides||n>follicles||t<2||t>64||rgb>0xffffff||view.byteLength!==16+4*n*(1+3*t))
+  if(n<guides||n>follicles||t<2||t>64||rgb>0xffffff||view.byteLength<16+4*n*(1+3*t))
     throw Error('Invalid SAFE-Hair strand data.')
+  const pigment=readPortraitPigment(view,16+4*n*(1+3*t),n,t)
   const ids=new Uint32Array(n),seen=new Uint8Array(follicles)
   const coord=i=>view.getFloat32(16+4*(n+i),true)
   for(let i=0;i<n;i++){
@@ -30,7 +32,7 @@ function readStrands(buffer){
     }
     if(!moved)throw Error('Empty SAFE-Hair strand.')
   }
-  return {n,t,ids,coord,color:'#'+rgb.toString(16).padStart(6,'0')}
+  return {n,t,ids,coord,pigment,color:'#'+rgb.toString(16).padStart(6,'0')}
 }
 
 // Both templates are +Y up, +Z forward. Fit only scale and translation in
@@ -95,6 +97,127 @@ function crossesEar(paths,start){
   return false
 }
 
+// Registration can stretch the three axes differently. Measure the local
+// scale along each observed root and transition before reducing to guides.
+function pigmentScale({t,coord},row,fit,reach){
+  let raw=0,mapped=0
+  for(let j=1;j<t&&raw<reach;j++){
+    const k=(row*t+j)*3
+    const x=coord(k)-coord(k-3),y=coord(k+1)-coord(k-2),z=coord(k+2)-coord(k-1)
+    const length=Math.hypot(x,y,z)
+    if(!length)continue
+    const share=min(1,(reach-raw)/length)
+    raw+=length*share
+    mapped+=Math.hypot(x*fit[0],y*fit[1],z*fit[2])*share
+  }
+  return raw?mapped/raw:1
+}
+
+function median(values){
+  values.sort((a,b)=>a-b)
+  const i=values.length>>1
+  return values.length%2?values[i]:(values[i-1]+values[i])*.5
+}
+
+function fittedPigment(source,fit,sourceRow,links){
+  const p=source.pigment
+  if(!p)return
+  const groups=Array.from({length:guides},()=>({prev:-1,lengths:[],observed:0,dark:0,sum:0}))
+  const scales=[]
+  let last=-1,known=0,tinted=0
+  for(let i=0;i<links.length;i++){
+    const row=sourceRow(i)
+    const group=groups[links[i]]
+    // Repeated followers in a sparse solve are a single observation.
+    if(group.prev===row)continue
+    group.prev=row
+    const mm=p.rows[2*row],weight=p.rows[2*row+1]
+    if(mm){
+      const scale=pigmentScale(source,row,fit,mm+p.feather)
+      group.lengths.push(mm*scale)
+      if(row!==last)scales.push(scale)
+    }
+    if(weight){
+      if(row!==last){
+        known++
+        if(weight>1)tinted++
+      }
+      group.observed++
+      if(weight>1)group.dark++
+      group.sum+=weight-1
+    }
+    last=row
+  }
+  // Ear exclusion and subsampling may have removed the original evidence.
+  if(scales.length<12||groups.filter(g=>g.lengths.length).length<4)return
+  const scale=median(scales)
+  const rootLength=max(1,Math.round(p.length*scale))
+  // Replace the default length gradient with the measured transition.
+  const groom={strandDetail:true,roots:0,tips:0,rootColor:p.rootColor,rootLength,
+    rootFeather:max(1,Math.round(p.feather*scale))}
+  const offsets=[],hits=[]
+  for(let i=0;i<groups.length;i++){
+    const {lengths,observed,dark,sum}=groups[i]
+    const delta=lengths.length<3?0:Math.round(median(lengths)-rootLength)
+    offsets.push(max(-16,min(16,delta)))
+    if(dark>=3){
+      const weight=Math.round(sum*1000/(observed*254))/1000
+      if(weight>=.1)hits.push([i,weight])
+    }
+  }
+  if(offsets.some(Boolean))groom.rootOffsets=offsets
+  if(hits.length>=2&&tinted>=12&&tinted<=.4*known){
+    groom.accent=p.accent
+    groom.edits=[{op:'Tint',t:.5,delta:[0,0,0],hits}]
+  }
+  return {color:p.color,groom}
+}
+
+// Only global appearance controls are transferable. A new solve owns a
+// different set of roots, so copying the old lock IDs would paint unrelated hair.
+function currentFinish(look){
+  const g=look?.groom
+  if(look?.hair!=='studio'||!g?.strandDetail||g.pending||!/^#[0-9a-f]{6}$/i.test(look.hairColor))return
+  const groom={}
+  for(const key of ['strandDetail','width','gloss','roots','tips','accent','rootColor',
+    'rootLength','rootFeather','strandChroma','strandDepth','rootFade','tipFullness']){
+    if(g[key]!==undefined)groom[key]=g[key]
+  }
+  return {color:look.hairColor,groom}
+}
+
+// The portrait suggestion owns pigment. The current style can independently
+// supply the optical settings. Keep manual changes to each swatch when switching.
+export function portraitChoice(groom,color,match,look){
+  const finish=currentFinish(look)
+  if(!match&&!finish)return
+  const plain={color,groom:{}}
+  if(match){
+    const edits=match.groom.edits
+    const extra=edits&&groom.edits?.length?{edits:[...groom.edits,...edits]}:{}
+    match={...match,groom:{...match.groom,...extra}}
+  }
+  for(const key of Object.keys({...finish?.groom,...match?.groom}))plain.groom[key]=groom[key]
+  let current=plain,useFinish=false
+  return {
+    hasPortrait:!!match,hasFinish:!!finish,
+    get enabled(){return current===match},
+    get useFinish(){return useFinish},
+    lowlights:!!match?.groom.accent,
+    select(draft,enabled,copy=useFinish){
+      current.color=draft.color
+      useFinish=!!(copy&&finish)
+      current=enabled&&match?match:useFinish?finish:plain
+      draft.color=current.color
+      const selected={...plain.groom,...(useFinish&&finish.groom),...current.groom}
+      for(const [key,value] of Object.entries(selected)){
+        if(value===undefined)delete draft.groom[key]
+        else draft.groom[key]=value
+      }
+    }
+  }
+}
+
 export function fitSafeHair(buffer,scalpRadius){
   const source=readStrands(buffer)
   if(typeof scalpRadius!=='function')throw Error('A scalp is required to fit SAFE-Hair.')
@@ -127,11 +250,14 @@ export function fitSafeHair(buffer,scalpRadius){
   }
   // Keep the native editable density for sparse cuts too. Repeated rows
   // retain the same source ID and coordinates, without synthesized jitter.
+  const sourceRow=i=>rows[floor(i*rows.length/count)]
   const fibers=new Float32Array(count*stride),follicleIds=new Uint32Array(count)
   for(let i=0;i<count;i++){
-    const row=rows[floor(i*rows.length/count)]
+    const row=sourceRow(i)
     follicleIds[i]=ids[row]
     fibers.set(paths.subarray(row*stride,(row+1)*stride),i*stride)
   }
-  return {data:{strandOnly:true,...groupFibers(fibers),follicleIds},color,mapping}
+  const data={strandOnly:true,...groupFibers(fibers),follicleIds}
+  const pigment=fittedPigment(source,fit,sourceRow,data.links)
+  return pigment?{data,color,mapping,pigment}:{data,color,mapping}
 }

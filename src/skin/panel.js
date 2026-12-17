@@ -6,7 +6,7 @@ import {inspectCheek} from './focus.js'
 import {skinGroups,skinDefaults,skinLibrary,tones,finishes,views,applyFinish} from './parameters.js'
 
 // Inspector state is local. Diagnostic channels never go into a saved look.
-export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,packages,open=new Map()}){
+export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,onMacro,packages,open=new Map()}){
   const root=document.createElement('div')
   const epic=stage.figure.body.engine==='epic'
   const groups=skinGroups.filter(g=>epic||g.name!=='Body detail')
@@ -91,7 +91,11 @@ export function skinPanel({read,change,base,saved,resetLabel,focus,stage,view,pa
   }
   inspect.onchange=()=>diagnostic(inspect.selectedIndex)
   library.onchange=()=>{const id=library.value;edit(look=>look.skinLibrary=id)}
-  for(const b of all('[data-zoom]'))b.onclick=()=>b.dataset.zoom==='macro'?inspectCheek(stage,view):focus(b.dataset.zoom)
+  for(const b of all('[data-zoom]'))b.onclick=()=>{
+    if(b.dataset.zoom!=='macro')return focus(b.dataset.zoom)
+    onMacro?.()
+    inspectCheek(stage,view)
+  }
   function bind(input,apply){
     let active=false
     input.oninput=()=>{active=true;edit(apply,'drag')}

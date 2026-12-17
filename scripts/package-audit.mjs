@@ -5,18 +5,18 @@ import {createHash} from 'node:crypto'
 import {constants,copyFileSync,existsSync,lstatSync,mkdirSync,mkdtempSync,readFileSync,readdirSync,realpathSync,rmSync} from 'node:fs'
 import {dirname,join,relative,resolve} from 'node:path'
 import {unzipSync} from 'fflate'
-import {entries,managed} from '../services/package-catalog.mjs'
+import {entries,fileVersions,managed} from '../services/package-catalog.mjs'
 import {hairAssets} from '../services/safe-hair-assets.mjs'
 import {companionDownloads} from '../services/web-downloads.mjs'
 
 const sha=(bytes,algorithm='sha256')=>createHash(algorithm).update(bytes).digest('hex')
 const unsafe=new Set(),sourceHashes=new Map()
-const targets=[...entries.flatMap(([,f])=>f.legacy?[f,f.legacy]:[f]),...Object.values(managed),...hairAssets]
+const targets=[...entries.flatMap(([,f])=>fileVersions(f)),...Object.values(managed),...hairAssets]
 // Include publisher inputs, compiled derivatives, old encodings and private
 // generated C++ inputs. Very short stubs such as a lone newline carry no
 // useful identity. GitDependencies stores SHA-1 of the raw payload, whereas
 // a source repository Git ID includes an object header.
-for(const file of ['services/character-pins.json','services/character-grooms/decoder-pins.json','services/character/provenance.json']){
+for(const file of ['services/character-pins.json','services/character/provenance.json']){
   if(!existsSync(file))continue
   const record=JSON.parse(regular(file))
   for(const item of Object.values(record.inputs??{})){

@@ -1,10 +1,14 @@
+import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail} from '../extremities/foot-detail.js'
+import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
 import {syncToePlates,disposeToePlates,recolorToePlates} from '../extremities/toe-plates.js'
+import {syncFingerNails,disposeFingerNails,recolorFingerNails} from '../extremities/finger-nails.js'
 import {expand,normals} from '../math/mesh.js'
 import {contactSurface} from './contact-surface.js'
 import {knitNormals} from './base-layer.js'
 import {eyePreview} from '../portrait/eye-preview.js'
 import {hairStudio} from '../hair-studio/index.js'
+import {createStrandShadows} from '../hair-studio/strand-shadow.js'
 import * as T from 'three'
 import {createPortrait} from '../portrait/index.js'
 import {createWardrobe} from '../wardrobe/index.js'
@@ -66,6 +70,7 @@ export async function createFigure(body) {
   group.add(mesh)
   const portrait=body.engine==='epic'?createPortrait(body,surface.uniforms.eyeClosure.value):null
   const studio=portrait?hairStudio(body,portrait.group):null
+  const strandShadows=studio&&createStrandShadows(group,studio,surface)
   const skirt=body.engine==='epic'?createSkirt(body):null
   const wardrobe=body.engine==='epic'?createWardrobe(body):null
   if(wardrobe)group.add(wardrobe.group)
@@ -73,11 +78,11 @@ export async function createFigure(body) {
   if(skirt)group.add(skirt.group)
   // Keep simulation, picking and sculpting on welded points. Only expand the
   // render mesh at UV seams for materials that sample the texture tiles.
-  const contact=contactSurface()
-  let first=true,preview,current,split,slotUVs=false
+  const contact=contactSurface(),tips=createToeRefinement(body)
+  let first=true,preview,current,split,patch,slotUVs=false
   function syncMapped(){
     const bodyUVs=surface.uniforms.bodyDetailMap.value&&mesh.material===surface.material&&surface.uniforms.clayMode.value===0
-    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,current.refinement);return}
+    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,patch);return}
     const indices=body.baseIndex
     if(!split){
       split=new T.BufferGeometry()
@@ -101,7 +106,7 @@ export async function createFigure(body) {
     }
     split.boundingSphere=geometry.boundingSphere
     split.boundingBox=geometry.boundingBox
-    mesh.geometry=contact.update(split,current.refinement)
+    mesh.geometry=contact.update(split,patch)
   }
   function animateEyes(sample,settings){
     if(!sample){
@@ -135,25 +140,56 @@ export async function createFigure(body) {
   function previewSurface(m){
     surface.shadows.update(group)
     setSurface(m)
+    // Partial sculpt previews have no newly posed nails or toe normals.
+    if(!patch?.seated)patch=current.refinement
+    syncMapped()
+  }
+  function syncDigits(m,look){
+    syncFingerNails({body,mesh,m,look,geometry})
+    const plates=syncToePlates({body,mesh,m,look,geometry})
+    patch=tips.update(m,look,plates)
+    if(patch?.seated)setSurface(patch.seated)
     syncMapped()
   }
   let detail,detailKey,detailRest,detailPositions,detailNormals
+  let hands,handKey,handRest
   function update(m,look=studioLook,contactOnly=false){
+    surface.uniforms.shinDefinition.value=m.shinDefinition??0
     const settings=body.engine==='epic'&&look.footDetail
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
-    if(key!==detailKey||key&&detailRest!==m.restPositions){
+    if(key!==detailKey||key&&detailRest!==m.restPositions&&!detail.sameRest(m.restPositions)){
       detail?.dispose()
-      detailRest=m.restPositions
       detailKey=key
-      detail=key?createFootDetail({body,mesh:{geometry},rest:detailRest,settings}):null
+      detail=key?createFootDetail({body,mesh:{geometry},rest:m.restPositions,settings}):null
     }
-    if(detail){
+    detailRest=m.restPositions
+    const skin=body.engine==='epic'&&look.handDetail
+    const handSettings=skin&&Object.keys(skin).length?JSON.stringify([
+      skin,raisedFingernails(m.digits,'left'),raisedFingernails(m.digits,'right')
+    ]):''
+    if(handKey!==handSettings){
+      hands?.dispose()
+      handRest=m.restPositions
+      handKey=handSettings
+      hands=handSettings?createHandDetail({body,mesh:{geometry},rest:handRest,settings:skin,digits:m.digits}):null
+    }else if(hands&&handRest!==m.restPositions){
+      handRest=m.restPositions
+      hands.rebind(handRest)
+    }
+    if(hands&&!hands.displaced)hands.update(m)
+    if(detail||hands?.displaced){
       // Keep all sculpt, simulation and undo buffers in their authored state.
       detailPositions??=new Float32Array(m.positions.length)
       detailNormals??=new Float32Array(m.normals.length)
       detailPositions.set(m.positions)
-      detail.update({positions:detailPositions,time:performance.now()*.001,pressure:m.footPressure,covered:look.fittedStockings})
-      if(look.bodyEditing||isDynamicFrame(m))detail.shade(detailPositions,m.normals,detailNormals)
+      detail?.update({positions:detailPositions,digits:m.digits,time:performance.now()*.001,pressure:m.footPressure??m.dynamics?.pressure,covered:look.fittedStockings||look.closedFootwear})
+      if(hands?.displaced)hands.update({positions:detailPositions,normal:m.normals})
+      if(hands?.displaced){
+        // The hand and foot patches are disjoint. Keep authored normals
+        // on the rest of the body, including simulated contact surfaces.
+        detail?.shade(detailPositions,m.normals,detailNormals)
+        hands.shade(detailPositions,detail?detailNormals:m.normals,detailNormals)
+      }else if(look.bodyEditing||isDynamicFrame(m))detail.shade(detailPositions,m.normals,detailNormals)
       else normals(detailPositions,body.triangles,detailNormals)
       m={...m,positions:detailPositions,normals:detailNormals}
     }
@@ -161,13 +197,12 @@ export async function createFigure(body) {
     surface.shadows.update(group)
     setSurface(m)
     updateBodyBounds(geometry,m,look.bodyEditing)
+    look=materialView(look)
     if(contactOnly&&!first&&!preview){
-      syncToePlates({body,mesh,m,look,geometry})
-      syncMapped()
+      syncDigits(m,look)
       return
     }
     preview=null
-    look=materialView(look)
     const dressed=look.clothing!==false
     const sculpt=!dressed&&look.shade!=='studio'
     mesh.material=sculpt?clay:surface.material
@@ -180,8 +215,7 @@ export async function createFigure(body) {
     // The material switch can disable the source maps. Slot selection still needs both UV tiles.
     slotUVs=look.creatorMaterials?.enabled===true
     surface.update(look,dirty||first?portrait?.tint:null)
-    syncToePlates({body,mesh,m,look,geometry})
-    syncMapped()
+    syncDigits(m,look)
     if(skirt){
       skirt.group.visible=dressed&&!!look.skirt&&(!look.bottom||look.bottom==='none')
       if(skirt.group.visible)skirt.update(m,{mode,color:new T.Color(look.shorts),trim:new T.Color(look.trim),length:look.skirtLength*.01})
@@ -193,11 +227,14 @@ export async function createFigure(body) {
     const view=materialView(look)
     surface.updatePolish(view)
     recolorToePlates(mesh,view)
+    recolorFingerNails(mesh,view)
   }
   function dispose(){
-    detail?.dispose();disposeToePlates(mesh)
+    strandShadows?.dispose()
+    tips.dispose();patch=null
+    detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }
-  return {body,group,mesh,geometry,portrait,studio,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,animateEyes,dispose}
+  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,animateEyes,dispose}
 }

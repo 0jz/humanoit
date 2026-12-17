@@ -36,6 +36,17 @@ test('legacy key and ambient powers survive rotating, tilting, then resetting a 
   assert.equal(rig.hemi.intensity,1.31)
 })
 
+test('key shadow strength affects only the shadowed part of the key and resets with the scene',()=>{
+  const rig=makeLight(new T.Scene())
+  const power=()=>[rig.hemi,rig.key,rig.fill,rig.edge,rig.back].map(light=>light.intensity)
+  const original=power()
+  for(const [keyShadow,expected] of [[100,1],[-1,0],[40,.4],[140,1],[NaN,.76],[undefined,.76]]){
+    rig.setMood('nocturne',{keyShadow})
+    assert.equal(rig.key.shadow.intensity,expected)
+    assert.deepEqual(power(),original)
+  }
+})
+
 test('both exposed nostril rims retain skin pigment before lighting',()=>{
   const {anchor}=data,features=featureMasks({anchor,engine:'epic'})
   const visibility=readFileSync(resolveAsset('public/studio/epic.ao'))
@@ -86,4 +97,23 @@ test('pose-dependent lash groups preserve roots across a blink and reset exactly
     }
     assert.deepEqual(pose(0,1),neutral)
   }finally{portrait.dispose()}
+})
+
+test('key warmth preserves luminance, never tints fill or rim light and resets on mood changes',()=>{
+  const rig=makeLight(new T.Scene())
+  const original=rig.setMood('daylight')
+  const key=rig.key.color.clone()
+  const others=()=>[rig.hemi,rig.fill,rig.edge,rig.back].map(l=>l.color.clone())
+  const baseline=others()
+  const luminance=c=>.2126*c.r+.7152*c.g+.0722*c.b
+  for(const keyWarmth of [-100,-45,30,100]){
+    rig.setMood('daylight',{keyWarmth})
+    const c=rig.key.color
+    assert.ok(Math.abs(luminance(c)-luminance(key))<1e-8)
+    assert.ok((c.r-key.r)*keyWarmth>0&&(c.b-key.b)*keyWarmth<0)
+    assert.equal(rig.key.intensity,original.key[1])
+    assert.deepEqual(others(),baseline)
+  }
+  rig.setMood('daylight')
+  assert.deepEqual(rig.key.color,key)
 })

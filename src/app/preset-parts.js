@@ -3,7 +3,7 @@ import {normalizeProject,labelOf} from './storage.js'
 import {stateFor} from './runtime.js'
 
 const copy=structuredClone
-const bodyFields=['preset','scale','prior','targets','sourceRaw','solved','layers','blend','bodyDelta','parametric','custom','detail','clean']
+const bodyFields=['preset','scale','prior','targets','fitTargets','sourceRaw','solved','layers','blend','bodyDelta','parametric','custom','detail','clean']
 function attachment(dst,src,key){
   if(src.attachments?.[key])dst.attachments[key]=copy(src.attachments[key])
   else delete dst.attachments[key]
@@ -25,6 +25,10 @@ export function applyParts(current,source,part){
     attachment(state,source,'body')
     for(const side of [null,'left','right']){
       const from=side?source.digits[side]:source.digits,to=side?state.digits[side]:state.digits
+      if(side){
+        if(from.relax)to.relax=copy(from.relax)
+        else delete to.relax
+      }
       for(const c of digitControls)if(c.kind==='shape'){
         if(Object.hasOwn(from,c.id))to[c.id]=from[c.id]
         else delete to[c.id]

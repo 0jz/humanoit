@@ -1,4 +1,5 @@
 import './digit-measure.css'
+import {checkFingerNails} from './finger-nail-check.js'
 import {measureExtremity,measurementCSV,sampleMetric,solveMeasurement,markerPosition} from '../extremities/measure.js'
 import {h,div,span,button,attr,toggle,choose,info,titleRow,fmt,download,slug} from './ui.js'
 
@@ -61,11 +62,9 @@ export function measurePanel(ctx){
   const area=ctx.tab,hand=area==='Hands'
   const sample=report(ctx,area,active(ctx))
   const root=div('param-body digit-measure')
-  const left=choose('Edit side',sideNames,ctx.side,v=>{
-    ctx.side=v;ctx.panel(true);ctx.focus(area.toLowerCase())
-  })
+  const left=choose('Edit side',sideNames,ctx.side,v=>ctx.setDigitSide(v))
   const overlay=toggle('Show guide',ctx.showDigitOverlay!==false,v=>{ctx.showDigitOverlay=v;ctx.guides.paint()})
-  const csv=button('Save CSV',()=>download(measurementCSV(ctx.body,ctx.model),slug(ctx.s.name)+'-hands-feet.csv','text/csv'),'FileSpreadsheet','link')
+  const csv=button('Save CSV',()=>download(measurementCSV(ctx.body,ctx.model,{fingerWidths:hand}),slug(ctx.s.name)+'-hands-feet.csv','text/csv'),'FileSpreadsheet','link')
   const summary=div('digit-summary'),body=div('digit-numbers')
   const controls=new Map()
   const focus=button('Frame '+(hand?'hand':'foot'),()=>ctx.focus(area.toLowerCase()),'Focus','link')
@@ -105,7 +104,22 @@ export function measurePanel(ctx){
     for(const k of names)grid.append(field(row.metrics[k],row.label+' '+k.toLowerCase()))
   }
   const second=div('digit-block',titleRow(hand?'Fingers':'Toes',span('digit-unit','mm')),grid)
-  const help=info('Lengths follow the neutral joint chain to the tip. Width and depth use a cross-section halfway from the last joint to the tip. The guide follows the current pose.')
+  const ratios=new Map()
+  let widths
+  if(hand){
+    const sections=div('digit-grid',span('',''),...['PIP','Shaft','PIP ÷ shaft'].map(x=>span('digit-head',x)))
+    for(const row of sample.rows){
+      const {PipWidth,MidShaftWidth}=row.metrics
+      if(!PipWidth)continue
+      const ratio=attr(h('output','digit-ratio'),{'aria-label':row.label+' PIP to shaft width ratio'})
+      ratios.set(row.id,ratio)
+      sections.append(span('digit-name',row.label),field(PipWidth,row.label+' PIP width'),
+        field(MidShaftWidth,row.label+' mid-shaft width'),ratio)
+    }
+    widths=div('digit-block digit-widths',titleRow('Joint and shaft widths',span('digit-unit','mm')),sections,
+      info('Shaft width is measured halfway from the middle joint (PIP) to the end joint (DIP).'))
+  }
+  const help=info('Lengths follow the neutral joint chain to the tip. '+(hand?'Tip width':'Width')+' and depth use a cross-section halfway from the last joint to the tip. The guide follows the current pose.')
   const fields=div('digit-bottom',div('split',csv,
     hand?button('Both hands',()=>ctx.focus('handPair'),'Hand','link'):button('Both feet',()=>{ctx.side='both';ctx.panel(true);ctx.focus('feet')},'Footprints','link')),help)
   function refresh(){
@@ -119,20 +133,39 @@ export function measurePanel(ctx){
       if(metric.control){
         if(document.activeElement!==item)item.value=metric.mm==null?'':fmt(metric.mm,2)
         item.disabled=metric.mm==null
-      }else item.textContent=fmt(metric.mm,2)
+      }else{
+        item.textContent=fmt(metric.mm,2)
+        if(metric.label&&item.closest('.digit-widths'))item.setAttribute('aria-label',item.title+', '+item.textContent+' mm')
+      }
+    }
+    for(const row of rep.rows){
+      const value=ratios.get(row.id)
+      if(value)value.textContent=row.pipToShaft==null?'—':fmt(row.pipToShaft,2)+'×'
     }
     const compare=['left','right'].map(side=>find(report(ctx,area,side),id).mm)
     const which=rep.rows.find(r=>Object.values(r.metrics).includes(picked))
-    const label=which?which.label+' '+picked.control.label.toLowerCase():picked.label
+    const label=which?which.label+' '+(picked.label??picked.control.label.toLowerCase()):picked.label
     const limited=compare.some(x=>x==null)
     const detail=which&&id.endsWith('Length')?div('digit-chain',...which.segments.map((n,i)=>div('',span('',i===which.segments.length-1?'Distal':i===0?'Proximal':'Middle'),h('b','',fmt(n,2))))):null
     summary.replaceChildren(titleRow(label,span('digit-unit','mm')),div('digit-pair',...[...compare,limited?null:compare[0]-compare[1]].map((n,i)=>
       div('',span('',i===0?'Left':i===1?'Right':'L − R'),h('b','',fmt(n,2))))))
     if(detail)summary.append(detail)
     body.textContent=limited?'A complete cross-section could not be measured.':
+      which&&!picked.control?(ctx.side==='both'?'The grid reads the left side. ':'')+'Adjust PIP width and shaft width in Shape.':
       ctx.side==='both'?'The grid reads the left side. A new target fits both sides independently.':'Editing only the '+ctx.side+' side.'
   }
-  root.append(header,group,second,summary,body,fields)
+  root.append(header,group,second)
+  if(widths)root.append(widths)
+  root.append(summary,body)
+  if(hand){
+    const result=attr(h('output','digit-nail-result'),{'aria-live':'polite'})
+    const check=button('Check nail overlap',()=>{
+      try{checkFingerNails(ctx.stage,result)}catch(error){ctx.error(error)}
+    },'Scan','link')
+    root.append(div('digit-bottom',check,
+      info('Checks raised fingernails on both hands against skin and each other in this pose. Skips each nail’s own finger.'),result))
+  }
+  root.append(fields)
   ctx.watch(refresh)
   return root
 }

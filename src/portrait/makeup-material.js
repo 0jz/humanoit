@@ -1,33 +1,22 @@
-import {packFetch} from '../platform/pack-reader.js'
 import * as T from 'three'
-import {gunzipSync} from 'fflate'
-import {makeupAsset,maskName,maskList,makeupGroups,makeupTypes,makeupFor,hasMakeup,shiftFoundation} from './makeup.js'
+import {maskName,maskList,makeupGroups,makeupTypes,makeupFor,hasMakeup,shiftFoundation} from './makeup.js'
+import {skinMask} from './paint-skin.js'
+import {eyeMask} from './paint-eyes.js'
+import {lipMask} from './paint-lips.js'
 
+// Share only the immutable pixels. Each portrait creates and disposes its
+// own GPU textures so closing a preview cannot invalidate the editor.
 const pending=new Map(),loaded=new Map()
-function layout(id){
-  if(id==='Foundation')return [1024,2]
-  if(makeupTypes.Blush.includes(id))return [4096,1]
-  if(makeupTypes.Eyes.includes(id))return [2048,2]
-  if(makeupTypes.Lips.includes(id))return [2048,1]
-  throw Error('Unknown makeup layer.')
-}
-export async function decodeMask(id,encoded){
-  const [size,channels]=layout(id),stride=size*channels
-  const data=typeof DecompressionStream==='function'?
-    new Uint8Array(await new Response(new Blob([encoded]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):gunzipSync(encoded)
-  if(data.length!==stride*size)throw Error('Damaged makeup mask · '+id)
-  for(let k=stride;k<data.length;k++)data[k]+=data[k-stride]
-  return {data,size,channels}
+function generate(id){
+  if(makeupTypes.Eyes.includes(id))return eyeMask(id)
+  if(makeupTypes.Lips.includes(id))return lipMask(id)
+  return skinMask(id)
 }
 function prepareMask(id){
   if(loaded.has(id))return
   if(!pending.has(id)){
-    const load=async()=>{
-      const response=await packFetch(makeupAsset(id+'.bin'))
-      if(!response.ok)throw Error('Missing makeup mask · '+id)
-      loaded.set(id,await decodeMask(id,new Uint8Array(await response.arrayBuffer())))
-    }
-    pending.set(id,load().finally(()=>pending.delete(id)))
+    const job=generate(id).then(mask=>{loaded.set(id,mask)})
+    pending.set(id,job.finally(()=>pending.delete(id)))
   }
   return pending.get(id)
 }
@@ -86,9 +75,8 @@ export function makeupMaterial(){
   return {uniforms,dispose,update,get enabled(){return uniforms.makeupOn.value}}
 }
 
-// MF_skin_makeup uses the red and green channels independently for eyes
-// and foundation. G8 is replicated into all RGB channels by the sampler.
-// This material reads .r from the native single-channel WebGL textures.
+// Eyes and foundation have separate primary and secondary coverage.
+// Blush and lipstick each use a single red channel.
 export const makeupGLSL=`
 uniform bool makeupOn;
 uniform vec2 paintShape;

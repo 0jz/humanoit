@@ -119,3 +119,17 @@ test('unknown required settings fail before replacing or saving a design',()=>{
   item.damageBake={version:3}
   assert.throws(()=>packWardrobe({items:[item]}),/damage/)
 })
+
+test('only opaque closed shoes hide extra toe geometry, even when reusing an appearance',()=>{
+  for(const type of ['boots','buckles','strider','highTops']){
+    const item=createGarment(type)
+    const covered=underLayer({clothing:true},[item])
+    assert.equal(covered.closedFootwear,true)
+    assert.equal(underLayer(covered,[]).closedFootwear,undefined)
+    item.regions.whole.material.opacity=.5
+    assert.equal(underLayer(covered,[item]).closedFootwear,undefined)
+    item.regions.whole.material.opacity=1
+    item.visible=false
+    assert.equal(underLayer(covered,[item]).closedFootwear,undefined)
+  }
+})

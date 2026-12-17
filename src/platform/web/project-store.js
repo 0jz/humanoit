@@ -2,6 +2,7 @@ import {mountProjects} from '../../app/project-catalog.js'
 import {problem} from '../project-file.js'
 import {handles} from './handles.js'
 import {browserProjects} from './projects.js'
+import {listHairstyles,readHairstyle} from './hairstyles.js'
 
 const permission={mode:'readwrite'}
 const changed=()=>problem(409,'The Projects folder changed. Choose a folder and save a new copy.')
@@ -116,6 +117,13 @@ export async function createProjectStore({
     },
     read(file,folderId=current?.id){
       return access(folderId,entry=>entry.files.read(file))
+    },
+    async listHairstyles(){
+      if(!connected)return []
+      return access(current.id,listHairstyles)
+    },
+    readHairstyle(row,thumbnail=false){
+      return access(row.folderId,entry=>readHairstyle(entry,row,thumbnail))
     },
     readMesh(file,folderId){
       return access(folderId,entry=>entry.files.readMesh(file))

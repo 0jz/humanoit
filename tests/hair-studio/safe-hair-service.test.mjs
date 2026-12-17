@@ -47,17 +47,29 @@ if(id===0){
   process.exitCode=2
 }else{
   console.log(JSON.stringify({stage:'export',message:'Exporting',edge:-131}))
-  const out=Buffer.alloc(16+4+48*12)
-  out.writeUInt32LE(1,0)
+  const enhanced=id>=6&&process.env.HUMANOIT_HAIR_PIGMENT==='1'
+  const n=enhanced?480:1,legacy=16+n*(4+48*12)
+  const out=Buffer.alloc(legacy+(enhanced?20+2*n:0))
+  out.writeUInt32LE(n,0)
   out.writeUInt32LE(48,4)
   out.writeUInt32LE(0x123456,8)
   out.writeUInt32LE(0x31464853,12)
-  out.writeUInt32LE(id,16)
+  for(let i=0;i<n;i++)out.writeUInt32LE(id+i,16+4*i)
+  if(enhanced){
+    out.writeUInt32LE(id===6?0x31474950:0x32474950,legacy)
+    out.writeUInt32LE(0xe5cfbe,legacy+4)
+    out.writeUInt32LE(0x33261b,legacy+8)
+    out.writeUInt16LE(n,legacy+16)
+    out[legacy+18]=18
+    out[legacy+19]=24
+    for(let i=0;i<n;i++)out[legacy+20+i*2]=18
+  }
   fs.writeFileSync('strands.bin',out)
 }
 `,{mode:0o700})
     const service=safeHairService(home)
     assert.equal(service.available,true)
+    assert.equal(service.setupStatus.pigment,1)
     const start=id=>service.start({image:jpeg(id)})
     async function result(ticket){
       while(true){
@@ -74,6 +86,7 @@ if(id===0){
     assert.equal(bytes.readUInt32LE(16),1)
     assert.equal(bytes.edge,-131)
     assert.equal(await result(await start(1)),bytes)
+    assert.equal(await result({...first,pigment:1}),bytes)
     const failed=await start(0)
     await assert.rejects(result(failed),/No face detected/)
     const scratch=await readFile(join(home,'scratch'),'utf8')
@@ -83,6 +96,22 @@ if(id===0){
     await assert.rejects(result(retry),/No face detected/)
     for(const id of [2,3,4,5])await result(await start(id))
     await assert.rejects(service.poll(first),/expired/)
+    // Two editor versions can resume the same solve in either order.
+    const ticket=await start(6),legacy=16+480*(4+48*12)
+    const plain=await result(ticket)
+    const full=await result({...ticket,pigment:1})
+    assert.equal(full.length,legacy+20+2*480)
+    assert.equal(full.readUInt32LE(legacy),0x31474950)
+    assert.deepEqual(await start(6),ticket)
+    for(const pigment of [undefined,0,2,true,'1']){
+      const old=await result({...ticket,pigment})
+      assert.equal(old.edge,-131)
+      assert.equal(old.length,legacy)
+      assert.deepEqual(old,plain)
+      assert.ok(old.equals(full.subarray(0,legacy)))
+    }
+    assert.equal((await result({...ticket,pigment:1})).edge,-131)
+    await assert.rejects(result(await start(7)),/SAFE-Hair failed/)
   })
 
 test('the package bridge accepts only a portrait and a finite strand result in its own scratch directory',async t=>{

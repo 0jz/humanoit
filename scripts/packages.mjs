@@ -4,8 +4,9 @@ import {lstat,mkdir,realpath,rename,rm,writeFile,mkdtemp} from 'node:fs/promises
 import {dirname,join,resolve} from 'node:path'
 import {companionPaths} from '../services/companion-install.mjs'
 import {epicRoot} from '../services/epic-paths.mjs'
-import {availableFiles,availableMountedFiles,readPackFile,readMountedFile,readModel} from '../services/package-store.mjs'
-import {entries,groups,inventory,managed} from '../services/package-catalog.mjs'
+import {availableFiles,availableMountedFiles,readPackFile,readMountedFile,readModel,readVerified} from '../services/package-store.mjs'
+import files from '../services/pack-files.json' with {type:'json'}
+import {entries,groups,inventory,managed,textileKeys} from '../services/package-catalog.mjs'
 import {missingCharacter,generatedKeys} from '../services/character-catalog.mjs'
 import {fileURLToPath} from 'node:url'
 
@@ -33,8 +34,7 @@ export async function checkPack(root,report=console.log,mounted=false,models,sou
       (id==='character'?' · required':' · optional'))
     if(id==='character'||missing.length<count){
       for(const key of missing){
-        const optional=id==='grooms'&&key.endsWith('.jpg')
-        report('  '+(optional?'Optional preview':generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
+        report('  '+(generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
       }
     }
   }
@@ -70,9 +70,37 @@ export async function importPack(source,target,{partial=false}={}){
   }finally{await rm(temp,{force:true,recursive:true})}
 }
 
+// Add only this group to a populated private pack. Resolve each source
+// against its pin, never copy the whole folder or overwrite an existing set.
+export async function importTextiles(source,root=epicRoot){
+  const prefix='Addons/textiles/'
+  const records=[]
+  for(const key of textileKeys){
+    const name=key.slice(prefix.length)
+    if(!key.startsWith(prefix)||!/^[a-z]+\.png$/.test(name))throw Error('Unexpected textile path.')
+    records.push([name,await readVerified(source,name,files[key])])
+  }
+  if(!records.length)throw Error('Missing textile catalog.')
+  await mkdir(root,{recursive:true,mode:0o700})
+  const parent=join(await realpath(root),'Addons')
+  await mkdir(parent,{recursive:true,mode:0o700})
+  if(await realpath(parent)!==parent)throw Error('Unexpected package link.')
+  const target=join(parent,'textiles')
+  if(await lstat(target).catch(e=>{if(e.code!=='ENOENT')throw e}))
+    throw Error('Textile folder already exists. No files were replaced.')
+  const temp=await mkdtemp(join(parent,'.textiles-'))
+  try{
+    for(const [name,data] of records)await writeFile(join(temp,name),data,{mode:0o600,flag:'wx'})
+    await rename(temp,target)
+  }finally{await rm(temp,{force:true,recursive:true})}
+  return target
+}
+
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [action,dir,target]=process.argv.slice(2)
-  if(['import','import-parts'].includes(action)&&dir){
+  if(action==='import-textiles'&&dir){
+    console.log('Verified local textile maps at',await importTextiles(dir))
+  }else if(['import','import-parts'].includes(action)&&dir){
     await importPack(dir,target??epicRoot,{partial:action==='import-parts'})
     console.log('Prepared local pack at '+(target??epicRoot))
   }else if(action==='check'){
@@ -84,5 +112,5 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
       console.log(item.title+' · '+status+' · optional')
     }
     if(!valid)process.exitCode=1
-  }else throw Error('Use check [pack] or import <prepared-pack> [new-destination].')
+  }else throw Error('Use check [pack], import <prepared-pack> [new-destination] or import-textiles <folder>.')
 }

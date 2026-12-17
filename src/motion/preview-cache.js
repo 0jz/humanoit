@@ -1,10 +1,14 @@
+import {Box3,Sphere} from 'three'
+import {normals} from '../math/mesh.js'
+import {previewSurfaceMesh} from '../clothing/preview-geometry.js'
 import {BufferAttribute,BufferGeometry,Group,Mesh,DynamicDrawUsage} from 'three'
 import {createGarmentMaterial,updateGarmentMaterial} from '../clothing/shader.js'
+import {nightDesigns} from '../clothing/night.js'
 import {bindTears} from '../clothing/tear-render.js'
 import {damageRun} from '../clothing/knit-damage.js'
 import {createPatch} from '../dynamics/refine.js'
 
-const byteChannels=['contact','supportA','supportB','fan']
+const byteChannels=['contact','supportA','supportB','fan','layerShadow']
 
 function garmentGroup(items,descriptions){
   const group=new Group()
@@ -19,9 +23,10 @@ function garmentGroup(items,descriptions){
       g.setAttribute(key,new BufferAttribute(new Float32Array(desc.count),1).setUsage(DynamicDrawUsage))
     const materials=desc.regions.map(region=>createGarmentMaterial((item.regions[region]??item.regions.whole).material,
       {region,type:item.type,pleated:!!desc.attributes.pleatGrain,legOpacity:item.regions.leg?.material.opacity}))
+    const mesh=new Mesh(g,materials)
     if(desc.tearIds&&item.damageBake){
       const active=new Set(desc.tearIds)
-      bindTears(materials,item.damageBake.marks.filter(m=>active.has(m.id)).map(damageRun))
+      bindTears(materials,item.damageBake.marks.filter(m=>active.has(m.id)).map(damageRun),undefined,mesh)
     }
     // Older shawl previews carried just the two original dye regions.
     // Reapplying the region colour would draw a seam across a fold.
@@ -32,7 +37,8 @@ function garmentGroup(items,descriptions){
         m.color.set(0xffffff)
       }
     }
-    const mesh=new Mesh(g,materials)
+    nightDesigns[item.type]?.preparePreview?.(mesh)
+    if(nightDesigns[item.type]&&!nightDesigns[item.type].preparePreview)previewSurfaceMesh(mesh,true)
     mesh.userData.previewGarmentId=desc.id
     mesh.name=item.name
     mesh.renderOrder=desc.renderOrder
@@ -60,7 +66,7 @@ export function previewIndex(info,time){
 
 // The renderer owns stable geometry. A single decoded sample can wait
 // ahead of the playhead, regardless of monitor refresh rate or tab stalls.
-export function openPreview(body,model,items,client,info,first){
+export function openPreview(body,model,items,client,info,first,prepareOrder){
   const {layouts,length,seated,streamed,hairKey,contactSlots}=info
   const n=subdivisions(info),fps=info.fps*n,count=info.count*n
   let {coverage}=info
@@ -70,7 +76,11 @@ export function openPreview(body,model,items,client,info,first){
     if(data.error)error=Error(data.stack||data.error)
     else if(data.coverage)coverage=data.coverage
     else if(data.waiting)buffering=true
-    else{queued=data;buffering=false}
+    else{
+      queued=data
+      buffering=false
+      if(hairKey==='strands'&&data.motion)data.strandOrder=prepareOrder?.(data,contactSlots)
+    }
   }
   // Face attachment systems use buffer identity as their change signal.
   const parts=['anchor','teeth','eyeLeft','eyeRight','lashes']
@@ -85,7 +95,14 @@ export function openPreview(body,model,items,client,info,first){
     skinMatrices:null,localTRS:null,dynamics:{loads:[0,0]}}
   if(streamed||seated)frame.seated=!!seated
   const patch=createPatch(body)
-  let header,group
+  let header,group,displayed
+  function send(index,buffer,direction){
+    // Visibility is only a hint. A seek, camera cut, shadow or layer-light
+    // consumer can still obtain the exact normals of this sample.
+    const hidden=group?.children.filter(m=>m.userData.outOfView&&m.geometry.attributes.position.count>=2000).map(m=>m.userData.previewGarmentId)
+    client.postMessage({index,buffer,...(direction===undefined?{}:{direction}),
+      ...(hidden?.length?{hidden}:{})},buffer?[buffer]:[])
+  }
   function release(){
     if(!group)return
     group.removeFromParent()
@@ -122,9 +139,9 @@ export function openPreview(body,model,items,client,info,first){
     frame.rotations.set(sample.rotations)
     frame.dynamics.loads=loads
     frame.preview.pupil=sample.pupil
-    // The worker immediately reclaims the source buffer. Retain the
-    // support fields and fan bytes across draws in reusable arrays.
+    // Consumers retain these views across draws and buffer swaps.
     const preview=frame.preview
+    preview.strandOrder=sample.strandOrder
     for(const key of byteChannels){
       const src=sample[key]
       if(!src){preview[key]=undefined;continue}
@@ -132,15 +149,40 @@ export function openPreview(body,model,items,client,info,first){
       preview[key].set(src)
     }
     preview.supportMix=sample.supportMix
+    preview.layerKey=sample.layerKey
     if(motion){
       if(preview.motion?.length!==motion.length)preview.motion=new Float32Array(motion.length)
       preview.motion.set(motion)
     }else preview.motion=undefined
+    // Alternate two transferable sample buffers for dense outfits. Keep
+    // BufferAttribute identity stable so Three reuses its GL allocations.
+    const borrow=sample.buffer?.byteLength>=1048576&&group.children.length>0
+    const spare=borrow?displayed??new ArrayBuffer(sample.buffer.byteLength):sample.buffer
+    displayed=borrow?sample.buffer:null
     let offset=0
     for(let j=0;j<group.children.length;j++){
-      const a=group.children[j].geometry.attributes
-      a.position.array.set(positions[j+1+parts.length])
-      a.normal.array.set(shading[j])
+      const mesh=group.children[j],g=mesh.geometry,a=g.attributes
+      if(sample.bounds){
+        const box=g.boundingBox??=new Box3()
+        box.min.fromArray(sample.bounds[j]);box.max.fromArray(sample.bounds[j],3)
+        box.getBoundingSphere(g.boundingSphere??=new Sphere())
+        mesh.frustumCulled=true
+      }
+      const points=positions[j+1+parts.length]
+      if(borrow)a.position.array=points
+      else a.position.array.set(points)
+      if(sample.deferred?.includes(j)){
+        const data=borrow?shading[j]:new Float32Array(shading[j].length)
+        Object.defineProperty(a.normal,'array',{configurable:true,enumerable:true,
+          get(){
+            normals(a.position.array,g.index.array,data)
+            this.array=data
+            return data
+          },
+          set(value){Object.defineProperty(this,'array',{value,writable:true,enumerable:true,configurable:true})}
+        })
+      }else if(borrow)a.normal.array=shading[j]
+      else a.normal.array.set(shading[j])
       a.position.needsUpdate=a.normal.needsUpdate=true
       if(strain[j]){
         a.strain.array.set(strain[j])
@@ -154,6 +196,7 @@ export function openPreview(body,model,items,client,info,first){
         a.knitMagnitude.needsUpdate=a.waleStrain.needsUpdate=true
       }
     }
+    return spare
   }
   // A streamed take may be paused or scrubbed across an uncached section.
   // Keep one request in flight. On seeks, discard stale replies before draw.
@@ -162,7 +205,7 @@ export function openPreview(body,model,items,client,info,first){
     const exact=force||!direction
     const request=(index,buffer)=>{
       requested=index;sent=performance.now()
-      client.postMessage({index,direction,buffer},buffer?[buffer]:[])
+      send(index,buffer,direction)
     }
     if(shown===target){buffering=false;return force?frame:null}
     if(!queued){
@@ -177,9 +220,9 @@ export function openPreview(body,model,items,client,info,first){
       buffering=true
       return null
     }
-    apply(queued)
+    const spare=apply(queued)
     shown=index;queued=null;requested=-1;buffering=false
-    if(direction)request((target+direction+count)%count,buffer)
+    if(direction)request((target+direction+count)%count,spare)
     return frame
   }
   let presented=-1,catchingUp=false
@@ -196,8 +239,9 @@ export function openPreview(body,model,items,client,info,first){
     // stale pose. A slow but advancing decoder must still get to paint.
     const stale=!catchingUp&&(advance>count/2||lag>3)
     const skip=shown!==-1&&lag!==0&&(exact||lag>count/2||stale)
+    let spare=buffer
     if(!skip){
-      apply(queued)
+      spare=apply(queued)
       shown=decoded
       presented=target
     }
@@ -205,7 +249,7 @@ export function openPreview(body,model,items,client,info,first){
     buffering=exact&&skip
     queued=null
     const next=skip?target:(target+dir+count)%count
-    client.postMessage({index:next/n,buffer},[buffer])
+    send(next/n,spare)
     return skip?null:frame
   }
   function pose(time,force=false,direction=1){
@@ -214,13 +258,12 @@ export function openPreview(body,model,items,client,info,first){
     if(streamed||seated)return stream(target,force,direction)
     if(n>1)return locks(target<0?target+count:target,force,direction)
     if(!queued||target===shown)return force?frame:null
-    apply(queued)
+    const buffer=apply(queued)
     // Start preparing the next sample while the UI draws this one. If the
     // tab stalls, skip directly ahead rather than queuing overdue draws.
-    const buffer=queued.buffer
     queued=null
     shown=target
-    client.postMessage({index:(target+1)%count,buffer},[buffer])
+    send((target+1)%count,buffer)
     return frame
   }
   function updateOutfit(next){
@@ -244,6 +287,7 @@ export function openPreview(body,model,items,client,info,first){
     frame.preview.scalp=next.head
     for(const h of heads){
       h.brows=next.head.brows
+      h.dentition=next.head.dentition
       h.lashStyle=next.head.lashStyle
     }
   }

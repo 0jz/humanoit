@@ -37,7 +37,7 @@ function sceneDepth({renderer,camera,scene},w,h){
   }
 }
 
-function project(stage,studio,w,h){
+export function project(stage,studio,w,h){
   const depth=sceneDepth(stage,w,h)
   const {camera}=stage,{fibers}=studio.view
   const local=new T.Matrix4().multiplyMatrices(camera.matrixWorldInverse,studio.root.matrixWorld)
@@ -59,7 +59,7 @@ function project(stage,studio,w,h){
 
 // Intersect the blade with actual fiber segments, including mid-segment
 // hits. Compare depths locally along the line, not across the whole stroke.
-export function crossings({points:p,perspective,depth,fibers,base,zones},start,end,zone=0,reach=.03){
+export function crossings({points:p,perspective,depth,fibers,base,zones},start,end,zone=0,reach=.03,guideFilter){
   const dx=end.x-start.x,dy=end.y-start.y,length=Math.hypot(dx,dy)
   const hits=new Map()
   if(length<3)return hits
@@ -82,7 +82,8 @@ export function crossings({points:p,perspective,depth,fibers,base,zones},start,e
     if(z>depth(start.x+u*dx,start.y+u*dy)+.0005)continue
     const slot=Math.round(u*length),id=Math.floor(i/(3*N))
     near[slot]=Math.min(near[slot],z)
-    if(zone&&zones[fibers.ids[id]]!==zone)continue
+    const guide=fibers.ids[id]
+    if((zone&&zones[guide]!==zone)||(guideFilter&&!guideFilter.has(guide)))continue
     const a=fibers.times?.[i/3-1]??j-1,b=fibers.times?.[i/3]??j
     const t=a+(b-a)*f
     if(t>.0001&&t<(fibers.times?.[(id+1)*N-1]??N-1)-.0001)candidates.push({id,slot,z,t,u})
@@ -115,7 +116,7 @@ export function scissors(ctx,ui,brush){
     const {start,rect,projection,sweep}=drag
     const end={x:e.clientX-rect.left,y:e.clientY-rect.top}
     g.clearRect(0,0,rect.width,rect.height)
-    const hits=sweep?sweep(end):crossings(projection,start,end,ui.zone,ui.cutDepth*.001)
+    const hits=sweep?sweep(end):crossings(projection,start,end,ui.zone,ui.cutDepth*.001,ui.guideFilter)
     g.fillStyle='#73ffdd'
     if(sweep){
       for(const {x,y} of hits.values())g.fillRect(x-1.5,y-2,3,4)
@@ -135,6 +136,7 @@ export function scissors(ctx,ui,brush){
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0||e.altKey||drag||!studio.root.visible||!studio.view?.mesh.visible)return
     e.stopImmediatePropagation()
+    if(ui.guideFilter?.size===0)return
     if(stage.model?.preview||stage.model?.hairPlayback)return ctx.notify('Pause playback before cutting hair.')
     // Number controls commit on blur. Read the new radius/depth and any
     // newly fitted curves before freezing the stroke, even without Enter.
@@ -146,7 +148,7 @@ export function scissors(ctx,ui,brush){
     line.width=Math.ceil(rect.width*ratio);line.height=Math.ceil(rect.height*ratio)
     Object.assign(line.style,{left:rect.left+'px',top:rect.top+'px',width:rect.width+'px',height:rect.height+'px'})
     g.scale(ratio,ratio)
-    drag={pointer:e.pointerId,orbit:stage.orbit.enabled,rect,start,view:studio.view}
+    drag={pointer:e.pointerId,orbit:stage.orbit.enabled,rect,start,view:studio.view,filter:ui.guideFilter}
     stage.orbit.enabled=false;canvas.setPointerCapture(e.pointerId)
     try{
       stage.render()
@@ -165,7 +167,7 @@ export function scissors(ctx,ui,brush){
   canvas.addEventListener('pointerup',e=>{
     if(drag?.pointer!==e.pointerId)return
     e.stopImmediatePropagation()
-    if(drag.view!==studio.view)return cancel()
+    if(drag.view!==studio.view||drag.filter!==ui.guideFilter)return cancel()
     const hits=preview(e)
     cancel()
     if(!hits.size)return ctx.notify(brush?'No visible strands under the brush.':'No visible strands crossed the line.')

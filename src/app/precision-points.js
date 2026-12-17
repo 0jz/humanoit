@@ -1,6 +1,6 @@
 import {propertyNumber} from './inspector.js'
 import {isRigged} from '../rig/schema.js'
-import {curves,groups,definition,locationName} from '../precision/features.js'
+import {curves,groups,definition,locationName,newPoints} from '../precision/features.js'
 import {maxPoints} from '../head/precision.js'
 import {button,choose,div,info,pressed,section,select,slider,titleRow,toggle,clamp} from './ui.js'
 
@@ -42,8 +42,12 @@ export function selectPoint(ctx,id){
   })
 }
 export function addPoint(ctx,id){
+  const head=ctx.body.head
+  if(targets(ctx,id).some(i=>!head.canDetail(i)))return ctx.notify('Choose a point on the editable face.')
+  const added=newPoints(head,ctx.s.head.precision,id,ctx.precision.mirror)
+  if(Object.keys(points(ctx)).length+Object.keys(added).length>maxPoints)return ctx.notify('Point limit reached. Clear a point first.')
   selectPoint(ctx,id)
-  write(ctx,offset(ctx),'commit',true)
+  ctx.edit(s=>Object.assign(layer(s).points,added),'commit',{panel:true})
 }
 export function movePoint(ctx,start,d){
   write(ctx,start.map((v,i)=>i===3?v:clamp(v+d[i],-20,20)),'drag')
@@ -65,7 +69,7 @@ export function pointPanel(ctx,ui){
     choose('Point group',Object.keys(groups),ui.group,v=>{
       ui.group=v;selectPoint(ctx,groups[v][0][0]);update()
     },'precision-grid'),
-    titleRow('Control point',mirror),
+    titleRow('Control point · '+Object.keys(points(ctx)).length+' / '+maxPoints,mirror),
     select('Point',idsFor(ctx).map(id=>[id,locationName(ctx.body.head,id)]),active,id=>{selectPoint(ctx,+id);update()}),
     div('precision-actions',
       pressed(button('Add',()=>{ctx.adding=!ctx.adding;update()},'Plus','secondary'),ctx.adding),

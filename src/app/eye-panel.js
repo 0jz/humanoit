@@ -1,9 +1,11 @@
+import {paletteUrl} from '../portrait/iris-palette.js'
+import {irisPreview} from '../portrait/iris-fibres.js'
 import {eyeFields,eyeLook,paintEye,materialPreset,readMaterialPreset,applyMaterialPreset,opticalKeys} from '../portrait/eye-settings.js'
 import {headPanel} from './face-panel.js'
 import {gazePad,setGaze} from './gaze.js'
 import {Color} from 'three'
 import {div,h,span,button,tool,toggle,select,choose,row,info,component,slider,section,pressed,fmt,attr,clamp,download,readFile,slug} from './ui.js'
-import {eyePresets,eyeLimits,eyePatterns,eyeAsset,eyeMatches,checkedPair,creatorEyesOn,
+import {eyePresets,eyeLimits,eyePatterns,eyeMatches,checkedPair,creatorEyesOn,
   editedPair,pairFor,eyeSide,defaultEyes,namedEyes} from '../portrait/creator-eyes.js'
 import {prepareEyeMaps,hasEyeMaps} from '../portrait/eye-atlas.js'
 import './eye-panel.css'
@@ -62,7 +64,7 @@ export function eyePanel(ctx){
   const applyPreset=async preset=>{
     if(ctx.loading)return
     const next=preset.eyes,s=ctx.s
-    if(next&&!hasEyeMaps(next))await ctx.task('Loading iris textures…',async()=>{await prepareEyeMaps(next);return true})
+    if(next&&!hasEyeMaps(next))await ctx.task('Preparing eyes…',async()=>{await prepareEyeMaps(next);return true})
     if(s!==ctx.s||next&&!hasEyeMaps(next))return
     edit(look=>applyMaterialPreset(look,preset),'commit',true)
   }
@@ -176,8 +178,9 @@ function presetsPanel(ctx,panel,current,enabled,setPair,applyPreset){
     apply.disabled=pick===-1
   }
   for(const [i,entry] of eyePresets.entries()){
-    const thumb=attr(h('img'),{src:eyeAsset('preset-'+String(i+1).padStart(2,'0')+'.webp'),alt:'',draggable:false})
-    const tile=attr(h('button','eye-tile',thumb,span('',String(i+1).padStart(2,'0'))),{type:'button',title:entry.label,'aria-label':entry.label})
+    const number=String(i+1).padStart(2,'0')
+    const thumb=attr(h('img'),{src:'./thumbs/features/eye-'+number+'.webp',alt:'',draggable:false})
+    const tile=attr(h('button','eye-tile',thumb,span('',number)),{type:'button',title:entry.label,'aria-label':entry.label})
     tile.onclick=e=>{pick=i;refreshPick();if(!e.detail)setPair(entry)}
     tile.ondblclick=()=>setPair(entry)
     grid.append(tile)
@@ -234,7 +237,7 @@ function creatorPanel(ctx,panel,read,set,active,edit){
   const colorPlane=prefix=>{
     const label=prefix+' color',u=prefix+'ColorU',v=prefix+'ColorV'
     const dot=h('i'),map=attr(div('iris-plane',dot),{role:'group','aria-label':label+' field',tabindex:0})
-    map.style.backgroundImage='url("'+eyeAsset('picker.png')+'")'
+    map.style.backgroundImage='url("'+paletteUrl()+'")'
     const field=(k,label)=>{
       const input=attr(h('input','eye-number'),{type:'number',min:0,max:1,step:'any','aria-label':prefix+' '+label})
       ctx.watch(()=>{if(document.activeElement!==input)input.value=fmt(read().Iris[k],4)})
@@ -275,7 +278,7 @@ function creatorPanel(ctx,panel,read,set,active,edit){
   }
   const pattern=div('iris-grids')
   for(const [index,id] of eyePatterns.entries()){
-    const image=attr(h('img'),{src:eyeAsset('pattern-'+(index+1)+'.webp'),alt:'',draggable:false})
+    const image=attr(h('img'),{src:irisPreview(index+1),alt:'',draggable:false})
     const tile=attr(h('button','iris-pattern',image),{title:id,'aria-label':id,type:'button'})
     tile.onclick=()=>set('Iris',{IrisPattern:id})
     ctx.watch(()=>pressed(tile,read().Iris.IrisPattern===id))

@@ -88,7 +88,9 @@ function openCoffee(){
     })
     group.append(...items)
     select(Math.floor(tiers.length/2))
-    options.replaceWith(group)
+    const custom=attr(h('a','pg-coffee-custom','Donate a custom amount',icon('ExternalLink')),
+      {href:'/donate',target:'_blank',rel:'noopener'})
+    options.replaceWith(group,custom)
     submit.disabled=false
   }).catch(e=>{
     options.remove()

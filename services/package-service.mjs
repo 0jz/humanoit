@@ -1,8 +1,8 @@
-import {mkdir,mkdtemp,readFile,writeFile,rename,rm} from 'node:fs/promises'
+import {mkdir,mkdtemp,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validate} from './package-store.mjs'
 import files from './pack-files.json' with {type:'json'}
-import {managed,modelRoute,fileRoute,packageBase,packageRoutes} from './package-catalog.mjs'
+import {managed,modelRoute,fileRoute,packageBase,packageRoutes,textileKeys} from './package-catalog.mjs'
 import {downloadVerified} from './package-download.mjs'
 import {libraryRoute,libraryStatusRoute,manifestRecord} from './content-catalog.mjs'
 import {libraryStore} from './content-store.mjs'
@@ -20,16 +20,11 @@ const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
 async function install(id,root,download,progress,signal){
   const item=managed[id],target=join(root,item.path)
   if(!item.key)return download(target,item,progress,signal)
-  const {convertLips,convertAtlas}=await import('./package-convert.mjs')
+  if(id!=='anatomy')throw Error('Unknown converter.')
+  const {convertAtlas}=await import('./package-convert.mjs')
   const temp=await mkdtemp(join(root,'.prepare-'))
   try{
-    let bytes
-    if(id==='anatomy')bytes=await convertAtlas({progress,signal})
-    else if(id==='lips'){
-      const archive=join(temp,'source.zip')
-      await download(archive,item,progress,signal)
-      bytes=convertLips(await readFile(archive))
-    }else throw Error('Unknown converter.')
+    const bytes=await convertAtlas({progress,signal})
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
     await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
@@ -41,11 +36,10 @@ async function install(id,root,download,progress,signal){
 export function packageHandler({root=modelRoot,pack,source,download=downloadVerified}={}){
   const library=libraryStore({root,pack,source,download})
   const busy=new Set()
-  let prepared=false
+  let prepared
   async function prepareTools(options){
     if(prepared)return
-    await setupCharacterTools({...options,withDecoder:true})
-    prepared=true
+    prepared=await setupCharacterTools(options)
   }
   const model=id=>readMountedModel(id,pack,root,source)
   return async function handle(req,res,next){
@@ -90,6 +84,11 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
           try{await model(name);return name}catch{return null}
         }))
         const present=new Set(await availableMountedFiles(pack,root,source))
+        // The editor uses this inventory to avoid requesting absent or
+        // corrupted optional maps from Companion. Recheck on actual use.
+        await Promise.all(textileKeys.filter(key=>present.has(key)).map(async key=>{
+          try{await readMountedFile(key,pack,root,source)}catch{present.delete(key)}
+        }))
         for(const name of installed)if(managed[name]?.key)present.add(managed[name].key)
         return json(200,{present:[...present],installed:installed.filter(Boolean)})
       }
@@ -131,7 +130,7 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
       }
       report({bytes:item.bytes,verified:true})
     }catch(error){
-      if(group)prepared=false
+      if(group)prepared=undefined
       if(!res.destroyed)report({error:error instanceof SetupError?error.message:'Could not download and verify this package. Check your connection and disk space, then retry.'})
     }finally{busy.delete(job);res.end()}
   }

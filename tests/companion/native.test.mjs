@@ -116,3 +116,43 @@ test('missing native installations are isolated and do not expose local paths',a
     assert.ok(status.reason&&!status.reason.includes(home))
   }
 })
+
+test('Apple Silicon validates the pullover optimizer independently of pattern Metal',async()=>{
+  for(const mode of ['metal','missing','mismatch','unavailable']){
+    const calls=[]
+    const runtime=nativeRuntime({...apple,arch:'arm64',probe:async command=>{
+      calls.push(command)
+      if(command.args.includes('--metal-optimizer')){
+        if(mode==='metal')return backend('metal')
+        if(mode==='mismatch')return backend('cpu')
+        throw Error('MLX unavailable')
+      }
+      if(mode==='unavailable')throw Error('Native unavailable')
+      return backend('cpu')
+    }})
+    const {cloth}=await runtime.nativeCapabilities('cloth')
+    assert.equal(cloth.backend,mode==='metal'?'metal':mode==='unavailable'?null:'cpu')
+    assert.equal(cloth.available,mode!=='unavailable')
+    assert.equal(calls.length,mode==='metal'?1:2)
+    assert.deepEqual(calls[0].args.slice(-2),['--metal-optimizer','--probe'])
+    assert.equal(calls[0].options.env.GEMINI_API_KEY,undefined)
+    assert.match(calls[0].program,/cloth-bake\/venv\/bin\/python$/)
+    if(!cloth.available)continue
+    const job=runtime.bakeCommand(null,true,cloth.backend)
+    assert.equal(job.program,calls.at(-1).program)
+    assert.deepEqual(job.options,calls.at(-1).options)
+    assert.deepEqual(job.args.slice(0,-1),calls.at(-1).args.slice(0,-1))
+    assert.equal(job.args.at(-1),'--progress')
+    assert.ok(!runtime.bakeCommand('metal').args.includes('--metal-optimizer'))
+  }
+})
+
+test('Intel and Windows run the CPU tailored probe without the Apple module',async()=>{
+  for(const platform of [apple,windows]){
+    const runtime=nativeRuntime({...platform,arch:'x64',probe:async command=>{
+      assert.equal(command.args.includes('--metal-optimizer'),false)
+      return backend('cpu')
+    }})
+    assert.equal((await runtime.nativeCapabilities('cloth')).cloth.backend,'cpu')
+  }
+})

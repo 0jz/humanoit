@@ -1,6 +1,5 @@
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
-import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
 import {managed,modelRoute} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
 import {attr,button,div,h,icon,info,span} from './ui.js'
@@ -63,10 +62,10 @@ async function openSetup({referenceOnly=false,startup=false}){
     if(startup&&coreReady&&!ready)cancel.lastElementChild.textContent='Open editor'
     const service=currentCompanion()?.services?.packages
     const tools=!service||service.tools===true
-    const {total,needsDecoder}=editorFileSize(groups,addons,tools)
+    const {total,needsPython}=editorFileSize(groups,addons)
     title.textContent=ready?'All files verified':total?
       'Up to '+packageSize(total)+' of editor files':'Prepare files on this computer'
-    // A DNA or texture archive can feed multiple converters. Count it once.
+    // A DNA archive can feed multiple converters. Count it once.
     let counted=0
     list.replaceChildren(...queue.map((item,index)=>{
       const cumulative=item.sources?characterInstallSize(groups.slice(0,index+1)):counted+item.bytes
@@ -78,9 +77,8 @@ async function openSetup({referenceOnly=false,startup=false}){
     notice.replaceChildren()
     if(queue.length){
       if(startup&&coreReady)notice.append(h('p','hint','The editor is ready. You can finish these optional downloads later in Settings → Integrations → Packages.'))
-      if(needsDecoder)notice.append(h('p','hint',tools?
-        'Companion installs the Oodle '+decoder.version+' decoder from Epic Games if needed. Missing Python tools download separately.':
-        'Update Companion for automatic setup of Python and the Oodle decoder from Epic Games.'))
+      if(needsPython)notice.append(h('p','hint',tools?
+        'Missing Python tools download separately.':'Update Companion for automatic setup of Python.'))
       const publishers=new Map(queue.map(item=>[item.publisher,item]))
       const sources=[...publishers.values()].map(item=>terms({...item,license:item.publisher}))
       notice.append(h('p','hint','By choosing Download, you agree to the terms from ',

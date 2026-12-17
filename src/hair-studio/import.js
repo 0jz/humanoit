@@ -114,6 +114,14 @@ export function validateGroomAsset(g,asset){
   if((g.cut==='custom')!==!!asset||!!g.strandOnly!==!!asset?.strandOnly||g.strandOnly&&g.pending)
     throw Error('The hairstyle and its source asset do not match.')
   if(asset&&!g.pending&&!asset.src)throw Error('The hairstyle has no solved strands.')
+  // Older solved meshes can contain fewer guides than the recipe limit.
+  if(asset?.src&&asset.src.length<guides*stride){
+    const count=asset.src.length/stride,missing=([id])=>id>=count
+    if(g.lockGroups?.some(group=>group.guides.some(id=>id>=count))||
+       g.guideWidths?.some((v,i)=>i>=count&&v!==100)||
+       g.edits?.some(e=>e.op==='Shape'&&e.hits.some(missing)||e.op==='Refine'&&e.locks.some(missing)))
+      throw Error('The hairstyle references a missing hair guide.')
+  }
 }
 
 function assetSize(v,f,n,m,locked){
@@ -218,7 +226,9 @@ export function finishSolve(s,curves){
     s.fit.follow?{frizz:2,hold:rootHold(curves.fibers),gloss:36,clump:8,width:115,coverage:132}:
     s.fit.comb?{frizz:3,hold:40,gloss:34,clump:16,width:115}:
     s.fit.longLocks?{frizz:5,hold:40,gloss:36,clump:25,width:115}:{}
-  return {...s,...finish,pending:false,density:curves.links.length,edits:[]}
+  // Painted lengths and named selections refer to the old guide topology.
+  const {rootOffsets,guideWidths,lockGroups,...rest}=s
+  return {...rest,...finish,pending:false,density:curves.links.length,edits:[]}
 }
 
 export function solve(geo,fit,progress,signal,flowMap,radius){

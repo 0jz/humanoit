@@ -2,7 +2,9 @@ import {attachPack} from '../platform/pack-reader.js'
 import {motionOutfit} from '../motion/preview-outfit.js'
 import {captureTake} from '../motion/take.js'
 import {fitKey,fullFitKey} from '../clothing/drape.js'
-import {garmentBackend,garmentDevice,garmentKey,rememberBackend} from '../clothing/cloth-host.js'
+import {garmentBackend,garmentDevice,garmentKey,rememberBackend,pulloverOptimizer,pulloverKey,
+  rememberOptimizer,solvedOptimizer} from '../clothing/cloth-host.js'
+import {usesPulloverGrid} from '../clothing/definitions.js'
 import {attachCompanionWorker} from '../platform/companion.js'
 import {previewInput,previewOutfit} from '../motion/preview-input.js'
 import {motionSettings} from '../motion/preview-rest-settings.js'
@@ -31,7 +33,8 @@ function inputs(ctx,template){
 }
 
 export function previewBake(ctx,swap,failed,live=liveRoutine){
-  const matches=stats=>!stats?.backend||stats.backend===garmentBackend()
+  const matches=stats=>(!stats?.backend||stats.backend===garmentBackend())&&
+    (!solvedOptimizer(stats)||solvedOptimizer(stats)===pulloverOptimizer())
   const jobs=previewJobs(options=>{
     const worker=attachPack(new Worker(new URL('../motion/preview-worker.js',import.meta.url),{type:'module',name:'Dynamic preview'}))
     attachCompanionWorker(worker,options)
@@ -56,7 +59,8 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
       bodyVersion:clip.bodyVersion,bakeVersion:clip.bakeVersion,
       groom:{settings:ctx.s.look.groom,scale:model.head.scale,lockKey:clip.hairKey,rig}}
     const raw=await previewBodyKey(input,[routines[template],clip.fps,clip.stride,clip.keys])
-    const body=input.items.some(item=>item.pattern)?garmentKey(raw):raw
+    const body=pulloverKey(input.items.some(item=>item.pattern)?garmentKey(raw):raw,
+      input.items.some(item=>usesPulloverGrid(item.type)))
     if(body!==clip.key||await previewHairKey(input,body)!==clip.trackKey)return null
     const channels=await loadLockClipChannels(clip,rig.frames.centers.length/3*4)
     if(!channels||!valid())return null
@@ -185,6 +189,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
           const input=previewInput(ctx,template)
           input.rebuild=rebuild
           if(!timeline&&input.items.some(item=>item.pattern))input.garmentBackend=garmentBackend()
+          if(!timeline&&input.items.some(item=>usesPulloverGrid(item.type)))input.pulloverOptimizer=pulloverOptimizer()
           if(timeline){
             input.fullTake=fullTake
             input.startTime=ctx.motion.time
@@ -216,6 +221,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
             if(data.ready){
               info=data
               if(!info.restored)rememberBackend(info.stats?.backend)
+              if(!info.restored)rememberOptimizer(solvedOptimizer(info.stats))
               if(!timeline&&client.face!==identity()){
                 client.postMessage({face:previewInput(ctx,template,true)})
                 client.face=identity()
@@ -237,7 +243,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
               return
             }
             const {items}=previewOutfit(ctx.s,ctx.clothing.previewSnapshot())
-            const result=openPreview(ctx.runtime.root,ctx.model,items,client,info,data)
+            const result=openPreview(ctx.runtime.root,ctx.model,items,client,info,data,ctx.stage.figure.studio?.prepareOrder)
             connection=null
             detach()
             activeStats=info.stats&&{...info.stats,cached:info.restored||info.stats.cached}

@@ -1,4 +1,5 @@
 import {N,stride} from './curves.js'
+import {refinementRows,staggerEnd} from './lock-refine.js'
 
 // Imported grooms subsample the original fibers. Cascade groups children by
 // guide, so its stable key is (child ordinal, guide), not the draw order.
@@ -65,13 +66,17 @@ export function cutSource(asset,groom){
 // A shortened fiber must also sample only the retained part of guide motion.
 export function trimFibers(base,fibers,groom){
   const edit=groom.edits.find(e=>e.op==='Scissors')
-  if(!edit)return
+  const stagger=[]
+  for(const row of refinementRows(groom)||[])if(row[3])stagger[row[0]]=row[3]
+  if(!edit&&!stagger.length)return
   const ends=new Map(),{out,ids}=fibers
-  for(let i=0;i<edit.cuts.length;i+=2)ends.set(edit.cuts[i],edit.cuts[i+1])
+  if(edit)for(let i=0;i<edit.cuts.length;i+=2)ends.set(edit.cuts[i],edit.cuts[i+1])
   const times=fibers.times=new Float32Array(ids.length*N)
   for(let i=0;i<ids.length;i++){
-    const end=ends.get(fiberKey(base,ids.length,i)),p=i*stride
-    if(end===undefined){
+    const key=fiberKey(base,ids.length,i),p=i*stride,mm=stagger[ids[i]]
+    let end=ends.get(key)??N-1
+    if(mm)end=Math.min(end,staggerEnd(out,p,N,key,mm))
+    if(end===N-1){
       for(let j=0;j<N;j++)times[i*N+j]=j
       continue
     }

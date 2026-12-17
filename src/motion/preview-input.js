@@ -1,4 +1,5 @@
-import {surfaceFamily} from '../clothing/definitions.js'
+import {motionToeInputs} from '../dynamics/air-toes.js'
+import {surfaceFamily,isPullover} from '../clothing/definitions.js'
 import {packVersion} from '../platform/host.js'
 import {samePose} from '../clothing/rest-fit.js'
 
@@ -8,7 +9,7 @@ export function previewOutfit({look,wardrobe},fits=[]){
   // Jewelry follows the decoded joints directly. Its placement and finish
   // do not change the cloth solve or require a new body bake.
   const items=(wardrobe?.items.filter(i=>i.visible&&surfaceFamily(i)!=='jewelry')??[]).map(item=>{
-    if(item.type!=='sweater')return item
+    if(!isPullover(item.type))return item
     // Keep the authored input alongside a validated automatic fit. The
     // latter can seed a cold solve but may be absent on immediate reload.
     const fit=fits.find(r=>r.id===item.id)
@@ -44,17 +45,24 @@ export function previewInput(ctx,template,faceOnly=false){
   if(template==='Take'){
     model.skinMatrices=m.skinMatrices
     model.normals=m.normals
+    // The state participates in the persistent body key. Only opt-in takes
+    // depend on rest targets and toe locks. Standing loops stay reusable.
+    const digits=motionToeInputs(s.digits)
+    if(digits)state.digits=model.digits=digits
   }
   if(template==='Sitting'){
     // The foot solver needs the neutral DNA axes and the reference weights.
     // Slice the tables because they can share an entire archive buffer.
-    for(const k of ['jointBase','jointRotation','offsets','jointIds','weights'])body[k]=root[k].slice()
+    for(const k of ['offsets','jointIds','weights'])body[k]=root[k].slice()
     state.digits=s.digits
     model.seated=!!m.seated
     model.digits=s.digits
   }
   const fit=root.head.previewState(s.head)
   if(faceOnly)return {model,state,fit}
+  // The retargeter builds its source skeleton from these two small arrays.
+  body.jointBase=root.jointBase.slice()
+  body.jointRotation=root.jointRotation.slice()
   const {items,cuff}=previewOutfit(s,ctx.clothing?.previewSnapshot())
   const settings=s.look.groom
   let groom

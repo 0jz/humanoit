@@ -1,5 +1,7 @@
 import {sculptOffsets} from './sculpt-offsets.js'
 export {sculptOffsets}
+import {pinned,estimated,forgetEstimate,fitBounds} from './fit-targets.js'
+import {profileOffsets} from '../survey/profile.js'
 import {neckSections} from '../survey/neck.js'
 import {torsoPanel} from './breast-panel.js'
 import {applyPetiteFit} from '../survey/petite-fit.js'
@@ -68,6 +70,7 @@ function pinSet(ctx,ids,active){
   const m=ctx.model,values=m.creatorValues||m.values
   ctx.edit(s=>{
     for(const id of ids){
+      forgetEstimate(s,id)
       if(active)s.targets[id]??=values[id]
       else delete s.targets[id]
     }
@@ -76,11 +79,13 @@ function pinSet(ctx,ids,active){
 function param(ctx,c){
   const k=c.id,epic=ctx.s.engine==='epic'
   const read=()=>ctx.s.targets[k]??(ctx.model.creatorValues||ctx.model.values)[k]
-  const locked=()=>ctx.s.targets[k]!=null
+  const locked=()=>pinned(ctx.s,k)
   const factor=()=>c.metric?unitFactor[ctx.units]:1
   const suffix=()=>c.metric?ctx.units:''
   const target=s=>s.targets[k]
   const restore=base=>ctx.edit(s=>{
+    forgetEstimate(s,k)
+    if(estimated(base,k))(s.fitTargets??={})[k]=target(base)
     if(target(base)==null)delete s.targets[k]
     else s.targets[k]=target(base)
     // Reuse the precise native solve only if all other constraints match.
@@ -99,13 +104,20 @@ function param(ctx,c){
     if(epic&&Math.abs(measured()-value())>.005)txt+='\nWith sculpt  '+format(value())
     return txt
   }
-  const set=(x,phase)=>ctx.edit(s=>s.targets[k]=x,phase,{measure:true,measurementId:k})
+  // Keep the starting value reachable for the entire gesture, even when
+  // a preset falls outside the current Creator range.
+  let start
+  const set=(x,phase)=>{
+    if(phase==='drag')start??=read()
+    else start=undefined
+    ctx.edit(s=>{forgetEstimate(s,k);s.targets[k]=x},phase,{measure:true,measurementId:k})
+  }
   const el=slider(ctx,c,read,set,{
     inspect:{measured:value,pin:pin?on=>pinSet(ctx,[k],on):null,valid:()=>c.diagnostic||!ctx.fixed},
     pin,pinned:locked,readonly:c.diagnostic,places:epic?2:0,ends:epic&&ctx.showEnds,
     continuous:epic,saved:target,current:target,restore,unit:suffix,factor,title,
-    bounds:()=>epic?ctx.bounds[k]:c,
-    actual:()=>epic&&locked()?fmt(measured()*factor(),2)+' actual':'',
+    bounds:()=>epic?fitBounds(ctx.pending?start??read():read(),ctx.bounds[k]):c,
+    actual:()=>estimated(ctx.s,k)?'Auto':epic&&locked()?fmt(measured()*factor(),2)+' actual':'',
     hover:epic?on=>ctx.hoverTape(on?k:null):null
   })
   if(epic&&c.metric){
@@ -134,14 +146,14 @@ function fatFit(ctx){
 }
 export function bodyParams(ctx){
   const epic=ctx.s.engine==='epic'
-  const clear=button('Clear pins',()=>ctx.edit(s=>{s.targets={}},'commit',{measure:true,resetFit:!ctx.s.ranges?.creatorFit}),'','link')
+  const clear=button('Clear pins',()=>ctx.edit(s=>{for(const id in s.targets)if(pinned(s,id))delete s.targets[id]},'commit',{measure:true,resetFit:!ctx.s.ranges?.creatorFit}),'','link')
   const count=span('pin-count')
   const gear=pressed(tool('SlidersHorizontal','Body range tools',()=>{ctx.showRanges=!ctx.showRanges;ctx.panel(true)}),ctx.showRanges)
   const panel=div('param-body')
   if(epic){
     ctx.watch(()=>{
-      const n=Object.keys(ctx.s.targets).length
-      count.textContent=n+' pinned'
+      const ids=Object.keys(ctx.s.targets),n=ids.filter(k=>pinned(ctx.s,k)).length
+      count.textContent=n+' pinned'+(ids.length>n?' · '+(ids.length-n)+' auto':'')
       clear.disabled=n===0
     })
     panel.append(div('section-tools',count,clear,gear))
@@ -174,10 +186,10 @@ export function bodyParams(ctx){
     const ids=controls.filter(c=>!c.diagnostic).map(c=>c.id)
     const pin=epic&&ids.length&&!ctx.fixed?tool('Pin','Pin '+group+' group',e=>{
       e.preventDefault();e.stopPropagation()
-      pinSet(ctx,ids,!ids.every(k=>ctx.s.targets[k]!=null))
+      pinSet(ctx,ids,!ids.every(k=>pinned(ctx.s,k)))
     },'pin group-pin'):null
     if(pin)ctx.watch(()=>{
-      const n=ids.filter(k=>ctx.s.targets[k]!=null).length
+      const n=ids.filter(k=>pinned(ctx.s,k)).length
       pressed(pin,n===ids.length);pin.classList.toggle('mixed',n>0&&n<ids.length)
       pin.title=(n===ids.length?'Release ':'Pin ')+group
     })
@@ -194,7 +206,7 @@ export function bodyParams(ctx){
 const groups={
   'Upper body':['head','posture','deltoid','armProfile','forearmProfile','hands'],
   'Torso':['abdomen','taper'],
-  'Lower body':['contour','ankles','length','feet','instep']
+  'Lower body':['contour','shinDefinition','ankles','length','feet','instep']
 }
 export function customBody(ctx){
   const enabled=ctx.s.custom
@@ -238,8 +250,9 @@ export function customBody(ctx){
       ([id,label])=>component(ctx,{label,id,unit:'%',min:-30,max:30,step:.5},s=>s.detail)),false))
   }
   const profile=new Set(neckSections.map(([id])=>id))
-  for(const [name,neck] of [['Neck profile',true],['Landmark offsets',false]]){
-    const rows=Object.entries(sculptOffsets).filter(([id])=>profile.has(id)===neck)
+  for(const name of ['Body profile','Neck profile','Landmark offsets']){
+    const rows=Object.entries(sculptOffsets).filter(([id])=>
+      (profile.has(id)?'Neck profile':id in profileOffsets?'Body profile':'Landmark offsets')===name)
     panel.append(section(ctx,name,rows.map(([id,[label,min,max]])=>
       slider(ctx,{label,id,min,max,step:.1,unit:'mm'},()=>ctx.s.detail.survey?.[id]??0,
         (v,p)=>ctx.edit(s=>(s.detail.survey??={})[id]=v,p),{inspect:true,saved:s=>s.detail.survey?.[id]??0})),false))

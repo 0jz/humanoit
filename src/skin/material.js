@@ -1,6 +1,7 @@
 import {packFetch} from '../platform/pack-reader.js'
 import {mapSize,unpackFaceMap} from './face-map.js'
 import * as T from 'three'
+import {bodyPatchMap,bodyPatchGLSL} from './body-variation.js'
 import {microGLSL} from './micro.js'
 import {libraryGLSL} from './library.js'
 import {diffusionMap} from './diffusion.js'
@@ -23,13 +24,19 @@ export async function opticsAttribute(engine,n){
 export function skinMaterial(complexion){
   const lut=diffusionMap(),color=new T.Color()
   const map=complexion.uniforms.dermis.value
-  let stamp
+  let stamp,patchesLoaded=false
   const uniforms={skinDiffusion:{value:lut}}
-  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks']){
+  for(const key of ['Photo','Coverage','Surface','Gain','Spread','Back','Oil','Light','Relief','Pattern','Region','Specks','Patches']){
     uniforms['skin'+key]={value:new T.Vector4()}
   }
   function update(look){
     const s=readSkin(look)
+    if(!patchesLoaded&&(s.skinPatchTone||s.skinPatchFlush)){
+      map.image.data.set(bodyPatchMap(),8*mapSize*mapSize)
+      patchesLoaded=true
+      map.needsUpdate=true
+    }
+    uniforms.skinPatches.value.set(s.skinPatchTone*.01,s.skinPatchFlush*.01,1000/s.skinPatchSize,s.skinPatchSeed)
     if(stamp!==look.faceMap){
       if(look.faceMap){
         const bytes=unpackFaceMap(look.faceMap),data=map.image.data
@@ -62,7 +69,7 @@ export function skinMaterial(complexion){
 
 // Input coordinates are the undeformed, welded template in metres. Two
 // rotated scales keep large pigmentation independent of the pore repeat.
-export const skinGLSL=microGLSL+libraryGLSL+`
+export const skinGLSL=microGLSL+libraryGLSL+bodyPatchGLSL+`
 
 uniform vec4 skinPhoto,skinCoverage,skinSurface;
 uniform vec4 skinGain,skinOil,skinRelief,skinPattern,skinRegion,skinSpecks;
@@ -76,7 +83,7 @@ float patchAt(vec2 p,vec2 center,vec2 size){
 }
 struct SkinSample {
  vec3 pigment; MicroSample relief;
- float oil; float sweat; float rough; float height; vec2 fold;
+ float oil; float sweat; float rough; float height; vec2 fold; vec2 variation;
 };
 SkinSample sampleSkin(vec3 p,vec3 base){
   vec2 q=vec2(abs(p.x),p.y-1.6)*1000.;
@@ -154,16 +161,18 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   varied*=exp(-skinSpecks.z*(1.+pores)*relief.cavity*vec3(.30,.39,.45));
   SkinSample sampleData;
   libraryDetail(p,zone,region,relief,varied,rough);
+  varied*=bodyVariation(p);
   sampleData.relief=relief;
+  sampleData.variation=vec2(broad.g,fine.g)-.5;
   vec4 chart=sampleLipChart(p);
   sampleData.fold=vec2(chart.r,chart.a)*lipResponse.y*lipControls.y;
   sampleData.pigment=complexionColor(clamp(mix(tone,varied,zone),.001,1.),p,fine,skinRegion.w,chart.g);
   sampleData.height=((fine.r-.5)*.49*skinFinish.x*(.68+.32*face)+dry*(fine.a-.5)*.28-.82*lines)*zone;
   // A wider dynamic range makes small captured furrows legible under
-  // oblique light. Keep the original scan calibration for legacy faces.
+  // oblique light. Keep the softer response for procedural relief.
   sampleData.height+=mix(2.14,3.65,lipControls.y)*chart.r;
   // A personal chart carries independent roughness and wetness. Only the
-  // original scalar scan uses ridge height as a proxy for roughness.
+  // default scalar map uses ridge height as a proxy for roughness.
   sampleData.rough=clamp(rough-.28*chart.r*(1.-lipControls.y)+.44*chart.b-.13*chart.a,.2,.95);
   sampleData.oil=mix(oil,.94,chart.a);
   sampleData.sweat=sweat;

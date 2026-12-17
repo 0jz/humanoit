@@ -4,7 +4,16 @@ import {waistHeight} from './pattern-fit.js'
 // Groups map directly onto the editor's named regions and material slots.
 export function jacketBuilder(frame){
   const positions=[],uv=[],regions=[],faces=new Map()
-  const b={
+  function regionFaces(index){
+    const key=regions[index]
+    let list=faces.get(key)
+    if(!list){
+      list=[]
+      faces.set(key,list)
+    }
+    return list
+  }
+  return {
     waist:waistHeight(frame),scale:(frame.stature||170)/170,positions,uv,regions,
     vertex(region,xyz,u=0,v=0){
       const i=positions.length/3
@@ -14,23 +23,21 @@ export function jacketBuilder(frame){
       regions.push(region)
       return i
     },
-    tri(a,b,c){
-      const key=regions[a]
-      if(!faces.has(key))faces.set(key,[])
-      faces.get(key).push(a,b,c)
-    },
-    quad(a,i,c,d){b.tri(a,i,c);b.tri(a,c,d)},
+    tri(a,b,c){regionFaces(a).push(a,b,c)},
+    quad(a,b,c,d){regionFaces(a).push(a,b,c,a,c,d)},
     finish(){
-      const index=[],groups=[]
+      const groups=[]
+      let size=0
       for(const [name,data] of faces){
-        groups.push({name,start:index.length,count:data.length})
-        for(const id of data)index.push(id)
+        groups.push({name,start:size,count:data.length})
+        size+=data.length
       }
+      const indices=new Uint32Array(size)
+      for(const {name,start} of groups)indices.set(faces.get(name),start)
       if(!positions.every(Number.isFinite)||!uv.every(Number.isFinite))throw Error('A tailored panel has invalid coordinates.')
-      return {positions:new Float32Array(positions),uv:new Float32Array(uv),indices:new Uint32Array(index),regions,groups}
+      return {positions:new Float32Array(positions),uv:new Float32Array(uv),indices,regions,groups}
     }
   }
-  return b
 }
 
 // Height of the deltoid crown in the fitting pose. Use a narrow band around

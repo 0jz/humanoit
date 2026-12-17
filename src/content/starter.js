@@ -1,5 +1,8 @@
 // Versioned first-party recipes. These stable IDs are part of saved projects.
 // The character meshes, solver tables and optional fabric maps are separate.
+import {builtInFeet} from './foot-presets.js'
+import {builtInHands} from './hand-presets.js'
+import {nightPresets} from './night.js'
 import petiteRaw from '../survey/petite.raw.json' with {type:'json'}
 
 export const petite={
@@ -15,9 +18,11 @@ export const petite={
 }
 
 export const starter={
-  id:'humanoit-starter',revision:1,title:'Humanoit Starter',publisher:'Humanoit',
+  id:'humanoit-starter',revision:4,title:'Humanoit Starter',publisher:'Humanoit',
   dependencies:['character'],
   bodies:[petite],
+  hands:builtInHands,
+  feet:builtInFeet,
   faces:[{id:'neutral',label:'Neutral'}],
   garments:[
     {id:'sandTop',type:'sandTop',name:'Sand crop top'},
@@ -25,6 +30,7 @@ export const starter={
     {id:'sweater',type:'sweater',name:'Foldover sweater'},
     {id:'pleats',type:'skirt',name:'Knife-pleated skirt'},
     {id:'tights',type:'stocking',name:'Sheer tights'},
-    {id:'garter',type:'ribbon',name:'Satin garter'}
+    {id:'garter',type:'ribbon',name:'Satin garter'},
+    ...nightPresets
   ]
 }
