@@ -54,6 +54,11 @@ function crownMask(db,start,count){
   masks.set(db,rows)
   return rows
 }
+// The procedural arches attach to the residual rigid jaw surface. A DNA
+// compatibility adjustment must never apply a second time via those pins.
+export function editedCrowns(db,start,count){
+  return new Set(crownMask(db,start,count).map(({j})=>(j-start)/3))
+}
 export function shapeCrowns(db,native,start,count,teeth){
   const {frontPair=0,roundness=0,irregularity=0,seed=0}=teeth
   // Native DNA requires a fixed vertex count and order. Apply compatible

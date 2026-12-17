@@ -90,6 +90,15 @@ struct SurfaceInfo {
  MakeupSample paint;
  vec3 albedo; vec3 baseColor; CustomChannels mapped; float cavity; float occlusion; float footRecess; vec2 fold; float stocking; float cloth; float seam; float micro; float skinRough; float pores; float oil; float sweat; vec3 pigment; MicroSample relief;
 };
+// The recessed mouth has two islands in the head tile. Work in
+// neutral space so lip movement cannot drag a shadow over the face.
+float cheekLining(vec3 p){
+ if(momentum||vTileUV.x>=.5||abs(vTileUV.x-.25)<.11||vTileUV.y<=.84)return 0.;
+ float deep=1.-smoothstep(.101,.113,p.z);
+ float height=1.-smoothstep(.025,.039,abs(p.y-1.535));
+ float width=1.-smoothstep(.039,.046,abs(p.x));
+ return deep*height*width*(1.-customFace.x)*(1.-clayMode);
+}
 SurfaceInfo surfaceAt(float facing,float nasal) {
  vec3 p=vForm; float y=p.y; float x=abs(p.x);
  float shade=clamp(vShade.x,0.,1.);
@@ -109,6 +118,12 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  footSkin(tissue,p,paint.specular,footRecess);
  handSkin(tissue,p);
  if(shinDefinition>0.)tissue.relief.slope+=shinSlope(p);
+ // The face map here carries no cheek pigment. Carry a warm tissue
+ // colour into the separate albedo, with its own ambient visibility.
+ float lining=cheekLining(p);
+ tissue.pigment=mix(tissue.pigment,vec3(.103,.013,.012),lining);
+ tissue.rough=mix(tissue.rough,.53,lining);
+ shade=mix(shade,.056,lining);
  vec3 skin=tissue.pigment;
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
@@ -422,7 +437,15 @@ export async function createSurface(body,{studio=false}={}){
       float inner=vFeatures.y*(1.-.35*rim);
       float reflection=mix(1.,mix(polish,skinLight.x*1.56,skinMask())*(1.-.992*inner),skinExposure);
       reflectedLight.directSpecular*=reflection*mix(1.,access,nasal);
-      reflectedLight.indirectSpecular*=reflection;`)
+      reflectedLight.indirectSpecular*=reflection;
+      // Studio key and environment light reach this surface only through
+      // the aperture. A little scattered light remains even at the back.
+      float cheek=cheekLining(vForm);
+      reflectedLight.directSpecular*=1.-.986*cheek;
+      reflectedLight.indirectSpecular*=1.-.98*cheek;
+      reflectedLight.directDiffuse*=1.-.922*cheek;
+      reflectedLight.indirectDiffuse*=1.-.64*cheek;
+      reflectedLight.indirectDiffuse+=vec3(.0032,.00049,.00047)*cheek;`)
       .replace('#include <opaque_fragment>',`
       float grazing=pow(1.-facing,3.);
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);

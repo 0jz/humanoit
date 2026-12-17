@@ -1,3 +1,4 @@
+import {portableDentition} from './enamel-export.js'
 import {portableTangents,shapeNormals} from '../rig/surface.js'
 import {neutralStockings,stockingBinder,visibleGarments,garmentReport,isFittedStocking} from '../rig/garments.js'
 import {portableNailFilm} from '../extremities/finger-nail-film.js'
@@ -144,7 +145,9 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
       if(rigged)bones[b.jointNames.indexOf(plateJoint)].attach(plate)
       return
     }
-    const mesh=bind(geometry,obj.material,obj.name||'Accessory')
+    const dental=rigged&&geometry.userData.dental&&portableDentition(geometry,obj.material)
+    if(dental)baked.push(dental)
+    const mesh=bind(geometry,dental?.mat??obj.material,obj.name||'Accessory')
     if(rigged&&head&&!mesh.isSkinnedMesh)head.attach(mesh)
   }
   function dispose(){

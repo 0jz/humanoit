@@ -1,4 +1,4 @@
-import {dentalFrames} from './dental-frame.js'
+import {dentalFrames,jawMatrix} from './dental-frame.js'
 import {pinnedVertices} from './sculpt.js'
 import {createCoupling} from './coupling.js'
 import {createWeld} from './weld.js'
@@ -262,6 +262,11 @@ export async function loadHead(data,options={}){
     const key=JSON.stringify([local,inspectTeeth,!!preview])
     if(key!==geometryKey){
       let fitted=fit(settings,preview)
+      // Solve contacts in the fitted identity before applying expression.
+      const resting=toAnchor(anchor,db,fitted)
+      const restMouth=resting.subarray(3*HEAD,3*LEFT)
+      const [upper,lower]=layout.jaws.map(j=>jawMatrix(j,restMouth))
+      const closedFrame=upper.invert().multiply(lower).elements
       // Only the named muscle controls switch to the volume. Direct joint
       // edits, gaze and the legacy brow channels retain their native behavior.
       // Bind to the resting surface before the lid or pose correctives run.
@@ -273,16 +278,23 @@ export async function loadHead(data,options={}){
       if(posing!==delta)fitted=fitVariants(db,posing,settings,imported)
       // The inspection pose uses the ordinary facial rig. It never enters
       // the stored expression, neutral DNA, or animation tracks.
-      const pose=inspectTeeth?jointsOnly({expression:{
-        smile:.58,stretch:.49,upperLip:.95,lowerLip:.91,jawOpen:.06+.78*(settings.teeth?.jawOpen??0)
-      }}):styleSmile(db,raw,settings.smileStyle)
+      let pose
+      if(inspectTeeth){
+        const width=Math.abs(resting[3*6135]-resting[3*12074])
+        const depth=resting[3*12104+1]-resting[3*12071+1]
+        const spread=clamp(.63+(.050-width)*12,.31,.8)
+        const exposure=clamp((depth-.018)*12,-.13,.11)
+        const open=clamp(settings.teeth?.jawOpen??0,0,1)
+        pose=jointsOnly({expression:{smile:.62,stretch:spread,upperLip:clamp(.95+exposure,0,1),
+          lowerLip:clamp(.897+exposure+.105*open,0,1),jawOpen:.052+.898*open+.092*open*(1-open)}})
+      }else pose=styleSmile(db,raw,settings.smileStyle)
       const posed=toAnchor(anchor,db,rig(fitted,posing,pose,undefined,undefined,settings.anatomy))
       const p=inspectTeeth?posed:compress(posed,raw,settings.smileCompression)
       if(simulate)volume.deform(rest,p.subarray(0,HEAD*3),expr)
       const part=(lo,hi)=>p.subarray(3*lo,hi===undefined?p.length:3*hi)
       const {jawOpen,...dentition}=settings.teeth??{}
       cached={brows:settings.anatomy,scale:clamp(Number(settings.scale??1),.75,1.3),anchor:part(0,HEAD),teeth:part(HEAD,LEFT),eyeLeft:part(LEFT,RIGHT),eyeRight:part(RIGHT,LIDS),
-        dentition,lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
+        dentition:{...dentition,closedFrame},lashes:part(LIDS),lashStyle:settings.lashes??'default',inspectTeeth,raw,layout}
       if(fieldState.levels)fields.set(cached.anchor,fieldState.levels)
       recipe={projected}
       geometryKey=key
