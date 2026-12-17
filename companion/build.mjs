@@ -23,7 +23,7 @@ const read=async name=>readFile(await checkedSource(name),'utf8')
 // credentials, private character packs, exports and local Python environments.
 const sources=[
   'companion/main.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
-  'services/companion-install.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
+  'services/humanoit-home.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',
   'services/managed-python.mjs',
   'services/character-tools/setup.mjs','services/character-tools/python.mjs','services/character-tools/projection.py','services/character-tools/results.mjs',
@@ -39,7 +39,7 @@ const sources=[
   'scripts/hair-studio/build-safe-template.py','public/licenses/SAFE-Hair.txt',
   ...['macos-arm64','macos-x64','windows-x64','windows-cuda'].map(name=>'services/hair-python/'+name+'.txt'),
   'scripts/speech/metahuman.py','scripts/speech/requirements.txt',
-  ...['solve.py','body.py','body.cpp','fold.py','knit_motion.py','pullover.py','apple_optimizer.py','garment.py','garment_portable.py','setup.sh']
+  ...['solve.py','body.py','body.cpp','fold.py','knit_motion.py','pullover.py','apple_optimizer.py','garment.py','garment_portable.py','setup.sh','paths.sh']
     .map(file=>'scripts/cloth-bake/'+file),
   ...['lime','magenta'].flatMap(key=>['front','back','wearerLeft','wearerRight'].map(view=>'public/hair-bust/'+key+'-'+view+'.png')),
   'mcp/SKILL.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',

@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto'
 import {cp,lstat,mkdir,mkdtemp,readFile,realpath,rename,rm,rmdir} from 'node:fs/promises'
 import {homedir,tmpdir} from 'node:os'
-import {basename,dirname,join} from 'node:path'
+import {basename,dirname,join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 
 const windows=process.platform==='win32'
@@ -12,7 +12,7 @@ const quote=value=>"'"+value.replaceAll("'",windows?"''":"'\\''")+"'"
 async function prepareTools(release){
   const load=name=>import(pathToFileURL(join(release,'services',name)))
   const [{companionPaths},{availableMountedFiles},{missingCharacter}]=await Promise.all([
-    load('companion-install.mjs'),load('package-store.mjs'),load('character-catalog.mjs')
+    load('humanoit-home.mjs'),load('package-store.mjs'),load('character-catalog.mjs')
   ])
   const {pack,root}=companionPaths()
   if(!missingCharacter(await availableMountedFiles(pack,root)).length)return
@@ -82,7 +82,9 @@ async function install(root){
 async function start(){
   const [major,minor]=process.versions.node.split('.').map(Number)
   if(major<22||major===22&&minor<12)throw Error('Install Node.js 22.12 or later and try again.')
-  const root=join(homedir(),'Humanoit','Companion')
+  // Same data root as services/humanoit-home.mjs. Resolved here because no
+  // installed module may load before verifyExisting has checked it.
+  const root=join(resolve(process.env.HUMANOIT_HOME||join(homedir(),'Humanoit')),'Companion')
   const restart=/^[a-f0-9]{16}$/.test(basename(source))&&dirname(source)===await realpath(root)
   const installerHash=digest(await readFile(entry))
   const release=restart?source:await install(root)

@@ -32,7 +32,8 @@ test('copy one command pinned to this editor and download, without evaluating ma
     const runtime=command.indexOf('https://nodejs.org/dist/')
     assert(runtime>command.indexOf(sha256))
     assert(runtime<command.indexOf(platform==='windows'?'tar.exe -xf':'tar -xzf'))
-    assert(command.includes('Humanoit/Tools'))
+    // Node.js lands in the data root, honoring HUMANOIT_HOME like the installer.
+    assert(command.includes(platform==='windows'?"$env:HUMANOIT_HOME } else { Join-Path $HOME 'Humanoit' }) 'Tools'":'tools="${HUMANOIT_HOME:-${HOME:?}/Humanoit}/Tools"'))
     assert(!/sudo|\bwinget\b|\bbrew\b|Invoke-Expression|\biex\b/i.test(command))
   }
   assert.match(companionCommand(data(),'https://editor.example','macos').command,/https:\/\/editor\.example\//)
@@ -124,7 +125,8 @@ test('the browser build needs no native launcher and has no deployment grant by 
   assert.equal(item.installerSha256,hash(files['Humanoit Companion/install.mjs']))
   for(const platform of ['macos','windows','linux']){
     const {command}=companionCommand(manifest,origin,platform)
-    assert(command.includes('Humanoit/Companion/'+item.sha256.slice(0,16)))
+    assert(command.includes("Companion/"+item.sha256.slice(0,16)))
+    assert(command.includes(platform==='windows'?'$env:HUMANOIT_HOME':'${HUMANOIT_HOME:-${HOME:?}/Humanoit}/Companion/'))
     assert(command.includes(item.installerSha256))
     assert(command.indexOf(item.installerSha256)<command.indexOf('curl'))
     assert(command.includes('humanoit-node.'))

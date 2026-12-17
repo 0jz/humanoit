@@ -38,7 +38,18 @@ final class Companion: NSObject, NSApplicationDelegate {
     private let status = NSMenuItem()
     private let toggle = NSMenuItem(title: "Start", action: #selector(toggleServer), keyEquivalent: "")
     private let install = NSMenuItem(title: "Set Up Cloth Baking…", action: #selector(setUpCloth), keyEquivalent: "")
-    private let logURL = FileManager.default.homeDirectoryForCurrentUser.appending(path: "Library/Logs/Humanoit/Companion.log")
+    // Same data root as services/humanoit-home.mjs. Keep an existing older log folder in use.
+    private let logURL: URL = {
+        let env = ProcessInfo.processInfo.environment
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        if let root = env["HUMANOIT_HOME"], !root.isEmpty {
+            return URL(fileURLWithPath: root).appending(path: "Logs/Companion.log")
+        }
+        let current = home.appending(path: "Humanoit/Logs"), legacy = home.appending(path: "Library/Logs/Humanoit")
+        let fm = FileManager.default
+        let folder = !fm.fileExists(atPath: current.path) && fm.fileExists(atPath: legacy.path) ? legacy : current
+        return folder.appending(path: "Companion.log")
+    }()
     private var children: [Command: Process] = [:]
     private var stopping = false
     private var quitting = false

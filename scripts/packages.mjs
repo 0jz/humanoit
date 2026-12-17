@@ -2,7 +2,7 @@
 // download a restricted package, or replace an existing user's files.
 import {lstat,mkdir,realpath,rename,rm,writeFile,mkdtemp} from 'node:fs/promises'
 import {dirname,join,resolve} from 'node:path'
-import {companionPaths} from '../services/companion-install.mjs'
+import {companionPaths} from '../services/humanoit-home.mjs'
 import {epicRoot} from '../services/epic-paths.mjs'
 import {availableFiles,availableMountedFiles,readPackFile,readMountedFile,readModel,readVerified} from '../services/package-store.mjs'
 import files from '../services/pack-files.json' with {type:'json'}
