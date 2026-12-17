@@ -8,7 +8,7 @@ import {parseTable} from '../../src/platform/table.js'
 import runtime from '../../services/epic-runtime.json' with {type:'json'}
 
 test('the static allowlist excludes private data and credential paths',async()=>{
-  const assets=(await readFile('services/web-assets.txt','utf8')).trim().split('\n')
+  const assets=(await readFile('services/web-assets.txt','utf8')).trim().split(/\r?\n/)
   for(const name of assets){
     assert(!privateRoute(name),name)
     assert(!/\.humanoit|\.json|^\.|private|credentials/i.test(name),name)
