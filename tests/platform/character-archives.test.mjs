@@ -41,10 +41,10 @@ else:
 test('repacking normalizes the container only and never accepts a substitute model',()=>{
   const raw=Buffer.from('synthetic channel'.repeat(500))
   const other=gzipSync(raw,{level:1})
+  assert.equal(repackArchive('Runtime/epic/makeup/CatEye.bin',other),undefined)
   for(const [key,level] of [
     ['Runtime/posing/skin-v1.bin',6],['Runtime/head/conform-v1.bin',2],
-    ['Runtime/dna/assembly-v1.bin',7],['Runtime/epic/eyes/picker.bin',4],
-    ['Runtime/epic/makeup/CatEye.bin',6]
+    ['Runtime/dna/assembly-v1.bin',7],['Runtime/epic/eyes/picker.bin',4]
   ]){
     const canonical=repackArchive(key,other)
     assert.equal(canonical[9],19)

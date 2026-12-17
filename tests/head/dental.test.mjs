@@ -3,7 +3,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {resolveAsset} from '../../services/epic-paths.mjs'
-import {createHash} from 'node:crypto'
 import {toothWeights} from '../../src/head/teeth.js'
 import {teethControls} from '../../src/head/catalog.js'
 import {loadEpic} from '../../src/epic/index.js'
@@ -11,11 +10,9 @@ import {readHead} from '../../src/head/archive.js'
 import {lashColor} from '../../src/portrait/lash-color.js'
 import {project} from '../../src/app/models.js'
 import {normalizeProject} from '../../src/app/storage.js'
-import {lashTypes,namedFeatures,dentalSettings,lashSettings} from '../../src/portrait/head-properties.js'
+import {namedFeatures,dentalSettings,lashSettings} from '../../src/portrait/head-properties.js'
 import {faceDocument,parseFace,applyFace} from '../../src/precision/document.js'
 import features from '../../src/portrait/creator-character-data.json' with {type:'json'}
-import epicTables from '../../src/epic/tables.js'
-const manifest=epicTables['portrait/head-textures.json']
 const read=file=>readFileSync(resolveAsset(file))
 const model=read('public/head/model-v1.bin')
 const b=await loadEpic({bytes:read('public/epic/form-v1.bin')})
@@ -82,13 +79,9 @@ test('Explicit dental and lash settings round trip with the face and project',as
   assert.deepEqual(other.look.creatorDental,state.look.creatorDental)
   assert.deepEqual(other.look.creatorLashes,state.look.creatorLashes)
 })
-test('Texture assets, hair absorption, native UV seams and full precision morphs',async()=>{
+test('Hair absorption, lash atlas and appearance validation',async()=>{
   const db=await readHead({bytes:model})
   assert.equal(db.lashAtlasVertex.length,2144)
-  // Older verified tables also list the retired picker artwork.
-  for(const id of lashTypes.slice(1)){
-    assert.equal(createHash('sha256').update(read('public/epic/head-material/'+id+'.png')).digest('hex'),manifest[id].sha256)
-  }
   assert.throws(()=>dentalSettings({PlaqueAmount:2}))
   assert.throws(()=>lashSettings({Melanin:NaN}))
   assert.throws(()=>lashSettings({DyeColor:[1,0,0]}))

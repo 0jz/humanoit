@@ -1,4 +1,4 @@
-"""Decode a single pinned UE block stream from texture or handle source bytes.
+"""Decode the pinned iris palette block stream.
 
 Only load from the shipped converter directory. The verified local decoder is
 staged by services/character-grooms/decoder.mjs before isolated Python starts.

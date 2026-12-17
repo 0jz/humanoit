@@ -100,7 +100,7 @@ export function runCharacterPython(script,args,{cwd,signal,input}){
       if(!err)return resolve(stdout)
       if(err.code==='ENOENT'||stderr?.includes('ModuleNotFoundError'))
         return reject(Error('Set HUMANOIT_CHARACTER_PYTHON to Python 3.12 or 3.13 with NumPy 2.5.5 and SciPy 1.18.1. Textures also require Pillow 13.0.0.'))
-      const group=script.includes('character-surfaces')?'Materials and makeup':
+      const group=script.includes('character-surfaces')?'Iris color palette':
         script.includes('character-dna')?'DNA and posing':'Studio hairstyles'
       reject(pythonFailure(group,{...err,stderr}))
     })

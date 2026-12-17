@@ -99,19 +99,15 @@ test('missing core, linked models and existing imports fail closed',async t=>{
   assert.equal(await readFile(old,'utf8'),'unchanged')
 })
 
-test('existing face models and texture inventories still verify after retiring their inputs',()=>{
-  for(const [key,sizes] of [
-    ['Runtime/head/model-v1.bin',[29897790,30087637]],
-    ['Tables/portrait/head-textures.json',[4660,2806,1771]]
-  ]){
-    const record=entries.find(([name])=>name===key)[1]
-    for(const size of sizes){
-      const hash=expectedHash(record,size)
-      assert.match(hash,/^[0-9a-f]{64}$/)
-      assert.ok(matchesHash(record,size,hash))
-      assert.ok(!matchesHash(record,size,record.sha256))
-      assert.ok(!matchesHash(record,record.bytes,hash))
-    }
+test('existing face models verify after retiring the obsolete texture inventory',()=>{
+  assert.ok(!entries.some(([key])=>key==='Tables/portrait/head-textures.json'))
+  const record=entries.find(([name])=>name==='Runtime/head/model-v1.bin')[1]
+  for(const size of [29897790,30087637]){
+    const hash=expectedHash(record,size)
+    assert.match(hash,/^[a-f0-9]{64}$/)
+    assert.ok(matchesHash(record,size,hash))
+    assert.ok(!matchesHash(record,size,record.sha256))
+    assert.ok(!matchesHash(record,record.bytes,hash))
   }
 })
 

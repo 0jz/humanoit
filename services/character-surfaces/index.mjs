@@ -27,7 +27,7 @@ export async function checkSurfaces({signal}={}){
   }catch(error){
     signal?.throwIfAborted()
     return {available:false,reason:error.message.startsWith('Set HUMANOIT_')?error.message:
-      'Materials require the licensed Oodle decoder and Python with NumPy and Pillow.'}
+      'The iris palette requires the licensed Oodle decoder and Python with NumPy and Pillow.'}
   }
 }
 
@@ -53,11 +53,11 @@ export async function convertSurfaces({sources,outputs,signal,progress=()=>{}}){
     throw Error('Expected a distinct staging path for each surface.')
   const inputs=await conversionInputs(sources,signal)
   await withDecoder(signal,async cwd=>{
-    progress('Preparing the iris palette, makeup masks and lash coverage')
+    progress('Preparing the iris color palette')
     const input=JSON.stringify({inputs,outputs:recipe.outputs})
     await runCharacterPython(script,[],{cwd,signal,input})
     signal?.throwIfAborted()
-    progress('Verifying surface files and texture metadata')
+    progress('Verifying the palette and picker image')
     // Check the entire batch before publishing any output. Never overwrite
     // an existing file, even if the staging path changed during conversion.
     const buffers=[]

@@ -1,7 +1,6 @@
 import {starter} from '../content/starter.js'
 import {dnaKind,readIdentity,fingerprint} from '../epic/identity-files.js'
 import {prepareEyeSurfaces} from '../portrait/eye-accessories.js'
-import {prepareHeadMaterials} from '../portrait/head-material.js'
 import {prepareMakeup} from '../portrait/makeup-material.js'
 import {prepareLookEyes} from '../portrait/eye-atlas.js'
 import {prepareEpicGroom} from '../hair-studio/epic-grooms.js'
@@ -180,7 +179,7 @@ export function bindRuntime(ctx){
     if(s.engine==='epic'&&s.detail?.muscleDefinition&&!engine.athletic)
       throw Error('This project requires the local Athletic body data.')
     await Promise.all([prepareEyeSurfaces(s.look),prepareLookEyes(s.look),prepareMakeup(s.look.creatorMakeup),
-      prepareEpicGroom(s.look.groom?.cut),s.engine==='epic'?prepareHeadMaterials():null])
+      prepareEpicGroom(s.look.groom?.cut)])
     if(hasRegions(s.head)||creatorSource(file,s))await engine.root.head?.enableCreator()
     ctx.s=s;ctx.runtime=engine;ctx.library=engine.library
     ctx.file=file;ctx.body=adapt(engine.root,file)

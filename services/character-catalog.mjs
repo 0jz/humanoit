@@ -14,7 +14,7 @@ const labels={
   rig:['Rig and fitting','Build skinning and fitting data. Requires Python with NumPy.'],
   dna:['DNA and posing','Prepare DNA templates and posing data. Requires Python with NumPy.'],
   maps:['Skin shading','Bake occlusion and skin detail locally from the body model.'],
-  surfaces:['Materials and makeup','Convert the iris color palette, makeup masks and eyelash coverage. Requires Python and a licensed local Oodle decoder.'],
+  surfaces:['Iris color palette','Prepare the iris colors used by saved eye settings. Requires Python and a licensed local Oodle decoder.'],
   motion:['Standing motion','Prepare motion and retargeting data with Python and NumPy.'],
   materials:['Material settings','Compile palette, eye and material parameters. Requires Python.'],
   grooms:['Studio hairstyles','Convert Bob Straight and Short Casual. Requires the body model, Python and a licensed local Oodle decoder.']

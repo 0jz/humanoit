@@ -14,7 +14,7 @@ export function makeupPanel(ctx){
   async function set(next,phase='commit',refresh=false){
     if(ctx.loading)return
     const before=ctx.s
-    if(!masksReady(next))await ctx.task('Loading makeup…',async()=>{await prepareMakeup(next);return true})
+    if(!masksReady(next))await ctx.task('Preparing makeup…',async()=>{await prepareMakeup(next);return true})
     if(ctx.s!==before||!masksReady(next))return
     const live=phase==='drag'&&before.look.shade==='studio'&&!ctx.comparing&&hasMakeup(before.look.creatorMakeup)
     ctx.edit(s=>{

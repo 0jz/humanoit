@@ -1,52 +1,19 @@
 import {applyLashSlot} from '../studio/material-slots.js'
 import {lashColor} from './lash-color.js'
 import * as T from 'three'
-import {headAsset,lashTypes,lashDefaults} from './head-properties.js'
-import epicTables from '../epic/tables.js'
-const files=epicTables['portrait/head-textures.json']
+import {lashTypes,lashDefaults} from './head-properties.js'
+import {lashCoverage,lashSize} from './lash-coverage.js'
 
-// The same decoded pixel data may be used by two different viewports.
-// Textures and shaders themselves are owned and disposed by the portrait.
-const images=new Map()
-let loading,ready=false
-async function image(id){
-  const [h,w]=files[id].shape
-  const response=await fetch(headAsset(id+'.png'))
-  if(!response.ok)throw Error('Missing head texture · '+id)
-  const blob=await response.blob()
-  const img=new Image()
-  img.src=URL.createObjectURL(blob)
-  try{await img.decode()}finally{URL.revokeObjectURL(img.src)}
-  if(img.width!==w||img.height!==h)throw Error('Unexpected texture dimensions · '+id)
-  return img
-}
-export async function prepareHeadMaterials(){
-  if(typeof Image==='undefined')return
-  if(!loading)loading=(async()=>{
-    await Promise.all(lashTypes.slice(1).map(async id=>{
-      images.set(id,await image(id))
-    }))
-    ready=true
-  })().catch(e=>{loading=undefined;throw e})
-  return loading
-}
-// LOD0 coverage is a linear single-channel mask. Store it as alpha too,
-// so the same coverage is available to clients loading the GLB.
-function coverage(id){
-  const img=images.get(id),{width,height}=img
-  const canvas=Object.assign(document.createElement('canvas'),{width,height})
-  const c=canvas.getContext('2d')
-  c.drawImage(img,0,0)
-  const pixels=c.getImageData(0,0,width,height),d=pixels.data
-  for(let i=0;i<d.length;i+=4){
-    d[i+3]=d[i];d[i]=d[i+1]=d[i+2]=255
-  }
-  c.putImageData(pixels,0,0)
+// Generate only the visible style. Alpha carries the same coverage into GLB.
+function coverage(id,layout){
+  const canvas=Object.assign(document.createElement('canvas'),{width:lashSize,height:lashSize})
+  const image=new ImageData(lashCoverage(id,layout),lashSize,lashSize)
+  canvas.getContext('2d').putImageData(image,0,0)
   const t=new T.CanvasTexture(canvas)
   t.anisotropy=8;t.name=id+' coverage'
   return t
 }
-export const hasHeadMaps=()=>ready
+export const hasHeadMaps=()=>typeof document!=='undefined'&&typeof ImageData!=='undefined'
 export function lashTint(settings,color){
   if(settings)color.fromArray(lashColor(settings))
 }
@@ -65,11 +32,11 @@ export function lashCards(group,head,updatePositions){
   return {
     update(current,opts){
       const id=current?.lashStyle,s=opts?.creatorLashes||lashDefaults
-      obj.visible=!!current&&!s.bEnableGrooms&&id!=='none'&&images.has(id)
+      obj.visible=!!current&&!s.bEnableGrooms&&id!=='none'&&lashTypes.includes(id)
       if(!obj.visible)return
       if(selected!==id){
         mat.map?.dispose()
-        mat.map=coverage(id)
+        mat.map=coverage(id,head.layout)
         mat.needsUpdate=true
         selected=id
       }

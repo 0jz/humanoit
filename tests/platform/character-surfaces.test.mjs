@@ -6,6 +6,11 @@ import {tmpdir} from 'node:os'
 import {basename,dirname,join,resolve} from 'node:path'
 import {checkSurfaces,convertSurfaces} from '../../services/character-surfaces/index.mjs'
 import recipe from '../../services/character-surfaces/recipe.json' with {type:'json'}
+import {readMountedFile,availableMountedFiles} from '../../services/package-store.mjs'
+import {installCharacter} from '../../services/character-install.mjs'
+import {managedFolder,characterPackages} from '../../services/character-catalog.mjs'
+import runtime from '../../services/epic-runtime.json' with {type:'json'}
+import tables from '../../services/epic-tables.json' with {type:'json'}
 import files from '../../services/pack-files.json' with {type:'json'}
 import pins from '../../services/character-pins.json' with {type:'json'}
 import {makeupTypes} from '../../src/portrait/makeup.js'
@@ -19,21 +24,20 @@ async function sandbox(t){
   return dir
 }
 
-test('the surface recipe covers only the pinned eye, makeup and head-material files',()=>{
-  const expected=Object.keys(files).filter(key=>/^Runtime\/epic\/(eyes|head-material|makeup)\//.test(key)
-    ||key==='Tables/portrait/head-textures.json')
-  assert.equal(new Set(names).size,23)
-  assert.equal(names.length,23)
+test('only the iris color palette is installed and exposed by the surface package',()=>{
+  const expected=['Runtime/epic/eyes/picker.bin','Runtime/epic/eyes/picker.png']
+  assert.deepEqual(names,['T_iris_color_picker.uasset'])
   assert.deepEqual(recipe.inputs,names.map(name=>pins.inputs[name].path))
-  assert.deepEqual([...recipe.outputs].sort(),expected.sort())
-  assert.equal(recipe.outputs.length,25)
-  assert.deepEqual([...pins.groups.surfaces.inputs].sort(),[...names].sort())
-  assert.deepEqual([...pins.groups.surfaces.outputs].sort(),expected)
-  for(const key of names){
-    assert.match(key,/\.uasset$/i)
-    assert.match(pins.inputs[key].sha256,/^[0-9a-f]{64}$/)
-    assert.ok(pins.inputs[key].bytes>0)
-  }
+  assert.deepEqual(recipe.outputs,expected)
+  assert.deepEqual(pins.groups.surfaces.inputs,names)
+  assert.deepEqual(pins.groups.surfaces.outputs,expected)
+  assert.equal(characterPackages.surfaces.bytes,pins.inputs[names[0]].compressed)
+  const surface=key=>/^epic\/(eyes|head-material|makeup)\//.test(key)
+  assert.deepEqual(runtime.filter(surface).map(key=>'Runtime/'+key),expected)
+  assert.ok(!tables.includes('portrait/head-textures.json'))
+  assert.deepEqual(Object.keys(files).filter(key=>key.startsWith('Runtime/')&&surface(key.slice(8))),expected)
+  assert.ok(!files['Tables/portrait/head-textures.json'])
+  assert.ok(!Object.keys(pins.inputs).some(key=>/^T_(?:BlushMakeup_|EyeMakeup_|LipsMakeup_|FoundationConcealer_|Eyelashes_)/.test(key)))
 })
 
 test('the editor provides the previews and only the saved color palette remains in the eye package',async()=>{
@@ -50,17 +54,6 @@ test('the editor provides the previews and only the saved color palette remains 
   }
   assert.ok(!recipe.inputs.some(path=>path.includes('/Content/UI/')))
   assert.ok(!names.some(name=>/^T_(EyePreset_|HairColorImage)/.test(name)))
-  assert.deepEqual(recipe.outputs.filter(key=>key.startsWith('Runtime/epic/eyes/')),
-    ['Runtime/epic/eyes/picker.bin','Runtime/epic/eyes/picker.png'])
-  for(const id of makeup){
-    assert.ok(files['Runtime/epic/makeup/'+id+'.bin'])
-    assert.ok(!files['Runtime/epic/makeup/'+id+'.webp'])
-  }
-  for(const id of lashes){
-    assert.ok(files['Runtime/epic/head-material/'+id+'.png'])
-    assert.ok(!files['Runtime/epic/head-material/'+id+'-preview.png'])
-  }
-  assert.ok(!files['Runtime/epic/head-material/teeth.png'])
 })
 
 test('missing, truncated and linked inputs fail before running native conversion',async t=>{
@@ -86,6 +79,29 @@ test('surface installation rejects ambiguous destinations and respects cancellat
   await assert.rejects(checkSurfaces({signal}),{name:'AbortError'})
   await assert.rejects(convertSurfaces({signal,sources:{},outputs}),{name:'AbortError'})
   assert.deepEqual(await readdir(dir),[])
+})
+
+test('a verified older palette works offline while retired masks remain private and untouched',async t=>{
+  const root=await sandbox(t),pack=join(root,'empty'),folder=join(root,managedFolder,'surfaces')
+  await mkdir(pack)
+  const old=['Runtime/epic/makeup/Cupid.bin','Runtime/epic/head-material/ShortFine.png','Tables/portrait/head-textures.json']
+  for(const key of [...recipe.outputs,...old]){
+    const path=join(folder,key)
+    await mkdir(dirname(path),{recursive:true})
+    await writeFile(path,key)
+  }
+  for(const key of recipe.outputs){
+    const pin=files[key]
+    t.after(()=>{files[key]=pin})
+    files[key]={bytes:Buffer.byteLength(key),sha256:createHash('sha256').update(key).digest('hex')}
+  }
+  await installCharacter('surfaces',{root,pack,signal:new AbortController().signal,progress:()=>{},
+    prepareTools:()=>assert.fail('unexpected conversion'),receivePack:()=>assert.fail('unexpected download')})
+  assert.deepEqual((await availableMountedFiles(pack,root)).sort(),recipe.outputs)
+  for(const key of old){
+    await assert.rejects(readMountedFile(key,pack,root),/Unknown package file/)
+    assert.equal(await readFile(join(folder,key),'utf8'),key)
+  }
 })
 
 // This opt-in test works with the downloaded input directory. It never

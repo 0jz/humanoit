@@ -1,12 +1,6 @@
-"""Generate Humanoit surface files in a private, disposable working directory.
-
-Inputs are the exact licensed textures listed by the surface recipe. This is a
-reader for those layouts, not a general-purpose UAsset importer. No engine
-installation, original extraction scripts or network connection is used.
-"""
+"""Prepare the iris picker and rendering palette in private staging."""
 from runpy import run_path
 from hashlib import sha256
-from io import BytesIO
 import json
 from pathlib import Path
 import struct
@@ -22,110 +16,35 @@ blocks = run_path(str(Path(__file__).resolve().with_name("blocks.py")))
 require = blocks["require"]
 
 
-# (format, byte count) -> (height, width, rows per vertical delta reset).
-# All columns reset on the same rows in this fixed set of texture layouts.
-LAYOUTS = {
-    ("gray", 4096**2): (4096, 4096, 8),
-    ("gray", 2048**2): (2048, 2048, 16),
-    ("bgra", 4 * 2048**2): (2048, 2048, 32),
-    ("bgra", 4 * 1024**2): (1024, 1024, 32),
-    ("bgra", 4 * 256**2): (256, 256, 128),
-    ("bgra", 4 * 512 * 256): (256, 512, 64),
-}
+def palette(item, decode):
+    with Path(item["path"]).open("rb") as source:
+        data = source.read(item["bytes"] + 1)
+    require(len(data) == item["bytes"] and sha256(data).hexdigest() == item["sha256"])
+    require(b"TSCF_UEDELTA" in data and b"TSF_BGRA8" in data)
+    encoded = blocks["pixels_from_blocks"](data, decode)
+    # The palette has four independent 64-row bands of vertical BGRA deltas.
+    values = np.frombuffer(encoded, "u1").reshape(4, 64, 512, 4)
+    np.cumsum(values, axis=1, dtype=values.dtype, out=values)
+    values[..., [0, 2]] = values[..., [2, 0]]
+    return values.reshape(256, 512, 4)
 
 
-def image_plane(texture, decode):
-    require(b"TSCF_UEDELTA" in texture)
-    fmt, = [name for tag, name in [(b"TSF_G8", "gray"), (b"TSF_BGRA8", "bgra")] if tag in texture]
-    encoded = blocks["pixels_from_blocks"](texture, decode)
-    height, width, reset = LAYOUTS[fmt, len(encoded)]
-    values = np.frombuffer(encoded, "u1").reshape(height, width, -1)
-    for top in range(0, height, reset):
-        band = values[top:top + reset]
-        np.cumsum(band, axis=0, dtype=values.dtype, out=band)
-    if fmt == "bgra":
-        values[:, :, [0, 2]] = values[:, :, [2, 0]]
-    return values
-
-
-def binary(data, level):
+def binary(data):
     # Fix metadata across Python versions. Preserve the macOS OS marker of
     # the existing Humanoit gzip archives even on Windows.
-    stream = zlib.compressobj(level, zlib.DEFLATED, -15)
+    stream = zlib.compressobj(4, zlib.DEFLATED, -15)
     payload = stream.compress(data) + stream.flush()
     return b"\x1f\x8b\x08\0\0\0\0\0\0\x13" + payload + struct.pack("<II", zlib.crc32(data), len(data))
 
 
-def encoded(image, fmt, **options):
-    result = BytesIO()
-    image.save(result, format=fmt, **options)
-    return result.getvalue()
-
-
-class Surfaces:
-    def __init__(self, inputs, decode):
-        self.inputs = inputs
-        self.decode = decode
-
-    def read(self, name):
-        item = self.inputs[name]
-        with Path(item["path"]).open("rb") as source:
-            data = source.read(item["bytes"] + 1)
-        require(len(data) == item["bytes"] and sha256(data).hexdigest() == item["sha256"])
-        return data
-
-    def texture(self, name):
-        return image_plane(self.read(name + ".uasset"), self.decode)
-
-    def makeup(self):
-        for name in self.inputs:
-            stem = Path(name).stem
-            if not name.endswith(".uasset") or not ("Makeup_" in stem or stem.startswith("T_Foundation")):
-                continue
-            foundation = stem.startswith("T_Foundation")
-            style = "Foundation" if foundation else stem.rsplit("_", 1)[1]
-            # Scalar blush/lip masks and the red-green lanes of color masks
-            # are stored as row differences modulo 256.
-            mask = self.texture(stem)[:, :, :2]
-            deltas = np.empty_like(mask)
-            deltas[0] = mask[0]
-            np.subtract(mask[1:], mask[:-1], out=deltas[1:])
-            yield style + ".bin", binary(deltas.tobytes(), 6)
-
-    def eyes(self):
-        palette = self.texture("T_iris_color_picker")
-        yield "picker.png", encoded(Image.fromarray(palette), "PNG")
-        yield "picker.bin", binary(palette.tobytes(), 4)
-
-    def materials(self):
-        for title, variant in (
-            ("LongCurl", "L_Curl"),
-            ("LongSlightCurl", "L_SlightCurl"),
-            ("LongThickCurl", "L_ThickCurl"),
-            ("ShortFine", "S_Fine"),
-            ("ShortSparse", "S_Sparse"),
-            ("ShortThin", "S_Thin"),
-        ):
-            yield title, self.texture(f"T_Eyelashes_{variant}_Coverage")[..., 0]
-
-
 def generate(job, decode):
-    surfaces = Surfaces(job["inputs"], decode)
-    def emit(key, data):
-        # Only numbered filenames are allowed in the private working directory.
-        with Path(str(job["outputs"].index(key))).open("xb") as output:
-            output.write(data)
-
-    for folder, products in [("makeup", surfaces.makeup()), ("eyes", surfaces.eyes())]:
-        for filename, payload in products:
-            emit(f"Runtime/epic/{folder}/{filename}", payload)
-    inventory = {}
-    for key, array in surfaces.materials():
-        payload = encoded(Image.fromarray(array), "PNG", compress_level=5)
-        emit(f"Runtime/epic/head-material/{key}.png", payload)
-        inventory[key] = dict(bytes=len(payload), pixels=sha256(array.tobytes()).hexdigest(),
-                              shape=array.shape, sha256=sha256(payload).hexdigest())
-    emit("Tables/portrait/head-textures.json", (json.dumps(inventory, indent=2) + "\n").encode())
+    values = palette(job["inputs"]["T_iris_color_picker.uasset"], decode)
+    # Only numbered filenames are allowed in the private working directory.
+    outputs = job["outputs"]
+    with Path(str(outputs.index("Runtime/epic/eyes/picker.png"))).open("xb") as output:
+        Image.fromarray(values).save(output, format="PNG")
+    with Path(str(outputs.index("Runtime/epic/eyes/picker.bin"))).open("xb") as output:
+        output.write(binary(values.tobytes()))
 
 
 if __name__ == "__main__":
