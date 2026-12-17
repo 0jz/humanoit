@@ -8,6 +8,8 @@
 [![Node.js 22.12 or newer](https://img.shields.io/badge/Node.js-22.12%2B-567846?style=flat-square)](#run-locally)
 [![GLB and OBJ export](https://img.shields.io/badge/export-GLB_%C2%B7_OBJ-82609d?style=flat-square)](#save-and-export)
 
+[![Donate any amount via Stripe](https://img.shields.io/badge/Donate-any_amount-46672f?style=for-the-badge)](https://humanoit.dev/donate)
+
 [Run locally](#run-locally) · [First character](#your-first-character) · [Editor guide](docs/editor.md) · [Export](#save-and-export) · [Contribute](CONTRIBUTING.md)
 
 </div>
