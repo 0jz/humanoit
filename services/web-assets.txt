@@ -113,6 +113,8 @@ thumbs/garments/look-7-side.webp
 thumbs/garments/look-7.webp
 thumbs/garments/meshTop-side.webp
 thumbs/garments/meshTop.webp
+thumbs/garments/motoJacket-side.webp
+thumbs/garments/motoJacket.webp
 thumbs/garments/pendant-side.webp
 thumbs/garments/pendant.webp
 thumbs/garments/plaidDress-side.webp

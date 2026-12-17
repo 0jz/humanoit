@@ -1,3 +1,5 @@
+import {addGarmentPreset} from '../clothing/atelier.js'
+import {starter} from '../content/starter.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {skinLibrary} from '../skin/parameters.js'
 import {crossedHands} from '../content/crossed-hands.js'
@@ -805,6 +807,13 @@ export async function start(choice){
     // links retain their own identity, gesture, optics and lighting.
     const study=engine==='epic'&&key==='asian'&&!choice&&!requestedFile&&
       (params.has('preset')?params.get('study'):preview?.study)==='crossed-hands'
+    // A try-on URL only dresses a fresh Starter preview. Never apply
+    // a query-string garment to a restored draft, project or imported file.
+    const garment=params.has('preset')?params.get('garment'):preview?.garment
+    const tryOn=!study&&!choice&&!requestedFile&&engine==='epic'&&
+      starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
+    if(tryOn)addGarmentPreset(state,garment)
+    params.delete('garment')
     if(study)crossedHands(state)
     params.delete('study')
     if(workspace?.id&&!record)warning='This browser save is no longer available.'
@@ -918,6 +927,7 @@ export async function start(choice){
     const linked=!warning&&key===ctx.s.preset&&(params.has('preset')||preview)
     for(const key of ['preset','source','engine','tab','tool','pose','compare','view','ranges','focus','hair','cut','sculpt','chest','hips'])params.delete(key)
     const linkedPreset={key,engine,fitMode,skin:state.look.skinLibrary}
+    if(tryOn)linkedPreset.garment=garment
     if(study)linkedPreset.study='crossed-hands'
     history.replaceState(linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null,'',location.pathname+(params.size?'?'+params:'')+location.hash)
     ctx.files.mark()
