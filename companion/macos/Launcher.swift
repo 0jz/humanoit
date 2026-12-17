@@ -187,7 +187,7 @@ final class Companion: NSObject, NSApplicationDelegate {
             update("Stopping…", symbol: "ellipsis.circle", busy: true)
         }
         if child.isRunning { child.terminate() }
-        Task.detached {
+        _ = Task.detached {
             try await Task.sleep(for: .seconds(5))
             if child.isRunning {
                 kill(child.processIdentifier, SIGKILL)
