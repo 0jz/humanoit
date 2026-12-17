@@ -14,15 +14,30 @@ function capture(ctx,args){
   const before=renderer.getSize(new Vector2()),ratio=renderer.getPixelRatio()
   let canvas
   try{
-    renderer.setDrawingBufferSize(width,height,1)
-    camera.aspect=width/height
+    const angles=angle==='triptych'?['front','threeQuarter','left']:[angle]
+    const tile=Math.floor(width/angles.length)
+    renderer.setDrawingBufferSize(tile,height,1)
+    camera.aspect=tile/height
     camera.updateProjectionMatrix()
-    view.focus(focus,angle==='45'?'front':angle,false,side)
-    if(angle==='45'){
-      camera.position.sub(stage.orbit.target).applyAxisAngle(camera.up,Math.PI/4).add(stage.orbit.target)
-      stage.orbit.update()
+    if(angles.length>1){
+      canvas=document.createElement('canvas')
+      canvas.width=width
+      canvas.height=height
     }
-    canvas=photo(ctx)
+    for(const [i,direction] of angles.entries()){
+      view.focus(focus,direction==='45'?'front':direction,false,side)
+      if(direction==='45'){
+        camera.position.sub(stage.orbit.target).applyAxisAngle(camera.up,Math.PI/4).add(stage.orbit.target)
+        stage.orbit.update()
+      }
+      const frame=photo(ctx)
+      if(angles.length===1)canvas=frame
+      else{
+        const x=Math.round(i*width/angles.length)
+        const end=Math.round((i+1)*width/angles.length)
+        canvas.getContext('2d').drawImage(frame,x,0,end-x,height)
+      }
+    }
   }finally{
     renderer.setDrawingBufferSize(before.x,before.y,ratio)
     camera.aspect=aspect

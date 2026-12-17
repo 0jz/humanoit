@@ -145,10 +145,12 @@ function lookup(catalog,id){
 }
 export function setControls(ctx,catalog,changes){
   const seen=new Set(),writers=[]
-  for(const {id,value} of changes){
+  for(const {id,value,expected} of changes){
     const {info,write}=lookup(catalog,id)
     if(seen.has(id))throw new CommandError('Duplicate slider ID in batch.')
     seen.add(id)
+    if(expected!==undefined&&expected!==info.value)
+      throw new CommandError('Slider changed: '+id+'. Read controls again before editing.')
     if(info.readOnly)throw new CommandError('Slider is currently locked: '+id)
     if(!Number.isFinite(value)||value<info.min||value>info.max)
       throw new CommandError('Value outside slider range: '+id)
@@ -161,5 +163,5 @@ export function setControls(ctx,catalog,changes){
   ctx.edit(()=>{for(const write of writers)write()},'commit',{panel:true,measure,resetFit})
   // The editor restores a fresh state object on failed or rig-locked edits.
   if(ctx.s!==state)throw new CommandError('The editor rejected this batch. Check the rig and active constraints.')
-  return {applied:changes}
+  return {applied:changes.map(({id,value})=>({id,value}))}
 }
