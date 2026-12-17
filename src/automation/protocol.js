@@ -1,5 +1,8 @@
 import {z} from 'zod'
 
+import {commands as controls} from './controls-protocol.js'
+import {commands as files} from './files-protocol.js'
+import {commands as fit} from './fit-protocol.js'
 import {mcpPorts} from '../../companion/ports.mjs'
 export const port=mcpPorts[0]
 export const endpoint='/humanoit/v1'
@@ -7,9 +10,15 @@ export const pairInput=z.strictObject({code:z.uuidv4(),port:z.literal(mcpPorts).
 const color=z.string().regex(/^#[0-9a-fA-F]{6}$/)
 const garment=z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
 
-// Both the MCP host and the editor validate this contract. Nothing on
-// this channel accepts a file, selector, expression, URL or arbitrary patch.
+// Both endpoints check the exact command's schema. The browser owns the
+// grants. An assistant cannot select its own access level or file root.
+export const maxInput=64*1024
+export const maxOutput=24*1024*1024
+function group(handler,entries){
+  return Object.fromEntries(Object.entries(entries).map(([name,tool])=>[name,{...tool,handler}]))
+}
 export const commands={
+  ...group('controls',controls),...group('files',files),...group('fit',fit),
   humanoit_inspect:{
     description:'Check access, active panel, hair and garment IDs and colors. No filenames or images.',
     inputSchema:z.strictObject({}),readOnly:true
@@ -28,15 +37,24 @@ export const commands={
   }
 }
 
+export function permission(name){
+  if(name==='humanoit_inspect')return 'inspect'
+  if(name==='humanoit_capture')return 'capture'
+  if(Object.hasOwn(files,name)||Object.hasOwn(fit,name))return 'files'
+  return 'control'
+}
+
 export const hello=z.strictObject({nonce:z.uuidv4()})
 export const proof=z.strictObject({signature:z.string().regex(/^[0-9a-f]{64}$/)})
-export const request=z.strictObject({id:z.uuidv4(),name:z.enum(Object.keys(commands)),args:z.unknown()})
+export const request=z.strictObject({id:z.uuidv4(),name:z.enum(Object.keys(commands)),args:z.unknown(),api:z.literal(2).optional()})
 export const state=z.strictObject({
   access:z.enum(['inspect','control']),panel:z.string().max(40),engine:z.enum(['epic','momentum']),
-  busy:z.boolean(),hairColor:color.nullable(),garments:z.array(z.strictObject({id:garment,color})).max(32)
+  busy:z.boolean(),busyReason:z.string().max(180).optional(),
+  files:z.boolean().optional(),capture:z.boolean().optional(),hairColor:color.nullable(),garments:z.array(z.strictObject({id:garment,color})).max(32)
 })
 export const reply=z.union([
-  z.strictObject({id:z.uuidv4(),result:state}),
+  z.strictObject({id:z.uuidv4(),result:z.unknown()}),
+  z.strictObject({id:z.uuidv4(),progress:z.string().min(1).max(180)}),
   z.strictObject({id:z.uuidv4(),error:z.string().max(180)})
 ])
 

@@ -1,3 +1,4 @@
+import {packFetch} from '../platform/pack-reader.js'
 import {shinGLSL} from '../epic/shin.js'
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {receiveSoftbox} from './softbox.js'
@@ -228,7 +229,7 @@ export async function createSurface(body,{studio=false}={}){
   const ao=new Float32Array(n*4)
   for(let i=0;i<n;i++)ao[4*i]=ao[4*i+1]=1
   const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
-    body.engine==='epic'?fetchRuntime('studio/epic.ao'):fetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
+    body.engine==='epic'?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
     if(bytes.length===n*2)for(let i=0;i<n;i++){

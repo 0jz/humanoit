@@ -1,3 +1,4 @@
+import {attachPack} from '../../platform/pack-reader.js'
 import {readRuntime} from '../../epic/package-reader.js'
 import {deform} from '../../epic/shape.js'
 import {updateHelpers} from '../../epic/bind.js'
@@ -13,7 +14,7 @@ export {customKeypoints,customFaceLandmarks} from './presets.js'
 
 const running=new WeakMap()
 async function background(init){
-  const worker=new Worker(new URL('./worker.js',import.meta.url),{type:'module',name:'Custom mesh fit'})
+  const worker=attachPack(new Worker(new URL('./worker.js',import.meta.url),{type:'module',name:'Custom mesh fit'}))
   let seq=0,error=null
   const tasks=new Map()
   function close(reason){

@@ -5,9 +5,10 @@ import {portableNailFilm} from '../extremities/finger-nail-film.js'
 import * as T from 'three'
 import {applySkin4} from '../math/mesh.js'
 import {exportGeometry,bakeOutfit} from './bake.js'
+import {readyGarmentMaps} from '../clothing/shader.js'
 import {withTearPixels} from '../clothing/tear-render.js'
 import {epicExportNotice} from '../epic/export-terms.js'
-import {garmentBinder,garmentCoverage,garmentMaterials,garmentOwner,garmentName,compactGarment,refineExportSurface} from '../clothing/export.js'
+import {garmentBinder,importBinder,garmentCoverage,garmentMaterials,garmentOwner,garmentName,compactGarment,refineExportSurface} from '../clothing/export.js'
 
 // Transform each world-space bind into a local transform without assuming
 // storage order. The exported pose is the bind pose, preserving sculpt and
@@ -69,7 +70,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
     mesh.name=name;out.add(mesh)
     if(mesh.isSkinnedMesh){
       mesh.bind(skeleton,new T.Matrix4())
-      if(!assembly?.multi||!assembly.mapping.has(name))mesh.normalizeSkinWeights()
+      if(garment||!assembly?.multi||!assembly.mapping.has(name))mesh.normalizeSkinWeights()
       // Some cloth palettes pad a short row by repeating an existing joint
       // with weight zero. glTF reserves joint zero for unused components.
       const {skinIndex,skinWeight}=geometry.attributes
@@ -80,7 +81,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
   const origin=figure.group,local=new T.Matrix4(),owners=[]
   const head=bones[b.jointNames.indexOf('head')]
   const geometries=[g],baked=[],fabrics=garmentMaterials()
-  let bindSnapshot,cuticle
+  let bindCloth,bindImport,cuticle
   function addGarment(geometry,mat,owner,name,inactiveMarks=0){
     const mesh=bind(geometry,mat,name,true)
     const {id,type}=owner
@@ -92,9 +93,11 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
   function accessory(obj){
     if(!obj.isMesh||obj===figure.mesh||obj.userData.eyePreview)return
     const garment=garmentOwner(obj,origin)
-    // Neutral garments are rebuilt separately on the fitted identity.
+    // stage.update has already fitted the outfit to the exported body.
+    // Only stockings need the dedicated neutral shell and seam support.
     const joint=obj.userData.jewelryJoint
-    if(garment&&assembly&&!joint)return
+    const item=garment&&(obj.knitItem??items.find(item=>item.id===garment.id))
+    if(assembly&&item&&isFittedStocking(item))return
     const geometry=obj.geometry.clone()
     geometry.applyMatrix4(new T.Matrix4().multiplyMatrices(local,obj.matrixWorld))
     geometries.push(geometry)
@@ -110,15 +113,20 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
       }
       let mat=obj.material
       if(rigged){
-        bindSnapshot??=garmentBinder(g)
-        bindSnapshot(geometry)
-        const item=obj.knitItem??items.find(item=>item.id===garment.id)
+        if(obj.fitSamples){
+          bindImport??=importBinder(b,g)
+          bindImport(geometry,obj.fitSamples)
+        }else{
+          bindCloth??=garmentBinder(g)
+          bindCloth(geometry)
+        }
         if(item&&isFittedStocking(item)){
           if(!obj.knitShell)throw Error('Missing committed surface for “'+name+'”. Reopen this garment before exporting.')
           mat=fabrics.knit(mat,geometry,{resolution,name,shell:obj.knitShell,item})
         }else{
           garmentCoverage(geometry,mat)
           mat=fabrics.portable(mat,geometry)
+          if([].concat(mat).some(m=>m.normalMap))portableTangents(geometry)
         }
       }
       addGarment(geometry,mat,garment,name)
@@ -162,7 +170,7 @@ function prepare(stage,title,resolution,rigged,assembly,shapes,items=[]){
     origin.updateMatrixWorld(true)
     local.copy(origin.matrixWorld).invert()
     origin.traverseVisible(accessory)
-    if(assembly&&!assembly.multi){
+    if(assembly){
       let bindStocking
       neutralStockings(b,m,items,(item,obj,shell,inactiveMarks)=>{
         const geometry=shell.geometry.clone(),name=garmentName(item,obj)
@@ -187,7 +195,9 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
   if(rig){
     const [{joinRig},{reduceWeights}]=await Promise.all([import('../rig/combined.js'),import('../rig/reduce.js')])
     assembly=joinRig(posedRig(b,m),b,m,rig.state.head)
-    if(rig.multi){
+    if(rig.game){
+      stats={changed:0}
+    }else if(rig.multi){
       const {multiWeightLayout}=await import('../rig/multi.js')
       assembly.multi=multiWeightLayout(assembly,b,m)
       stats={changed:0}
@@ -202,6 +212,7 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
     }
     await rig.progress?.('Baking materials…')
   }
+  await readyGarmentMaps(stage.figure.group)
   const items=visibleGarments(state)
   const {out,garments,dispose}=await withTearPixels(items,()=>prepare(stage,title,resolution,true,assembly,rig?.shapes,items))
   try{
@@ -213,6 +224,10 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
       out.userData.ultrahuman={version:1,units:'metres',bind:'A',...assembly.stats,optimized:stats.changed,
         maxInfluences:assembly.multi?.maximum||4,weightSets:assembly.multi?.sets||1,shapes:rig.shapes?.length||0,shapeSource:'UE 5.9 MetaHuman ARKit poses on fitted neutral face',
         limitations:['Local calibration','No independent Mouth Close pose','No tongueRoll channel','Use joint motion and expression shapes separately']}
+      if(rig.game){
+        const {reduceGameRig}=await import('../rig/game.js')
+        reduceGameRig(out,assembly)
+      }
       await rig.progress?.('Writing animation rig…')
     }
     if(garments.included.length||garments.omitted.length)out.userData.ultrahumanGarments=garments

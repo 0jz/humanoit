@@ -117,6 +117,7 @@ export function validateGroom(g,hasWig,{project=false}={}){
   }
   if(g.cut==='custom'){
     check(hasWig&&g.fit&&typeof g.pending==='boolean')
+    check(g.fit.up===undefined||g.fit.up==='y'||g.fit.up==='z')
     for(const k of ['scale','height','depth'])check(num(g.fit[k],40,220))
     for(const k of ['pitch','yaw','x','y','z'])check(num(g.fit[k],-180,180))
     for(const k of ['hairline','drape','sweep'])if(g.fit[k]!=null)check(num(g.fit[k],-150,150))

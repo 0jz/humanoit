@@ -53,6 +53,7 @@ const sources=[
 const entries=['mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
   'services/character-tools/archive.mjs']
 const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','src/automation/protocol.js',
+  'src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/platform/project-file.js',
   ...['dna','geometry','rig','archive'].map(name=>'services/character-body/'+name+'.mjs')])
 
 async function bundleMcp(stage){

@@ -88,7 +88,31 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_set_hair_color | Control the applied hairstyle tint |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
 
-The [assistant guide](../mcp/SKILL.md) is also available as `humanoit://guide` and an MCP prompt. For new operations, extend the schema and implement a named editor action. Keep validation, preview, commit and cancellation in the editor. For example, a groom guide edit would check the active scalp and guide ID, stage a preview, then commit one undo step. A garment creation tool would validate a preset ID and call the existing atelier action. Require explicit approval for expensive jobs or image sharing. A future viewport capture should exclude the surrounding desktop and settings. No generic script execution, selectors, screenshots, file tools or provider access are exposed today.
+The [assistant guide](../mcp/SKILL.md) is available as `humanoit://guide` and an MCP prompt.
+
+### Refine a character
+
+Enable editor control and viewport captures for visual feedback. Each capture sends the character render to the assistant, which may use an external provider. Project file access is independent and unnecessary for this workflow.
+
+1. Call `humanoit_list_controls` with `{"ids":["face.jawWidth","expression.smile"]}` and retain the returned values.
+2. Capture a baseline using `humanoit_capture` with `{"angle":"triptych","focus":"head","width":1536,"height":512}`. Dimensions apply to the entire PNG. The three views share the same focus and side.
+3. If jaw width was 0, try `humanoit_set_controls` with `{"changes":[{"id":"face.jawWidth","expected":0,"value":12}]}`. The optional check compares exact slider values before any writes. It guards only the specified values. Body targets can create pins. Use Undo to restore the previous state.
+4. Repeat step 2 and compare each angle. For body fits, compare fitted values with targets using `humanoit_measurements`.
+
+Editor code can call the same dispatcher directly with its existing context and session grants. The caller is responsible for supplying real permissions. The dispatcher returns PNG data in `image.data`. The MCP server moves those bytes into a native image block.
+
+```js
+const {runEditorCommand} = await import('./src/automation/editor.js')
+const read = await runEditorCommand(ctx, access, 'humanoit_list_controls', {ids: ['face.jawWidth']})
+const {id, value} = read.controls[0]
+await runEditorCommand(ctx, access, 'humanoit_set_controls', {
+  changes: [{id, expected: value, value: 12}]
+})
+const {image} = await runEditorCommand(ctx, access, 'humanoit_capture',
+  {angle: 'triptych', focus: 'head', width: 1536, height: 512}, {capture: session.capture})
+```
+
+Run `node scripts/qa/mcp-refinement.mjs` with Chrome and a development server running on port 5848. Override the editor URL with `HUMANOIT_URL`. This check uses the local character pack and does not save the project or renders.
 
 ## Optional Stripe donations
 

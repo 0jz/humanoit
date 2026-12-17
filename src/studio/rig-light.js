@@ -124,3 +124,8 @@ export function makeLight(scene){
     get activeFill(){return closeFill.light},
     dispose(){closeKey.dispose();closeFill.dispose();key.shadow.dispose()}}
 }
+
+// The viewport, saved thumbnail and opaque captures share the same color.
+export function solidBackdrop(look){
+  return typeof look.backdrop==='string'&&/^#[\da-f]{6}$/i.test(look.backdrop)?look.backdrop:null
+}

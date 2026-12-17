@@ -5,7 +5,7 @@ import {OrbitControls} from 'three/addons/controls/OrbitControls.js'
 import {createFigure,isDynamicFrame} from './figure.js'
 import {studioSeat} from './seat.js'
 import {createFloor} from './floor.js'
-import {makeLight} from './rig-light.js'
+import {makeLight,solidBackdrop} from './rig-light.js'
 import {keyDiskScale} from './key-disk.js'
 import {studioLook} from './fabric.js'
 import {createWire} from './wire.js'
@@ -33,11 +33,6 @@ export function updateFloorShadow(floor,geometry,frame,last,now,group){
   if(playback&&last&&now-last<100)return last
   floor.refresh(geometry,group,frame.preview)
   return playback?now:0
-}
-
-// The viewport, saved thumbnail and opaque captures share the same color.
-export function solidBackdrop(look){
-  return typeof look.backdrop==='string'&&/^#[\da-f]{6}$/i.test(look.backdrop)?look.backdrop:null
 }
 
 export async function createStage(host,body,{panOnDrag=false}={}){

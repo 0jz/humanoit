@@ -65,6 +65,9 @@ export async function createNativeBody(b,options={}){
       raw=Float32Array.from(fit.raw)
     }else raw=initial?start:start.slice()
     const result=inspect(deform(b,raw,surface),raw)
+    // Reading a preset's base for an inspector must not replace the active
+    // fit used to continue a measurement edit.
+    if(options.inspectOnly)return result
     // A worker transfers the result buffer, and callers may edit their tapes.
     // Keep the continuation state independent from both.
     previous={origin,raw:raw.slice(),samples:result.samples.map(t=>t.map(p=>p.slice())),

@@ -2,11 +2,24 @@
 // the very tab opening the editor. sw.ready can still refer to the previous
 // catalog, and both versions use the same script URL.
 export async function controlPack(){
-  const sw=navigator.serviceWorker
+  let sw,registration
+  try{sw=navigator.serviceWorker}catch{return null}
+  if(!sw)return null
   const worker=new URL('/pack-worker.js',location.origin)
-  const registration=await sw.register(worker,{type:'module',updateViaCache:'none'}).catch(error=>{
-    throw error?.name==='SecurityError'?Error('Allow JavaScript and site data for this address in your browser settings, then try again.'):error
-  })
+  if(sw.controller&&sw.controller.scriptURL!==worker.href)
+    throw Error('Unexpected service worker. Use a dedicated editor origin.')
+  try{
+    registration=await sw.register(worker,{type:'module',updateViaCache:'none'})
+  }catch(error){
+    // An embedded browser can expose the API but deny registration.
+    // Never continue with an old controller if its update failed.
+    if(sw.controller)throw error
+    return null
+  }
+  if(!registration){
+    if(sw.controller)throw Error('Could not update the local file service. Reload to retry.')
+    return null
+  }
   // Registering the same URL may return the current registration before
   // its background update check starts. Wait for the check explicitly.
   if(!registration.installing&&!registration.waiting)await registration.update()
@@ -30,4 +43,5 @@ export async function controlPack(){
     sw.addEventListener('controllerchange',check)
     check()
   })
+  return sw
 }

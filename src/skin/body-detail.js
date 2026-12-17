@@ -1,4 +1,4 @@
-import {missingPackageFile} from '../platform/packages.js'
+import {hasPackageFile} from '../platform/pack-reader.js'
 import {readBodyTile} from '../epic/package-reader.js'
 import * as T from 'three'
 
@@ -19,7 +19,7 @@ async function load(index){
 }
 export async function acquireBodyDetail(index=2){
   if(!Number.isInteger(index)||index<0||index>8)throw Error('Invalid body texture index')
-  if(missingPackageFile('skin','Skin/surface-'+index+'-2048.bin'))return null
+  if(!hasPackageFile('Skin/surface-'+index+'-2048.bin'))return null
   let entry=tiles.get(index)
   if(!entry){
     entry={owners:0,pending:load(index).catch(error=>{

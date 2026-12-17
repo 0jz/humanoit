@@ -47,7 +47,15 @@ async function start(){
     // for every worker that requests tables.
     if(!web){
       const {characterBase,missingCharacter}=await import('../services/character-catalog.mjs')
-      const response=await fetch(characterBase,{cache:'no-store'})
+      const {packageBase}=await import('../services/package-catalog.mjs')
+      const [response,inventory]=await Promise.all([
+        fetch(characterBase,{cache:'no-store'}),
+        fetch(packageBase,{cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+      ])
+      if(Array.isArray(inventory?.present)){
+        const {setPackageInventory}=await import('./platform/pack-reader.js')
+        setPackageInventory(inventory.present)
+      }
       // A dev server started before setup was added returns its HTML shell
       // for an unknown route. Leave its existing table reader operational.
       const legacy=response.status===404||response.headers.get('content-type')?.includes('text/html')

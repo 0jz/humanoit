@@ -1,3 +1,4 @@
+import {attachPack} from '../platform/pack-reader.js'
 import {motionOutfit} from '../motion/preview-outfit.js'
 import {captureTake} from '../motion/take.js'
 import {fitKey,fullFitKey} from '../clothing/drape.js'
@@ -35,7 +36,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
   const matches=stats=>(!stats?.backend||stats.backend===garmentBackend())&&
     (!solvedOptimizer(stats)||solvedOptimizer(stats)===pulloverOptimizer())
   const jobs=previewJobs(options=>{
-    const worker=new Worker(new URL('../motion/preview-worker.js',import.meta.url),{type:'module',name:'Dynamic preview'})
+    const worker=attachPack(new Worker(new URL('../motion/preview-worker.js',import.meta.url),{type:'module',name:'Dynamic preview'}))
     attachCompanionWorker(worker,options)
     return worker
   },{canReuse:info=>matches(info.stats)})

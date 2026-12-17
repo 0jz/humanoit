@@ -4,7 +4,7 @@ import {strFromU8,unzipSync} from 'fflate'
 import {bake,readStyle} from '../../src/hair-studio/bake.js'
 import {guides,settings,stride} from '../../src/hair-studio/curves.js'
 import {decodeAsset,fitDefaults} from '../../src/hair-studio/import.js'
-import {confirmHairExport} from '../../src/hair-studio/export-terms.js'
+import {confirmHairExport,exportGroom} from '../../src/hair-studio/export-terms.js'
 
 function fixture(groom,asset){
   const studio={asset,styled:{out:new Float32Array(stride),holds:Float32Array.of(.4)},
@@ -103,6 +103,36 @@ test('portrait notice is remembered across a tab reload',async t=>{
   const reloaded=await import('../../src/hair-studio/export-terms.js?reload')
   assert.equal(await reloaded.confirmHairExport(custom(),{follicleIds:Uint32Array.of(0)}),true)
   assert.equal(prompts.length,0)
+})
+
+test('the browser filter blocks research hair in old projects and preserves user wigs',async t=>{
+  const {prompts,files}=browser(t)
+  const old=Object.getOwnPropertyDescriptor(globalThis,'localStorage')
+  Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{
+    getItem:key=>key==='forma.ui.hideResearchHair'?'true':null
+  }})
+  t.after(()=>{if(old)Object.defineProperty(globalThis,'localStorage',old);else delete globalThis.localStorage})
+  await assert.rejects(bake(portrait(),'style'),/research-only hair/)
+  await assert.rejects(confirmHairExport(custom(),{strandOnly:true}),/research-only hair/)
+  assert.equal(await confirmHairExport(custom(),{positions:new Float32Array(9)}),true)
+  const {libraryItems}=await import('../../services/content-catalog.mjs')
+  const {strandSha256}=libraryItems.find(item=>item.id==='shadow-blonde')
+  assert.equal(await confirmHairExport(custom(),{strandOnly:true},strandSha256),true)
+  assert.equal(prompts.length,0)
+  assert.equal(files.length,0)
+})
+
+test('neutral exports check hair hidden by wireframe, while invisible hair stays out of geometry',()=>{
+  const look={groom:{cut:'custom',strandOnly:true},hair:'studio',shade:'wire'}
+  const studio={root:{visible:false}}
+  for(const kind of ['animation','game','voice']){
+    assert.equal(exportGroom(look,studio,kind),look.groom)
+    assert.equal(exportGroom({...look,showHair:false},studio,kind),null)
+    assert.equal(exportGroom({...look,head:'scarf'},studio,kind),null)
+  }
+  assert.equal(exportGroom(look,studio,'obj'),null)
+  assert.equal(exportGroom(look,studio,'assembly'),look.groom)
+  assert.equal(exportGroom(look,studio,'csv'),null)
 })
 
 test('only the approved strand digest identifies original library hair',async()=>{

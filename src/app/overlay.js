@@ -1,3 +1,4 @@
+import {viewportCursor} from './viewport-cursor.js'
 import {smoothingStroke} from '../head/smoothing.js'
 import {pairedDrag,regionDrag} from './dual-blend.js'
 import {poseGizmo,posing} from './pose-gizmo.js'
@@ -31,6 +32,7 @@ export function overlay(ctx,root){
   const v=new T.Vector3(),p=new T.Vector3(),facing=new T.Vector3(),cam=new T.Vector3(),normal=new T.Vector3(),rc=new T.Raycaster()
   let width,height,position,dragging=false,hover=null,wheel=''
   let dragKey,brushCursor
+  const clearCursor=viewportCursor(ctx.stage.orbit,ctx)
   const pick=landmarkPicker(ctx,root,()=>dragging)
   function pos(x,y,z){
     v.set(x,y,z).add(position).project(ctx.stage.camera)
@@ -460,7 +462,7 @@ export function overlay(ctx,root){
   root.addEventListener('pointermove',brushHover)
   root.addEventListener('pointerleave',brushHover)
   return {paint,skeleton,pose,hover(id,redraw=true){hover=id;if(redraw)paint()},dispose(){
-    pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)
+    clearCursor();pick.dispose();pose.dispose();svg.remove();root.removeEventListener('pointerdown',add,true)
     root.removeEventListener('pointermove',brushHover);root.removeEventListener('pointerleave',brushHover)
   }}
 }

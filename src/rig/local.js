@@ -2,7 +2,7 @@ import {writeDNA} from '../epic/package-writer.js'
 import {loadRoutine} from '../motion/routines.js'
 import {getAsset,saveAsset,normalizeProject} from '../app/storage.js'
 import {checkRig,neutralState,detachRig,modes,rigSignature} from './schema.js'
-import {fittedShapes,decodeShapes} from './morphs.js'
+import {fittedShapes,decodeShapes,transientShapes} from './morphs.js'
 import {loadClip} from '../motion/clip.js'
 import {glb,posedRig} from '../studio/rig-export.js'
 import {joinRig} from './combined.js'
@@ -51,6 +51,21 @@ export async function removeRig(ctx){
   const doc=detachRig(ctx.snapshot())
   await ctx.replace(doc,{fit:false,keep:true,id:ctx.saveId})
   ctx.notify('Rig removed. Shape editing is available again.')
+}
+// Fit the face directly for a game export without creating DNA files,
+// locking the editor or replacing the user's existing animation rig.
+export async function exportGame(ctx,name,onGarments){
+  if(ctx.s.engine!=='epic')throw Error('Choose a MetaHuman character for game export.')
+  const state=neutralState(ctx.snapshot()),step=progress(ctx)
+  try{
+    await step('Preparing the game skeleton…')
+    const m=ctx.fitIdentity(false,state)
+    const shapes=await transientShapes(ctx.runtime.root.head,state.head,
+      (i,n)=>step('Fitting expressions · '+i+' / '+n))
+    ctx.stage.update(m,{...state.look,shade:'studio'},false)
+    return await withBakedHair(ctx,()=>glb(ctx.stage,name,ctx.resolution||2048,
+      {state,shapes,game:true,progress:step},{onGarments}))
+  }finally{ctx.draw();ctx.repaint()}
 }
 export async function exportAnimation(ctx,name,onGarments){
   const s=ctx.snapshot()

@@ -1,3 +1,5 @@
+import {preference} from '../app/preferences.js'
+import {researchHair} from './export-terms.js'
 import {listHairstyles,saveHairstyle,removeHairstyle,saveAsset,listRecentHairstyles,removeRecentHairstyle,saveRecentHairstyle} from '../app/storage.js'
 import {attr,h,div,span,info,button,tool,titleRow,pressed,icon} from '../app/ui.js'
 import {validHairstyle,hairstyleLimit} from '../platform/hairstyles.js'
@@ -74,6 +76,7 @@ export function saveRow(ctx,entry,done){
 export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   const state=ctx.s,{look,attachments}=state,groom=look.groom
   const area=div('stack'),grid=div('hair-library')
+  const hideResearch=preference('hideResearchHair')
   const active=look.hair==='studio'&&groom&&!groom.pending
   if(look.hair==='none'&&retiredCut(groom?.cut))
     area.append(info('The saved hairstyle is no longer available. This project keeps its edits until you choose another style.'))
@@ -83,6 +86,9 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
     if(active)actions.append(button('Edit hairstyle',edit,'Scissors','secondary'))
     actions.append(button('Remove hair',remove,'X','secondary'))
     area.append(titleRow(current),actions)
+    const studio=ctx.stage?.figure?.studio
+    if(active&&researchHair(groom,studio?.asset,studio?.assetId??attachments.groom?.id))
+      area.append(info('SAFE-Hair · Internal noncommercial research only.'))
     if(active){
       const save=button('Save to library',()=>{
         const editor=saveRow(ctx,{groom,item:attachments.groom,get color(){return look.hairColor}},row=>{
@@ -138,7 +144,7 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
     const local=source?.folderId&&ctx.origin?.file&&source.folderId===ctx.origin.folderId&&
       groom?.libraryId==='folder:local:'+source.file
     const selected=active&&(entry.recentId?!groom.libraryId&&groom.recentId===entry.recentId:groom.libraryId===id||local)
-    const pick=pressed(attr(h('button','hair-card',thumb?image:placeholder(),span('',name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
+    const pick=pressed(attr(h('button','hair-card',thumb?image:placeholder(),span('',researchHair(entry.groom,undefined,entry.item?.id)?'Research only · '+name:name)),{'aria-label':'Apply '+name,title:'Apply '+name}),selected)
     pick.onclick=()=>applyStyle(ctx,entry)
     const box=div('hair-tile',pick)
     if(entry.recentId)recentOptions(box,entry)
@@ -173,7 +179,7 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
       if(!signal.aborted)return {...style,id}
     }}))
   })().catch(e=>{if(!signal.aborted)ctx.error(e)})
-  const available=row=>!retiredCut(row.groom?.cut)
+  const available=row=>!retiredCut(row.groom?.cut)&&(!hideResearch||!researchHair(row.groom,undefined,row.item?.id))
   listHairstyles().then(rows=>{
     if(grid.isConnected)grid.prepend(...rows.filter(available).map(card))
   }).catch(e=>ctx.error(e))

@@ -5,6 +5,7 @@ import {baseColor,studioTint,previewLayers} from '../../studio/base-layer.js'
 // Keep the scope boundary explicit. Credentials never enter either snapshot.
 export function settingsSession(ctx){
   const browser={
+    hideResearchHair:preference('hideResearchHair'),
     toolsCollapsed:ctx.dom.gallery.classList.contains('collapsed'),
     toolsleftWidth:pref('toolsleftWidth',0),propertiesrightWidth:pref('propertiesrightWidth',0),
     units:ctx.units,showEnds:ctx.showEnds,ruler:ctx.ruler,allBones:ctx.allBones,
@@ -58,7 +59,7 @@ export function settingsSession(ctx){
     if(dirty('textureSize'))ctx.resolution=draft.textureSize
     if(dirty('routine'))ctx.motion.setRoutine(draft.routine,false)
     if(dirty('sitting.fullBake'))ctx.motion.setFullTake(draft['sitting.fullBake'])
-    const panel=ranges||dirty('units')||dirty('showEnds')
+    const panel=ranges||dirty('units')||dirty('showEnds')||(dirty('hideResearchHair')&&ctx.tab==='Hair')
     if(camera||ranges){
       ctx.edit(state=>{
         if(ranges)state.ranges=draft.ranges

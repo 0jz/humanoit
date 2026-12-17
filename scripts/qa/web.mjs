@@ -52,7 +52,8 @@ server.on('request',req=>{
 const out='output/playwright/web/'
 await mkdir(out,{recursive:true})
 const browser=await chromium.launch({channel:'chrome'})
-const page=await browser.newPage({viewport:{width:1440,height:900}})
+const embedded=process.env.HUMANOIT_QA_NO_SERVICE_WORKER==='1'
+const page=await browser.newPage({viewport:{width:1440,height:900},serviceWorkers:embedded?'block':'allow'})
 page.setDefaultTimeout(15000)
 const errors=[],unexpected=[]
 page.on('pageerror',e=>{errors.push(e.message);console.error(e)})
@@ -79,6 +80,7 @@ page.on('response',r=>{
 const click=name=>page.getByRole('button',{name,exact:true}).click()
 async function ready(){
   await page.waitForSelector('html[data-ready=true]',{timeout:45000})
+  assert.equal(await page.evaluate(()=>!!navigator.serviceWorker?.controller),!embedded)
   assert.equal(await page.evaluate(()=>window.startupLeak),undefined)
   assert.equal(await page.locator('#loading, #app[inert]').count(),0)
   assert.equal(await page.locator('.pg-nav-gizmo .pg-nav-axis[transform]').count(),6)
@@ -234,7 +236,7 @@ try{
   assert.equal(await page.evaluate(()=>window.companionPrompted),false)
   assert.equal(await page.evaluate(()=>window.folderRequests),0)
   assert.equal(await page.locator('.pg-project-tab-name').first().textContent(),'Web check')
-  // Exercise the real nested motion workers under the pack service worker.
+  // Exercise the real nested motion workers with the selected package reader.
   // Live playback can start even if the first baked frame never arrives.
   const dynamic=page.getByRole('button',{name:'Dynamic',exact:true})
   await dynamic.click()

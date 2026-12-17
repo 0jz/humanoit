@@ -1,7 +1,14 @@
-import {commands,state} from './protocol.js'
+import {commands,permission,state} from './protocol.js'
 import {editRegion} from '../clothing/wardrobe.js'
-
-export class CommandError extends Error {}
+import {CommandError} from './errors.js'
+export {CommandError}
+const handlers={
+  controls:()=>import('./controls.js'),
+  files:()=>import('./files.js'),
+  fit:()=>import('./fit.js')
+}
+let releaseFit
+export function clearPendingFit(ctx){releaseFit?.(ctx)}
 
 function busyReason(ctx){
   const dialog=document.querySelector('dialog[open]')
@@ -14,14 +21,30 @@ function busyReason(ctx){
   if(ctx.pending)return 'Finish the active edit first.'
 }
 
-export function runEditorCommand(ctx,access,name,input){
+export function runEditorCommand(ctx,access,name,input,options={}){
   if(!Object.hasOwn(commands,name))throw new CommandError('Unknown editor tool.')
   const tool=commands[name],parsed=tool.inputSchema.safeParse(input)
   if(!parsed.success)throw new CommandError('Invalid editor arguments.')
   const reason=busyReason(ctx)
-  if(!tool.readOnly){
+  const grant=permission(name)
+  if(grant!=='inspect'){
     if(access!=='control')throw new CommandError('Inspect only. Ask the user to check Allow editor control in Settings → Integrations → AI assistant (MCP), then close Settings.')
+    if(grant==='capture'&&!options.capture)throw new CommandError('Ask the user to allow viewport captures in MCP settings.')
+    if(grant==='files'&&!options.files)throw new CommandError('Ask the user to allow project files in MCP settings.')
     if(reason)throw new CommandError(reason)
+  }
+  if(tool.handler){
+    const {signal=new AbortController().signal,progress=()=>{}}=options
+    const load=handlers[tool.handler]
+    return load().then(async module=>{
+      signal.throwIfAborted()
+      const reason=busyReason(ctx)
+      if(reason)throw new CommandError(reason)
+      if(module.cleanup)releaseFit=module.cleanup
+      const result=await module.run(ctx,name,parsed.data,{signal,progress})
+      signal.throwIfAborted()
+      return tool.outputSchema.parse(result)
+    })
   }
   const {panel,color,garment}=parsed.data
   const hair=()=>ctx.s.engine==='epic'&&['crop','bun','studio'].includes(ctx.s.look.hair)&&ctx.s.look.hairColor||null
@@ -45,5 +68,7 @@ export function runEditorCommand(ctx,access,name,input){
       break
   }
   return state.parse({access,panel:ctx.tab,engine:ctx.s.engine,busy:!!reason,hairColor:hair(),
+    ...(reason&&{busyReason:reason}),
+    ...(access==='control'&&{files:!!options.files,capture:!!options.capture}),
     garments:items().map(item=>({id:item.id,color:item.regions.whole.material.color}))})
 }

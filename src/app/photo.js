@@ -1,5 +1,4 @@
-import {moods} from '../studio/rig-light.js'
-import {solidBackdrop} from '../studio/stage.js'
+import {moods,solidBackdrop} from '../studio/rig-light.js'
 import {preference} from './preferences.js'
 import {Vector2} from 'three'
 

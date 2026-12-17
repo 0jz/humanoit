@@ -9,11 +9,11 @@ const hairstyles=base+'/hairstyles'
 const url=(file,path=base)=>path+(file?'?file='+encodeURIComponent(file):'')
 const unavailable='Open Humanoit on its local server to use the Projects folder.'
 
-async function request({file,bytes,version,path=base,preview=false}={}){
+async function request({file,bytes,version,path=base,preview=false,mesh=false}={}){
   const headers={'X-Humanoit':'projects'}
   if(bytes)headers['Content-Type']='application/octet-stream'
   if(version)headers['X-Project-Version']=version
-  const target=url(file,path)+(preview?'&thumbnail=1':'')
+  const target=url(file,path)+(preview?'&thumbnail=1':mesh?'&mesh=1':'')
   const res=await fetch(target,{method:bytes?'POST':'GET',cache:'no-store',mode:'same-origin',redirect:'error',headers,body:bytes})
   if(!res.ok){
     const message=(await res.json().catch(()=>null))?.error
@@ -38,6 +38,11 @@ export let projectStore=web?null:{
     const updated=Number(response.headers.get('X-Project-Updated'))||undefined
     return {bytes:new Uint8Array(await response.arrayBuffer()),version,updated}
   },
+  async readMesh(file){
+    const response=await request({file,mesh:true})
+    return new File([await response.blob()],file)
+  },
+  async saveGlb(file,bytes){return (await request({file,bytes})).json()},
   async listHairstyles(){
     try{return (await (await request({path:hairstyles})).json()).hairstyles}
     catch(e){if(e.status===404)return [];throw e}
@@ -69,12 +74,13 @@ export function recordVisit(origin){
   }catch{}
 }
 
-const templates=Object.keys(engines).flatMap(engine=>presetsFor(engine).map(preset=>({
+// Resolve optional thumbnail URLs only after the workspace has mounted its package reader.
+const templates=()=>Object.keys(engines).flatMap(engine=>presetsFor(engine).map(preset=>({
   engine,preset,name:names[preset],thumb:engine==='epic'?presetPreview('epic-'+preset):'./thumbs/'+engine+'-'+preset+'.jpg',
   path:engines[engine]+(engine==='epic'?' · Full character':' · Body and pose')
 })))
 export async function catalog(source='recent'){
-  if(source==='templates')return templates
+  if(source==='templates')return templates()
   const browser=async()=>(await listProjects()).map(({state,id,thumb,updated})=>({
     id,name:state.name,thumb,updated,path:'Saved in this browser'
   }))

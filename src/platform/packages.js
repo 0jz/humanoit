@@ -1,9 +1,11 @@
+import {setPackageInventory} from './pack-reader.js'
 import {inventory,packageBase} from '../../services/package-catalog.mjs'
 import {web} from './host.js'
 import {currentCompanion,localFetch} from './companion.js'
 
 let mounted
 export function mountPackages(present,native){
+  setPackageInventory(present)
   mounted={groups:inventory(present),native}
 }
 // Only skip a read when this workspace knows that exact file is absent.
