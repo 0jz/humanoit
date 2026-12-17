@@ -4,6 +4,7 @@ Inputs are the exact licensed textures listed by the surface recipe. This is a
 reader for those layouts, not a general-purpose UAsset importer. No engine
 installation, original extraction scripts or network connection is used.
 """
+import ctypes
 from runpy import run_path
 from hashlib import sha256
 from io import BytesIO
@@ -16,6 +17,98 @@ import zlib
 import numpy as np
 from PIL import Image, features
 from scipy.ndimage import map_coordinates
+
+_ZNG_LIB = False
+
+
+class _ZngStream(ctypes.Structure):
+    _fields_ = [
+        ("next_in", ctypes.c_void_p), ("avail_in", ctypes.c_uint32), ("total_in", ctypes.c_size_t),
+        ("next_out", ctypes.c_void_p), ("avail_out", ctypes.c_uint32), ("total_out", ctypes.c_size_t),
+        ("msg", ctypes.c_char_p), ("state", ctypes.c_void_p),
+        ("zalloc", ctypes.c_void_p), ("zfree", ctypes.c_void_p), ("opaque", ctypes.c_void_p),
+        ("data_type", ctypes.c_int), ("adler", ctypes.c_uint32), ("reserved", ctypes.c_ulong),
+    ]
+
+
+def _zlib_ng_lib():
+    """Return the pinned zlib-ng shared library when Pillow runs against stock system libz."""
+    global _ZNG_LIB
+    if _ZNG_LIB is not False:
+        return _ZNG_LIB
+    if (features.version("zlib") or "").endswith(".zlib-ng"):
+        _ZNG_LIB = None
+        return None
+    try:
+        from zlib_ng import zlib_ng as mod
+        lib = ctypes.CDLL(mod.__file__)
+        lib.zng_deflateInit2.argtypes = [ctypes.POINTER(_ZngStream), ctypes.c_int, ctypes.c_int,
+                                         ctypes.c_int, ctypes.c_int, ctypes.c_int]
+        lib.zng_deflateInit2.restype = ctypes.c_int
+        lib.zng_deflate.argtypes = [ctypes.POINTER(_ZngStream), ctypes.c_int]
+        lib.zng_deflate.restype = ctypes.c_int
+        lib.zng_deflateEnd.argtypes = [ctypes.POINTER(_ZngStream)]
+        lib.zng_deflateEnd.restype = ctypes.c_int
+        _ZNG_LIB = lib
+    except Exception:
+        _ZNG_LIB = None
+    return _ZNG_LIB
+
+
+def _repack_png_zlib_ng(png_bytes, row_stride, level):
+    """Re-deflate PNG IDAT payloads with zlib-ng matching Pillow's ZipEncode framing."""
+    lib = _zlib_ng_lib()
+    if lib is None or png_bytes[:8] != b"\x89PNG\r\n\x1a\n":
+        return png_bytes
+    before, after, idats = [], [], []
+    pos, seen = 8, False
+    while pos < len(png_bytes):
+        length = struct.unpack(">I", png_bytes[pos:pos + 4])[0]
+        ctype = png_bytes[pos + 4:pos + 8]
+        chunk = png_bytes[pos:pos + 12 + length]
+        if ctype == b"IDAT":
+            seen = True
+            idats.append(png_bytes[pos + 8:pos + 8 + length])
+        else:
+            (after if seen else before).append(chunk)
+        pos += 12 + length
+    raw = zlib.decompress(b"".join(idats))
+    block = max(65536, row_stride)
+    stream = _ZngStream()
+    if lib.zng_deflateInit2(ctypes.byref(stream), level, 8, 15, 9, 0) != 0:
+        return png_bytes
+    obuf = (ctypes.c_ubyte * block)()
+    ibuf = (ctypes.c_ubyte * len(raw)).from_buffer_copy(raw)
+    ibase, obase = ctypes.addressof(ibuf), ctypes.addressof(obuf)
+    stream.next_out, stream.avail_out = obase, block
+    deflated = bytearray()
+    try:
+        for off in range(0, len(raw), row_stride):
+            stream.next_in, stream.avail_in = ibase + off, min(row_stride, len(raw) - off)
+            while stream.avail_in > 0:
+                if stream.avail_out == 0:
+                    deflated.extend(bytes(obuf))
+                    stream.next_out, stream.avail_out = obase, block
+                lib.zng_deflate(ctypes.byref(stream), 0)
+        while True:
+            if stream.avail_out == 0:
+                deflated.extend(bytes(obuf))
+                stream.next_out, stream.avail_out = obase, block
+            rc = lib.zng_deflate(ctypes.byref(stream), 4)
+            if rc == 1:
+                deflated.extend(bytes(obuf[:block - stream.avail_out]))
+                break
+            if rc < 0:
+                return png_bytes
+    finally:
+        lib.zng_deflateEnd(ctypes.byref(stream))
+    parts = [png_bytes[:8], *before]
+    for off in range(0, len(deflated), 65536):
+        part = bytes(deflated[off:off + 65536])
+        body = b"IDAT" + part
+        parts.append(struct.pack(">I", len(part)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff))
+    parts.extend(after)
+    return b"".join(parts)
 
 
 # Isolated Python omits the script directory from its import path.
@@ -65,7 +158,11 @@ def binary(data, level):
 def encoded(image, fmt, **options):
     result = BytesIO()
     image.save(result, format=fmt, **options)
-    return result.getvalue()
+    data = result.getvalue()
+    if fmt == "PNG":
+        level = options.get("compress_level", 6)
+        data = _repack_png_zlib_ng(data, image.width * len(image.getbands()) + 1, level)
+    return data
 
 
 def normal_map(xy):

@@ -12,7 +12,6 @@ test-results/
 __pycache__/
 *.py[cod]
 .venv/
-.venv-arm64/
 native/oodle-arm64/target/
 .DS_Store
 *.swp

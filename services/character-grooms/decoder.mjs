@@ -82,7 +82,7 @@ export async function installDecoder({signal=new AbortController().signal,progre
   if(linuxArm64&&!process.env.HUMANOIT_GROOM_OODLE){
     progress({message:'Building native Linux ARM64 OodleLZ decoder (oozextract)'})
     try{
-      await execute('cargo',['build','--release'],{cwd:arm64CrateDir,signal,timeout:240000})
+      await execute('cargo',['build','--release','--locked'],{cwd:arm64CrateDir,signal,timeout:240000})
       if(await readElfBytes(arm64BuiltLib,signal))return {available:true}
     }catch(error){
       signal?.throwIfAborted()
