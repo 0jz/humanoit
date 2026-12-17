@@ -8,7 +8,7 @@ The editor lists the missing components. Review the terms and press **Download**
 
 Cancel stops the current job. Download again to reuse verified files. Setup checks every required file before reporting completion. Reopen a running workspace to refresh its workers. The [portrait hair generator](companion.md#optional-models-and-solvers) has its own **Download** action because its inputs restrict use to internal noncommercial research. Editing existing strands does not require it.
 
-If an older Companion stopped at **Face model** or **Rig and fitting** on Windows, stop it with Ctrl+C. Reload the editor, copy the current PowerShell command, run it and reconnect. Choose **Download** to resume from the verified cache. The restart command from the previous terminal starts the previous release.
+If **Companion update required** appears while installing **Face model** or **Rig and fitting**, choose **Copy update command**. Press Ctrl+C in the terminal running Companion, paste the new command into Terminal or PowerShell and press Enter. Leave it running, choose **Check again** in the editor and reconnect if prompted. Choose **Download** to resume from the verified cache. The restart command from the previous terminal starts the previous release.
 
 Companion resolves tied eyelash coordinates by vertex ID, rounds accumulated bind rotations to nine decimal places and verifies the entire uncompressed face model before compressing it with the same library on all systems. The original, verified face archive still opens. Rig and DNA conversion use the same fixed order for floating-point projections. Publisher inputs retain their original SHA-256 checks.
 
