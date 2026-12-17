@@ -22,11 +22,11 @@ async function sandbox(t){
 test('the surface recipe covers only the pinned eye, makeup and head-material files',()=>{
   const expected=Object.keys(files).filter(key=>/^Runtime\/epic\/(eyes|head-material|makeup)\//.test(key)
     ||key==='Tables/portrait/head-textures.json')
-  assert.equal(new Set(names).size,57)
-  assert.equal(names.length,57)
+  assert.equal(new Set(names).size,23)
+  assert.equal(names.length,23)
   assert.deepEqual(recipe.inputs,names.map(name=>pins.inputs[name].path))
   assert.deepEqual([...recipe.outputs].sort(),expected.sort())
-  assert.equal(recipe.outputs.length,58)
+  assert.equal(recipe.outputs.length,25)
   assert.deepEqual([...pins.groups.surfaces.inputs].sort(),[...names].sort())
   assert.deepEqual([...pins.groups.surfaces.outputs].sort(),expected)
   for(const key of names){
@@ -36,18 +36,22 @@ test('the surface recipe covers only the pinned eye, makeup and head-material fi
   }
 })
 
-test('makeup, eyelash and bite previews ship with the editor and only the masks stay in the package',async()=>{
+test('the editor provides the previews and only the saved color palette remains in the eye package',async()=>{
   const makeup=Object.values(makeupTypes).flat().filter(id=>id!=='None')
   const lashes=lashTypes.filter(id=>id!=='none')
   const previews=[...makeup,...lashes,'teeth'].map(id=>'thumbs/features/'+id+'.webp')
   const assets=(await readFile('services/web-assets.txt','utf8')).trim().split(/\r?\n/)
-  assert.equal(previews.length,22)
+  for(let i=1;i<=12;i++)previews.push('thumbs/features/eye-'+String(i).padStart(2,'0')+'.webp')
+  assert.equal(previews.length,34)
+  assert.deepEqual(assets.filter(key=>key.startsWith('thumbs/features/')).sort(),previews.sort())
   for(const path of previews){
-    assert.ok(assets.includes(path),path)
     const bytes=await readFile('public/'+path)
     assert.equal(bytes.toString('ascii',8,12),'WEBP',path)
   }
   assert.ok(!recipe.inputs.some(path=>path.includes('/Content/UI/')))
+  assert.ok(!names.some(name=>/^T_(EyePreset_|HairColorImage)/.test(name)))
+  assert.deepEqual(recipe.outputs.filter(key=>key.startsWith('Runtime/epic/eyes/')),
+    ['Runtime/epic/eyes/picker.bin','Runtime/epic/eyes/picker.png'])
   for(const id of makeup){
     assert.ok(files['Runtime/epic/makeup/'+id+'.bin'])
     assert.ok(!files['Runtime/epic/makeup/'+id+'.webp'])

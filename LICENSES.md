@@ -16,7 +16,7 @@ Except for the three Soft Porcelain maps, the grant excludes models, data, artwo
 
 Companion includes dependency notices in `mcp/Dependencies.txt`, including the MIT and zlib notices for the pako compressor. Archives that bundle Node.js also include `bin/LICENSE`.
 
-The 22 interface illustrations in `public/thumbs/features/` are Humanoit artwork generated from text prompts with OpenAI Sunburst 2.6. No third-party images or character assets were used as generation inputs. The artwork exclusion above applies.
+The 22 makeup, lash and bite illustrations in `public/thumbs/features/` are Humanoit artwork generated from text prompts with OpenAI Sunburst 2.6. No third-party images or character assets were used as generation inputs. The 12 eye preset illustrations in the same folder are original procedural artwork. The artwork exclusion above applies to both sets.
 
 ## Local inputs
 
@@ -32,7 +32,6 @@ The 22 interface illustrations in `public/thumbs/features/` are Humanoit artwork
 | Photo hair generation with SAFE-Hair | The [model and reference data licenses](public/licenses/SAFE-Hair.txt) limit this combination to internal noncommercial research. Companion downloads these inputs separately. |
 | Face and pose landmark models | [MediaPipe model sources and notices](public/licenses/MediaPipe.txt) |
 | Locally converted facial anatomy | [BodyParts3D, CC BY 4.0](public/licenses/BodyParts3D.txt) · [20130619 archive](https://dbarchive.biosciencedbc.jp/data/bodyparts3d/20130619/) |
-| Locally converted lip detail | [Infinite 3D Head Scan, CC BY 3.0](public/licenses/LipScan.txt) |
 | Local Stocking detail package in `Addons/stockings` and associated behavior | Adapted from Sakura Rabbit’s updated Stocking Tears project. Sources include `Wazi_Normal_Tension.psd`, `Fabric_Linen_Normal.png`, the `Resources/dong` stocking masks, the pull and contour scripts and the tear and fabric shaders. Third-party material. Distribution pending review. |
 | Local After Hours textile detail v1 in `Addons/textiles` | Private material maps generated with Google Nano Banana from user-provided fabric samples. [Gemini API terms](https://ai.google.dev/gemini-api/terms) and the source owners’ rights apply. The references, generated images and derivatives have no redistribution clearance and are excluded from the source, web build and Companion installer. |
 | MetaHuman Speech models and face mapping | Check the agreement supplied with the local speech package, including [publisher terms](public/licenses/Unreal-Engine.txt) for covered technology. |

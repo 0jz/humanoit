@@ -14,7 +14,7 @@ import sys
 import zlib
 
 import numpy as np
-from PIL import Image, features
+from PIL import Image
 
 
 # Isolated Python omits the script directory from its import path.
@@ -29,24 +29,19 @@ LAYOUTS = {
     ("gray", 2048**2): (2048, 2048, 16),
     ("bgra", 4 * 2048**2): (2048, 2048, 32),
     ("bgra", 4 * 1024**2): (1024, 1024, 32),
-    ("bgra", 4 * 500**2): (500, 500, 72),
     ("bgra", 4 * 256**2): (256, 256, 128),
     ("bgra", 4 * 512 * 256): (256, 512, 64),
-    ("wide", 8 * 1024**2): (1024, 1024, 64),
 }
 
 
 def image_plane(texture, decode):
     require(b"TSCF_UEDELTA" in texture)
-    fmt, = [name for tag, name in [(b"TSF_G8", "gray"), (b"TSF_BGRA8", "bgra"),
-                                   (b"TSF_RGBA16", "wide")] if tag in texture]
+    fmt, = [name for tag, name in [(b"TSF_G8", "gray"), (b"TSF_BGRA8", "bgra")] if tag in texture]
     encoded = blocks["pixels_from_blocks"](texture, decode)
     height, width, reset = LAYOUTS[fmt, len(encoded)]
-    values = np.frombuffer(encoded, "<u2" if fmt == "wide" else "u1").reshape(height, width, -1)
+    values = np.frombuffer(encoded, "u1").reshape(height, width, -1)
     for top in range(0, height, reset):
         band = values[top:top + reset]
-        if fmt == "wide":
-            np.subtract(band[1:], 0x8080, out=band[1:])
         np.cumsum(band, axis=0, dtype=values.dtype, out=band)
     if fmt == "bgra":
         values[:, :, [0, 2]] = values[:, :, [2, 0]]
@@ -101,28 +96,8 @@ class Surfaces:
         palette = self.texture("T_iris_color_picker")
         yield "picker.png", encoded(Image.fromarray(palette), "PNG")
         yield "picker.bin", binary(palette.tobytes(), 4)
-        yield "tear-normal.png", encoded(Image.fromarray(self.texture("T_lacrimal_N")[..., :3]), "PNG")
-        def reduce_rgb(name):
-            image = Image.fromarray(self.texture(name))
-            return image.resize((1024, 1024), Image.Resampling.LANCZOS).convert("RGB").tobytes()
-        yield "sclera.bin", binary(reduce_rgb("T_EyeSclera_D") + reduce_rgb("T_Veins_D"), 4)
-        for n in range(1, 13):
-            image = Image.fromarray(self.texture(f"T_EyePreset_{n:03}"))
-            preview = image.resize((196, 196), Image.Resampling.LANCZOS)
-            yield f"preset-{n:02}.webp", encoded(preview, "WEBP", quality=94)
-        for n, code in enumerate("ABCDEFGHI", 1):
-            color = self.texture(f"T_Iris_{code}_M")
-            normal = self.texture(f"T_{'Iris' if n == 1 else 'iris'}_{code}_N")
-            # Round 16-bit values to 8-bit, omitting the redundant Z component.
-            packed = ((normal[..., [0, 1, 3]].astype(np.uint32) + 128) // 257).astype(np.uint8)
-            yield f"iris-{n}.bin", binary(color.tobytes() + packed.tobytes(), 4)
-            value = (color[..., 0].astype(np.float32) - 35) * 1.5 + color[..., 1] * .17
-            display = np.clip(value, 0, 255) * (color[..., 3] / 255)
-            icon = Image.fromarray(display.astype(np.uint8)).resize((142, 142), Image.Resampling.LANCZOS)
-            yield f"pattern-{n}.webp", encoded(icon, "WEBP", quality=95)
 
     def materials(self):
-        yield "hair", self.texture("T_HairColorImage")[..., :3]
         for title, variant in (
             ("LongCurl", "L_Curl"),
             ("LongSlightCurl", "L_SlightCurl"),
@@ -154,7 +129,6 @@ def generate(job, decode):
 
 
 if __name__ == "__main__":
-    require(features.check("webp"))
     unpack = blocks["decoder"]()
     if sys.argv[1:] != ["--check"]:
         generate(json.load(sys.stdin), unpack)

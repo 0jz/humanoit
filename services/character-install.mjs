@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
 import {join,dirname,basename} from 'node:path'
 import {readFile,writeFile,rename,mkdir,mkdtemp,rm,lstat,realpath} from 'node:fs/promises'
-import {characterPackages,generatedKeys,managedFolder} from './character-catalog.mjs'
+import {characterPackages,generatedKeys,managedFolder,needsCharacterDecoder} from './character-catalog.mjs'
 import {privateDirectory,fetchSources,SetupError} from './character-download.mjs'
 import {managed} from './package-catalog.mjs'
 import {readPackFile,readMountedFile,readMountedModel} from './package-store.mjs'
@@ -44,9 +44,6 @@ async function prepare(id,pack,root,signal){
   }else if(id==='motion'){
     const mod=await import('./character-motion/index.mjs')
     check=mod.checkMotion;convert=mod.convertMotion
-  }else if(id==='handles'){
-    const mod=await import('./character-dna/index.mjs')
-    check=mod.checkHandles;convert=mod.convertHandles
   }else if(id==='grooms'){
     const mod=await import('./character-grooms/convert.mjs')
     let body
@@ -97,10 +94,10 @@ export async function installCharacter(id,{pack,root,progress,signal,receivePack
   if(!Object.hasOwn(characterPackages,id))throw new SetupError('Unknown character package.')
   progress({bytes:0,message:'Checking local files…'})
   if(await existing(item,pack,root,signal))return
-  // A reviewed editor setup covers the complete character queue. Check its
-  // dependencies before fetching any inputs. An offline converter supplies
-  // its own tools and never starts a separate network installation.
-  if(id!=='maps')await prepareTools?.({signal,progress:({message})=>progress({bytes:0,message})})
+  // Check Python before starting the queue, but defer the licensed decoder
+  // until a missing texture or hairstyle actually needs conversion.
+  if(id!=='maps')await prepareTools?.({signal,withDecoder:needsCharacterDecoder(id),
+    progress:({message})=>progress({bytes:0,message})})
   const convert=await prepare(id,pack,root,signal)
   await mkdir(root,{recursive:true,mode:0o700})
   const base=await privateDirectory(root,managedFolder)

@@ -1,4 +1,4 @@
-import {mkdir,mkdtemp,readFile,writeFile,rename,rm} from 'node:fs/promises'
+import {mkdir,mkdtemp,writeFile,rename,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {availableMountedFiles,modelRoot,readMountedModel,readMountedFile,validate} from './package-store.mjs'
 import files from './pack-files.json' with {type:'json'}
@@ -20,16 +20,11 @@ const ids=new Map(Object.keys(managed).map(id=>[modelRoute(id),id]))
 async function install(id,root,download,progress,signal){
   const item=managed[id],target=join(root,item.path)
   if(!item.key)return download(target,item,progress,signal)
-  const {convertLips,convertAtlas}=await import('./package-convert.mjs')
+  if(id!=='anatomy')throw Error('Unknown converter.')
+  const {convertAtlas}=await import('./package-convert.mjs')
   const temp=await mkdtemp(join(root,'.prepare-'))
   try{
-    let bytes
-    if(id==='anatomy')bytes=await convertAtlas({progress,signal})
-    else if(id==='lips'){
-      const archive=join(temp,'source.zip')
-      await download(archive,item,progress,signal)
-      bytes=convertLips(await readFile(archive))
-    }else throw Error('Unknown converter.')
+    const bytes=await convertAtlas({progress,signal})
     validate(bytes,files[item.key])
     const path=join(temp,item.path)
     await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
@@ -41,11 +36,10 @@ async function install(id,root,download,progress,signal){
 export function packageHandler({root=modelRoot,pack,source,download=downloadVerified}={}){
   const library=libraryStore({root,pack,source,download})
   const busy=new Set()
-  let prepared=false
+  let prepared
   async function prepareTools(options){
-    if(prepared)return
-    await setupCharacterTools({...options,withDecoder:true})
-    prepared=true
+    if(prepared&&(!options.withDecoder||prepared.decoder==='ready'))return
+    prepared=await setupCharacterTools(options)
   }
   const model=id=>readMountedModel(id,pack,root,source)
   return async function handle(req,res,next){
@@ -136,7 +130,7 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
       }
       report({bytes:item.bytes,verified:true})
     }catch(error){
-      if(group)prepared=false
+      if(group)prepared=undefined
       if(!res.destroyed)report({error:error instanceof SetupError?error.message:'Could not download and verify this package. Check your connection and disk space, then retry.'})
     }finally{busy.delete(job);res.end()}
   }

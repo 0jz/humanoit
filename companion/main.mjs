@@ -42,7 +42,7 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,tools:true,selectiveDecoder:true,library:libraryProtocol},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
     services.mcp=port?{available:true,backend:'stdio',port,command:process.execPath,

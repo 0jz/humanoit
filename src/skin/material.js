@@ -168,10 +168,10 @@ SkinSample sampleSkin(vec3 p,vec3 base){
   sampleData.pigment=complexionColor(clamp(mix(tone,varied,zone),.001,1.),p,fine,skinRegion.w,chart.g);
   sampleData.height=((fine.r-.5)*.49*skinFinish.x*(.68+.32*face)+dry*(fine.a-.5)*.28-.82*lines)*zone;
   // A wider dynamic range makes small captured furrows legible under
-  // oblique light. Keep the original scan calibration for legacy faces.
+  // oblique light. Keep the softer response for procedural relief.
   sampleData.height+=mix(2.14,3.65,lipControls.y)*chart.r;
   // A personal chart carries independent roughness and wetness. Only the
-  // original scalar scan uses ridge height as a proxy for roughness.
+  // default scalar map uses ridge height as a proxy for roughness.
   sampleData.rough=clamp(rough-.28*chart.r*(1.-lipControls.y)+.44*chart.b-.13*chart.a,.2,.95);
   sampleData.oil=mix(oil,.94,chart.a);
   sampleData.sweat=sweat;

@@ -23,7 +23,7 @@ test('Only listed local pack files use private locations and no data ships inlin
       assert.ok(source.includes("tables['"+key+"']") && source.length<512,path)
     }
   }
-  for(const key of ['body/momentum.fmr','studio/momentum.skin','studio/momentum.ao','portrait/lip-scan/height.r8']){
+  for(const key of ['body/momentum.fmr','studio/momentum.skin','studio/momentum.ao']){
     assert.equal(resolveAsset('public/'+key),join(epicRoot,'Addons',key))
     assert.ok(!existsSync('public/'+key))
   }

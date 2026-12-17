@@ -2,7 +2,8 @@ import {crownControls,smileControls,enamelControls,dentalPresets,setDentalPreset
 import {isRigged,lockMessage} from '../rig/schema.js'
 import {Color} from 'three'
 import {div,h,span,button,tool,toggle,row,slider,section,pressed,attr,choose,titleRow,clamp,fmt,info} from './ui.js'
-import {headAsset,lashTypes,dentalDefaults,lashDefaults} from '../portrait/head-properties.js'
+import {lashTypes,dentalDefaults,lashDefaults} from '../portrait/head-properties.js'
+import {lashPaletteURL} from './lash-palette.js'
 import './dental-panel.css'
 
 const label=id=>id==='none'?'None':id==='default'?'Natural':id.replace(/([a-z])([A-Z])/g,'$1 $2')
@@ -54,7 +55,7 @@ export function lashPanel(ctx){
   }
   if(isRigged(ctx.s)){list.inert=true;list.title=lockMessage;list.style.opacity='.45'}
   const puck=span('lash-point')
-  const pad=attr(div('lash-color',attr(h('img'),{src:headAsset('hair.png'),alt:'',draggable:false}),puck),
+  const pad=attr(div('lash-color',attr(h('img'),{src:lashPaletteURL(),alt:'',draggable:false}),puck),
     {role:'group','aria-label':'Melanin and redness'})
   ctx.watch(()=>{puck.style.left=m.get().Melanin*100+'%';puck.style.top=m.get().Redness*100+'%'})
   const pick=(e,phase)=>{

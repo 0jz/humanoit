@@ -86,7 +86,7 @@ test('Texture assets, hair absorption, native UV seams and full precision morphs
   const db=await readHead({bytes:model})
   assert.equal(db.lashAtlasVertex.length,2144)
   // Older verified tables also list the retired picker artwork.
-  for(const id of ['hair',...lashTypes.slice(1)]){
+  for(const id of lashTypes.slice(1)){
     assert.equal(createHash('sha256').update(read('public/epic/head-material/'+id+'.png')).digest('hex'),manifest[id].sha256)
   }
   assert.throws(()=>dentalSettings({PlaqueAmount:2}))

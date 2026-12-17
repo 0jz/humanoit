@@ -22,7 +22,8 @@ async function staging(t){
 }
 
 test('material recipe agrees with the installed catalog and private table mounts',()=>{
-  assert.equal(new Set(names).size,34)
+  assert.equal(new Set(names).size,names.length)
+  assert.ok(!names.some(name=>name.startsWith('SKM_')),'material setup must not download a skeletal mesh')
   assert.equal(recipe.direct.length,8)
   assert.deepEqual(names,pins.groups.materials.inputs)
   for(const [i,name] of names.entries()){

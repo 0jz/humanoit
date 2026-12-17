@@ -21,7 +21,6 @@ humanoit.png
 licenses/BodyParts3D.txt
 licenses/Dependencies.txt
 licenses/Humanoit.txt
-licenses/LipScan.txt
 licenses/MediaPipe.txt
 licenses/Native-Web.txt
 licenses/NixieFX.txt
@@ -31,6 +30,18 @@ licenses/SeparableSSS.txt
 licenses/Unreal-Engine.txt
 licenses/index.html
 studio/micro-normal.bin
+thumbs/features/eye-01.webp
+thumbs/features/eye-02.webp
+thumbs/features/eye-03.webp
+thumbs/features/eye-04.webp
+thumbs/features/eye-05.webp
+thumbs/features/eye-06.webp
+thumbs/features/eye-07.webp
+thumbs/features/eye-08.webp
+thumbs/features/eye-09.webp
+thumbs/features/eye-10.webp
+thumbs/features/eye-11.webp
+thumbs/features/eye-12.webp
 thumbs/features/Angled.webp
 thumbs/features/Apple.webp
 thumbs/features/CatEye.webp

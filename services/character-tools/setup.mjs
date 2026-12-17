@@ -18,14 +18,14 @@ import {conversionEnv,useCharacterPython} from './python.mjs'
 const run=promisify(execFile)
 const probe=[
   'import sys,numpy,scipy,PIL',
-  'from PIL import Image,features',
+  'from PIL import Image',
   'from scipy.ndimage import map_coordinates',
   'from scipy.spatial.transform import Rotation',
   'from scipy.cluster.vq import kmeans2',
   'from scipy.interpolate import RBFInterpolator',
-  'sys.version_info>=(3,10) and features.check("webp") or sys.exit(1)'
+  'sys.version_info>=(3,10) or sys.exit(1)'
 ].join('; ')
-const overrideHelp='Set HUMANOIT_CHARACTER_PYTHON to an absolute Python path with NumPy, SciPy and WebP-enabled Pillow, or clear it to use automatic setup.'
+const overrideHelp='Set HUMANOIT_CHARACTER_PYTHON to an absolute Python path with NumPy, SciPy and Pillow, or clear it to use automatic setup.'
 
 async function verify(python,signal){
   signal?.throwIfAborted()

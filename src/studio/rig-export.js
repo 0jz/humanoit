@@ -5,7 +5,7 @@ import * as T from 'three'
 import {applySkin4} from '../math/mesh.js'
 import {exportGeometry,bakeOutfit} from './bake.js'
 import {withTearPixels} from '../clothing/tear-render.js'
-import {epicExportNotice,lipDetailNotice} from '../app/export-notice.js'
+import {epicExportNotice} from '../epic/export-terms.js'
 import {garmentBinder,garmentCoverage,garmentMaterials,garmentOwner,garmentName,compactGarment,refineExportSurface} from '../clothing/export.js'
 
 // Transform each world-space bind into a local transform without assuming
@@ -214,7 +214,7 @@ export async function glb(stage,title,resolution,rig,{state=rig?.state,onGarment
     }
     if(garments.included.length||garments.omitted.length)out.userData.ultrahumanGarments=garments
     onGarments?.(garments)
-    const credits=state?.engine==='epic'?[...epicExportNotice,...lipDetailNotice]:lipDetailNotice
+    const credits=state?.engine==='epic'?epicExportNotice:[]
     const exporter=new GLTFExporter()
     exporter.register(writer=>({
       beforeParse(){writer.json.asset.copyright=credits.join('\n').trim()}

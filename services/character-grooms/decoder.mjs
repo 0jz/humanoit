@@ -99,9 +99,9 @@ export function runCharacterPython(script,args,{cwd,signal,input}){
       if(signal?.aborted)return reject(signal.reason)
       if(!err)return resolve(stdout)
       if(err.code==='ENOENT'||stderr?.includes('ModuleNotFoundError'))
-        return reject(Error('Set HUMANOIT_CHARACTER_PYTHON to Python 3.12 or 3.13 with NumPy 2.5.5 and SciPy 1.18.1. Textures also require Pillow 13.0.0 with WebP.'))
+        return reject(Error('Set HUMANOIT_CHARACTER_PYTHON to Python 3.12 or 3.13 with NumPy 2.5.5 and SciPy 1.18.1. Textures also require Pillow 13.0.0.'))
       const group=script.includes('character-surfaces')?'Materials and makeup':
-        script.includes('character-dna')?(args[0]==='handles'?'Sculpt handles':'DNA and posing'):'Studio hairstyles'
+        script.includes('character-dna')?'DNA and posing':'Studio hairstyles'
       reject(pythonFailure(group,{...err,stderr}))
     })
     // Wait for the child to exit before the caller removes its staging files.

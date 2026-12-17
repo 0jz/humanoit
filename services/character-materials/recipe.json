@@ -7,7 +7,6 @@
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/BuildPipeline/BP_DefaultUEFNPipeline_High.uasset",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/BuildPipeline/BP_DefaultUEFNPipeline_Low.uasset",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/BuildPipeline/BP_DefaultUEFNPipeline_Medium.uasset",
-    "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Face/SKM_Face.uasset",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Eye/Materials/MI_eye_eyeball_unified_MH_preset_left.uasset",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Eye/Materials/MI_eye_eyeball_unified_MH_preset_left_right.uasset",
     "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Eye/Materials/MI_eye_lacrimal_fluid_unified.uasset",

@@ -342,23 +342,19 @@ def profiles(data):
                 rev=data.revision)
 
 
-def levels(mesh, head_names, teeth_name, lod_names):
-    # Each uncooked skeletal material entry spans 52 bytes. Locate the
-    # assignment array using two known slots and the serialized tally.
-    marker = struct.pack('<Q', mesh.names.index(head_names[0]))
-    positions = (m.start() for m in re.finditer(re.escape(marker), mesh.data))
-    base, = [pos for pos in positions if pos >= 8 and mesh.int(pos-8) == 15
-             and mesh.int(pos+52) == mesh.names.index(teeth_name)]
-    table = [mesh.symbol(base + 52 * index) for index in range(15)]
-    active = {}
-    arrays = list(mesh.select('LODMaterialMap', 'ArrayProperty'))
-    require(len(arrays) == 8)
-    for level, field in enumerate(arrays):
-        remap = mesh.integers(field) or range(9)
-        current = [table[n if n >= 0 else i] for i, n in enumerate(remap)]
-        lod = lod_names[min(level, len(lod_names)-1)]
-        require(active.setdefault(lod, current) == current)
-    return active
+def slot_levels(head):
+    """Humanoit material overrides, ordered from portrait to distant view."""
+    # The editor has a single face material selector for levels 5 through 7.
+    # Lash cards switch at level 2 and disappear with the tear film at 4.
+    require(len(head) == 6)
+    return {
+        **{level: [level] for level in head},
+        **{part: head for part in ('Body', 'Teeth', 'EyeLeft', 'EyeRight')},
+        'EyeShell': head[:5],
+        'LacrimalFluid': head[:4],
+        'Eyelashes': head[:2],
+        'EyelashesHiLods': head[2:4],
+    }
 
 
 def slots(data, cpp):
@@ -373,7 +369,8 @@ def slots(data, cpp):
     head_slots = re.findall(r'TEXT\("(head[^"]*?_shader_shader)"\)', cpp)[:len(head)]
     ids = dict(zip(head, head_slots, strict=True))
     ids.update((k, names[aliases.get(k, k)]) for k in features)
-    active = levels(data.package('SKM_Face'), head_slots, names['Teeth'], head)
+    active = slot_levels(head)
+    require(active.keys() == ids.keys())
     aliases = dict(EyeLeft='LeftEye', EyeRight='RightEye', EyeShell='EyeOcclusion',
                    Eyelashes='Eyelashes', EyelashesHiLods='Eyelashes')
     assignments = {}
@@ -391,9 +388,7 @@ def slots(data, cpp):
             continue  # The editor supplies this slot with its procedural material.
         path = assignments[field]
         digest = asset_id(data.raw(Path(path).name + '.uasset'))
-        levels_used = [level for level, entries in active.items() if key == 'Body' or symbol in entries]
-        require(bool(levels_used))
-        result[key] = dict(slot=symbol, material=path, sha1=digest, levels=levels_used)
+        result[key] = dict(slot=symbol, material=path, sha1=digest, levels=active[key])
     return result
 
 

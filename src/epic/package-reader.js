@@ -1,7 +1,7 @@
 // Only packaged character files can be loaded through this adapter. Never use
 // a project name or an arbitrary filesystem path as a model source.
 import files from '../../services/pack-files.json' with {type:'json'}
-import {expectedHash} from '../../services/package-catalog.mjs'
+import {expectedHash,fileVersions} from '../../services/package-catalog.mjs'
 
 const base=import.meta.env?.BASE_URL||'./'
 const local={mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store'}
@@ -62,7 +62,7 @@ export async function readRuntime(name,{root,signal,onProgress}={}){
     onProgress?.(1)
     return data
   }
-  const bytes=Math.max(item.bytes,item.legacy?.bytes||0,item.original?.bytes||0)
+  const bytes=Math.max(...fileVersions(item).map(pin=>pin.bytes))
   const data=new Uint8Array(bytes)
   const reader=response.body.getReader()
   let offset=0

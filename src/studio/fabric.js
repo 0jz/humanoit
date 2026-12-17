@@ -13,7 +13,7 @@ import {keyDiskReceiver} from './key-disk.js'
 import {inheritSource} from './material-slots.js'
 import {createOverrides,overrideGLSL} from './overrides.js'
 import {currentQuality} from './quality.js'
-import {lipField,loadLipRelief,lipTextures} from '../portrait/vermilion.js'
+import {lipField,lipTextures} from '../portrait/vermilion.js'
 import * as T from 'three'
 import {smooth} from '../math/mesh.js'
 import {defaults,featureMasks,complexionUniforms,dermisGLSL} from '../portrait/complexion.js'
@@ -221,7 +221,7 @@ export async function createSurface(body,{studio=false}={}){
       ao[4*i+1]=bytes[2*i+1]/255
     }
   }
-  const [micro,scan,detail]=await Promise.all([acquireMicro(),loadLipRelief(),
+  const [micro,detail]=await Promise.all([acquireMicro(),
     studio&&body.engine==='epic'?acquireBodyDetail():null])
   uniforms.bodyDetailMap={value:detail?.texture??null}
   uniforms.bodyDefinition={value:0}
@@ -230,8 +230,8 @@ export async function createSurface(body,{studio=false}={}){
     material.dispatchEvent({type:'bodytexture'})
   })
   if(bodyMaps)material.addEventListener('dispose',bodyMaps.dispose)
-  const lips=lipTextures(scan)
-  uniforms.lipScan=lips.uniform
+  const lips=lipTextures()
+  uniforms.lipSurface=lips.uniform
   material.addEventListener('dispose',lips.dispose)
   uniforms.skinMicro={value:micro.texture}
   material.addEventListener('dispose',micro.release)

@@ -17,8 +17,6 @@ export const groups={
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
-  lips:{title:'Lip relief',publisher:'Lee Perry-Smith',license:'CC BY 3.0',terms:'./licenses/LipScan.txt',
-    use:'Filtered displacement from the Infinite scan. Run the lip converter locally.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
     license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
@@ -28,16 +26,15 @@ export const groups={
 }
 // Size alone is useful for discovery but cannot distinguish two versions
 // of a fixed-width groom. Validate both fields together on every read.
+export function fileVersions(record){
+  return [record,record.legacy,record.original,...(record.previous??[])].filter(Boolean)
+}
 export function expectedHash(record,size){
-  if(record.bytes===size)return record.sha256
-  if(record.legacy?.bytes===size)return record.legacy.sha256
-  if(record.original?.bytes===size)return record.original.sha256
+  return fileVersions(record).find(pin=>pin.bytes===size)?.sha256
 }
 export function matchesHash(record,size,hash){
-  return Number.isSafeInteger(size)&&typeof hash==='string'&&(
-    (record.bytes===size&&record.sha256===hash)||
-    (record.legacy?.bytes===size&&record.legacy.sha256===hash)||
-    (record.original?.bytes===size&&record.original.sha256===hash))
+  return Number.isSafeInteger(size)&&typeof hash==='string'&&
+    fileVersions(record).some(pin=>pin.bytes===size&&pin.sha256===hash)
 }
 export const entries=Object.entries(files)
 export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
@@ -60,11 +57,7 @@ Object.freeze(models)
 export const conversions={
   anatomy:{...groups.anatomy,bytes:2797236,key:'Addons/anatomy/atlas.json',path:'atlas.json',
     url:anatomyArchive.url,
-    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'},
-  lips:{...groups.lips,bytes:43603192,key:'Addons/portrait/lip-scan/height.r8',path:'height.r8',
-    url:'https://casual-effects.com/g3d/data10/research/model/lpshead/lpshead.zip',
-    sha256:'cc683bb006de4c1770ffbf0ec6da64c02df0173398001013b3782814b6d619ca',
-    use:'Extract lip surface detail locally from the Infinite scan. Reopen the project to apply it.'}
+    use:'Download selected skull surfaces and simplify them locally for tissue simulation.'}
 }
 for(const [id,item] of Object.entries(conversions))Object.freeze(Object.assign(item,{
   revision:id+'-v1-'+files[item.key].sha256

@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {packageHandler} from '../../services/package-service.mjs'
 import {modelRoot,readModel,readPackFile,availableFiles,validate} from '../../services/package-store.mjs'
-import {models,managed,modelRoute,packageBase,packageRoutes,inventory,entries,expectedHash} from '../../services/package-catalog.mjs'
+import {models,managed,modelRoute,packageBase,packageRoutes,inventory,entries,expectedHash,matchesHash} from '../../services/package-catalog.mjs'
 import {parseTable} from '../../src/platform/table.js'
 import {downloadVerified} from '../../services/safe-hair-assets.mjs'
 import {importPack} from '../../scripts/packages.mjs'
@@ -97,6 +97,34 @@ test('missing core, linked models and existing imports fail closed',async t=>{
   await assert.rejects(importPack(root,join(root,'new')),/Runtime or Tables/)
   await assert.rejects(importPack(root,old),/already exists/)
   assert.equal(await readFile(old,'utf8'),'unchanged')
+})
+
+test('existing face models and texture inventories still verify after retiring their inputs',()=>{
+  for(const [key,sizes] of [
+    ['Runtime/head/model-v1.bin',[29897790,30087637]],
+    ['Tables/portrait/head-textures.json',[4660,2806,1771]]
+  ]){
+    const record=entries.find(([name])=>name===key)[1]
+    for(const size of sizes){
+      const hash=expectedHash(record,size)
+      assert.match(hash,/^[0-9a-f]{64}$/)
+      assert.ok(matchesHash(record,size,hash))
+      assert.ok(!matchesHash(record,size,record.sha256))
+      assert.ok(!matchesHash(record,record.bytes,hash))
+    }
+  }
+})
+
+test('multiple legacy records with matching lengths verify only complete pinned pairs',()=>{
+  const buffers=['now','old','older','prev','also'].map(text=>Buffer.from(text))
+  const [current,legacy,original,...previous]=buffers.map(bytes=>({
+    bytes:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex')
+  }))
+  const record={...current,legacy,original,previous}
+  for(const bytes of buffers)assert.equal(validate(bytes,record),bytes)
+  assert.throws(()=>validate(Buffer.from('fake'),record),/checksum/)
+  previous[0].bytes++
+  assert.throws(()=>validate(buffers[3],record),/checksum/)
 })
 
 test('current and legacy literal tables accept only their two pinned size and digest pairs',()=>{

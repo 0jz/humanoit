@@ -63,7 +63,7 @@ async function openSetup({referenceOnly=false,startup=false}){
     if(startup&&coreReady&&!ready)cancel.lastElementChild.textContent='Open editor'
     const service=currentCompanion()?.services?.packages
     const tools=!service||service.tools===true
-    const {total,needsDecoder}=editorFileSize(groups,addons,tools)
+    const {total,needsDecoder,needsPython}=editorFileSize(groups,addons,tools,!service||service.selectiveDecoder===true)
     title.textContent=ready?'All files verified':total?
       'Up to '+packageSize(total)+' of editor files':'Prepare files on this computer'
     // A DNA or texture archive can feed multiple converters. Count it once.
@@ -81,6 +81,8 @@ async function openSetup({referenceOnly=false,startup=false}){
       if(needsDecoder)notice.append(h('p','hint',tools?
         'Companion installs the Oodle '+decoder.version+' decoder from Epic Games if needed. Missing Python tools download separately.':
         'Update Companion for automatic setup of Python and the Oodle decoder from Epic Games.'))
+      else if(needsPython)notice.append(h('p','hint',tools?
+        'Missing Python tools download separately.':'Update Companion for automatic setup of Python.'))
       const publishers=new Map(queue.map(item=>[item.publisher,item]))
       const sources=[...publishers.values()].map(item=>terms({...item,license:item.publisher}))
       notice.append(h('p','hint','By choosing Download, you agree to the terms from ',

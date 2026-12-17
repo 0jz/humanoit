@@ -1,5 +1,5 @@
 import {isCharacterFile,writeCharacterFile,writeRecords} from '../epic/package-writer.js'
-import {epicExportNotice,lipDetailNotice} from './export-notice.js'
+import {epicExportNotice} from '../epic/export-terms.js'
 import {confirmExport} from './download.js'
 import {confirmHairExport,includeHairNotice} from '../hair-studio/export-terms.js'
 import {isRigged} from '../rig/schema.js'
@@ -107,7 +107,7 @@ async function exportStill(ctx,kind){
         s.rig.options?.multi?'Multi-weight GLB. Call enableFullSkin(gltf.scene) from three/influences.js after loading in Three.js.':'The portable GLB fits four influences per vertex.']:[]),
         'state/ contains the two Creator records. Import them independently to transfer the body or face.',
         'The preview image shows the studio camera at export time.',
-        ...epicExportNotice,...lipDetailNotice
+        ...epicExportNotice
       ].join('\n'))
     const records=await writeRecords(ctx)
     files['state/'+name+'.body']=records.body

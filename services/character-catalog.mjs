@@ -14,8 +14,7 @@ const labels={
   rig:['Rig and fitting','Build skinning and fitting data. Requires Python with NumPy.'],
   dna:['DNA and posing','Prepare DNA templates and posing data. Requires Python with NumPy.'],
   maps:['Skin shading','Bake occlusion and skin detail locally from the body model.'],
-  handles:['Sculpt handles','Prepare editor handles with Python, NumPy and a licensed local Oodle decoder.'],
-  surfaces:['Materials and makeup','Convert eye, face and makeup textures. Requires Python and a licensed local Oodle decoder.'],
+  surfaces:['Materials and makeup','Convert the iris color palette, makeup masks and eyelash coverage. Requires Python and a licensed local Oodle decoder.'],
   motion:['Standing motion','Prepare motion and retargeting data with Python and NumPy.'],
   materials:['Material settings','Compile palette, eye and material parameters. Requires Python.'],
   grooms:['Studio hairstyles','Convert Bob Straight and Short Casual. Requires the body model, Python and a licensed local Oodle decoder.']
@@ -39,6 +38,7 @@ Object.freeze(characterPackages)
 export const characterRoutes=new Map([[characterBase,['GET']],
   ...Object.values(characterPackages).map(item=>[item.route,['POST']])])
 export const managedFolder='character-5.9'
+export const needsCharacterDecoder=id=>id==='surfaces'||id==='grooms'
 
 // Only the character data produced by setup is needed to open the editor.
 // Prepared packs may also contain decorative previews.
