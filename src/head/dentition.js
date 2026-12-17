@@ -409,8 +409,13 @@ function pharynx(){
   const n=wallCols,m=wallRows
   for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
     const u=PI*(i/n-.5),t=j/m
-    const x=31.9*sin(u),z=-4.2-35.5*cos(u)+2.2*sin(PI*t)
-    positions.push(x,-39+60*t,z)
+    // The wall follows the upper jaw. Below the molars the mandible
+    // slopes in toward the throat. Keep the deep central curtain for an
+    // open mouth, but end its side returns above the underside of the jaw.
+    const side=sin(u),base=-35+19*side*side
+    const y=mix(base,21,t),taper=1-smooth(-29,-5,y)
+    const x=(31.9-9*taper)*side,z=-4.2-35.5*cos(u)+2.2*sin(PI*t)-9*taper*side*side
+    positions.push(x,y,z)
     const shade=(.45+.43*sin(PI*t))*(.57+.56*smooth(17,34,abs(x)))
     colors.push(.045*shade,.005*shade,.006*shade)
     tissue.push(3,0,0,0)

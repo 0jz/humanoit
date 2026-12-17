@@ -1,3 +1,4 @@
+import {missingPackageFile} from '../platform/packages.js'
 import {readAthletic} from './package-reader.js'
 import {poseDelta,surfacePreview} from './surface-preview.js'
 import {normals,smooth} from '../math/mesh.js'
@@ -7,6 +8,7 @@ import {readBodyState} from '../state/binary.js'
 export const athleticKey='body:athletic'
 
 export async function loadAthleticBody(body){
+  if(missingPackageFile('athletic','BodySources/Athletic.body'))return null
   try{
     const bytes=await readAthletic()
     prepareDefinition(body,bytes)

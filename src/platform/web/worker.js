@@ -25,8 +25,9 @@ function fromTab(client,present){
 // files are never addressable as URLs. Workers use the same pack as the UI.
 // A Web Locks client ID need not be the service worker's WindowClient ID.
 self.addEventListener('message',event=>{
-  if(event.data==='humanoit-pack-client'&&event.source?.type==='window')
-    event.ports[0]?.postMessage(event.source.id)
+  if(event.source?.type!=='window')return
+  if(event.data==='humanoit-pack-client')event.ports[0]?.postMessage(event.source.id)
+  if(event.data==='humanoit-activate-pack')event.waitUntil(self.skipWaiting())
 })
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()))
 // Isolate only the solver window and its nested workers. The editor must

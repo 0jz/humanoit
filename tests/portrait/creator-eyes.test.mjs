@@ -23,6 +23,16 @@ test('Eye material records cover the two defaults, all eye pairs and the local f
     }
   }
 })
+test('Creator defaults and stock pairs keep extra redness low without limiting saved eyes',()=>{
+  for(const side of ['EyeLeft','EyeRight']){
+    assert.equal(defaultEyes[side].Sclera.VascularityIntensity,0)
+    for(const pair of eyePresets)assert.ok(pair[side].Sclera.VascularityIntensity<=.5)
+  }
+  const pair=editedPair(defaultEyes,'left','Sclera',{VascularityIntensity:1})
+  const saved=readEyePreset(eyePresetFile(pair,'Custom')).eyes
+  assert.equal(saved.EyeLeft.Sclera.VascularityIntensity,1)
+  assert.equal(saved.EyeRight.Sclera.VascularityIntensity,0)
+})
 test('Single-eye edits are isolated and Both copies the complete left material',()=>{
   const p=checkedPair(defaultEyes)
   const old=structuredClone(p)

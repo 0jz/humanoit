@@ -9,11 +9,33 @@ import {join} from 'node:path'
 import {packageHandler} from '../../services/package-service.mjs'
 import {modelRoot,readModel,readPackFile,availableFiles,validate} from '../../services/package-store.mjs'
 import {models,managed,modelRoute,packageBase,packageRoutes,inventory,entries,expectedHash,matchesHash} from '../../services/package-catalog.mjs'
+import {mountPackages,missingPackageFile} from '../../src/platform/packages.js'
+import {loadAthleticBody} from '../../src/epic/definition.js'
+import {acquireBodyDetail} from '../../src/skin/body-detail.js'
 import {parseTable} from '../../src/platform/table.js'
 import {downloadVerified} from '../../services/safe-hair-assets.mjs'
 import {importPack} from '../../scripts/packages.mjs'
 import runtime from '../../services/epic-runtime.json' with {type:'json'}
 import tables from '../../services/epic-tables.json' with {type:'json'}
+
+test('a partial workspace skips absent optional body files and reads installed tiles',async t=>{
+  const tile='Skin/surface-2-2048.bin'
+  assert.equal(missingPackageFile('skin',tile),false)
+  mountPackages([tile],true)
+  const request=t.mock.method(globalThis,'fetch',async()=>new Response(new Uint8Array(2048*2048*4)))
+  const warn=t.mock.method(console,'warn',()=>{})
+  assert.equal(await loadAthleticBody({}),null)
+  assert.equal(await acquireBodyDetail(1),null)
+  assert.equal(request.mock.callCount(),0)
+  assert.equal(warn.mock.callCount(),0)
+  const detail=await acquireBodyDetail(2)
+  assert.equal(detail.index,2)
+  detail.release()
+  assert.equal(request.mock.callCount(),1)
+  mountPackages(['BodySources/Athletic.body'],true)
+  assert.equal(missingPackageFile('athletic','BodySources/Athletic.body'),false)
+  assert.equal(await acquireBodyDetail(2),null)
+})
 
 async function temp(t){
   const root=await mkdtemp(join(tmpdir(),'humanoit-packs-'))

@@ -43,14 +43,14 @@ function tributaries(rand){
       if(d2<23||d2>18*18)break
       const taper=smooth(0,.55,1-d/length)
       const u=x*mm+w/2,v=y*mm+w/2
-      const radius=.67+mm*r*(.22+.53*taper)
-      const gain=taper*Math.min(1,r*25)
+      const radius=1+mm*r*(.24+.58*taper)
+      const gain=taper*Math.min(1,r*25)*(depth===2?smooth(0,2.5,d):1)
       const span=Math.ceil(radius*1.65)
       for(let j=Math.floor(v)-span;j<=v+span;j++)for(let i=Math.floor(u)-span;i<=u+span;i++){
         const k=i+j*w,q=((i-u)**2+(j-v)**2)/(radius*radius)
         field[k]=Math.max(field[k],gain/(1+q*(1+.6*q)))
       }
-      turn=.72*turn+(rand()-.5)*.255
+      turn=.72*turn+(rand()-.5)*.28
       bearing+=turn+.063*(a-bearing)+.048*Math.sin(9*d+phase)
       x+=.045*Math.cos(bearing);y+=.045*Math.sin(bearing)
       if(depth&&d>next&&length-d>1){
@@ -59,8 +59,9 @@ function tributaries(rand){
       }
     }
   }
-  for(let j=0;j<108;j++){
-    const a=TAU*(j+rand())/108,d=10.1+4*rand()
+  const count=52
+  for(let j=0;j<count;j++){
+    const a=TAU*(j+rand())/count,d=10.1+4*rand()
     grow(d*Math.cos(a),d*Math.sin(a),a+Math.PI+(rand()-.5)*.75,.013+.042*rand(),5.4+4.5*rand(),2)
   }
   return field
@@ -93,17 +94,24 @@ export async function scleraMaps(){
       const shade=low[a]*(1-u)+low[a+1]*u
       const capillary=middle[a]*(1-u)+middle[a+1]*u+fine[granular+(x&255)]
       const radius=Math.sqrt((x-w/2)**2+dy)/mm
-      const depth=smooth(6.5,14.5,radius+shade*1.8)
+      // Leave clear tissue between branches. The broad pink band belongs
+      // near the corners, beyond the inner ring of fine vessels.
+      const d=radius+shade*1.25
+      const depth=.36*smooth(5.7,13,d)+.64*smooth(10.4,14.7,d)
       const network=1-smooth(0,.32,Math.abs(capillary))
-      const variation=shade*12+capillary*7+4
-      const red=smooth(4,6.8,radius)*(.38*network+.9*veins[k])
-      base[i]=182+variation+depth*9+red*5
-      base[i+1]=182+variation-depth*41-red*23
-      base[i+2]=182+variation-depth*48-red*24
-      const congestion=.34*red+network*.215+depth*.22+shade*.23+.237
-      vessels[i]=240+variation-congestion*26
-      vessels[i+1]=254-congestion*72
-      vessels[i+2]=253-congestion*67
+      const variation=shade*6+capillary*4
+      // Vary visibility under the tissue instead of drawing solid lines.
+      const vessel=smooth(4.8,7.2,radius)*veins[k]*Math.max(0,.88+.66*shade+.55*capillary)
+      const blush=network*8+vessel*33+shade*12
+      base[i]=190+variation+depth*6+vessel*2
+      base[i+1]=190+variation-depth*45-blush
+      base[i+2]=186+variation-depth*50-blush
+      // The intensity control multiplies this second layer in linear RGB.
+      // Keep most of it light, with contrast concentrated along branches.
+      const congestion=network*20+vessel*42+shade*15
+      vessels[i]=243+variation-depth*9-vessel*8
+      vessels[i+1]=239-depth*14-congestion
+      vessels[i+2]=238-depth*14-congestion
     }
   }
   return {base:new Uint8Array(base.buffer),veins:new Uint8Array(vessels.buffer)}

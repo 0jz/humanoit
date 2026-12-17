@@ -37,6 +37,20 @@ test('two independent procedural arches have stable crown and gum ranges',()=>{
   }
 })
 
+test('throat wall covers the rear opening without extending below the jaw at the sides',()=>{
+  const {positions,arches}=buildDentition()
+  const {wall,end}=arches[0]
+  let centre=false,wide=false
+  for(let i=wall;i<end;i++){
+    const x=Math.abs(positions[3*i]),y=positions[3*i+1]-1.536,z=positions[3*i+2]
+    if(x<.002&&y<-.032&&z<.06)centre=true
+    if(x>.030&&Math.abs(y)<.005&&z>.08)wide=true
+    if(x>.024)assert.ok(y>-.022,'side return protrudes under a short jaw')
+    if(y<-.026)assert.ok(z<.070,'lower wall extends too far forward')
+  }
+  assert.ok(centre&&wide)
+})
+
 test('every tooth control edits the visible mesh without changing topology',()=>{
   const base=buildDentition()
   for(const {id,min,max} of teethControls){

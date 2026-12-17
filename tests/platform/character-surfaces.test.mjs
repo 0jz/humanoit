@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtemp,mkdir,readFile,rm,writeFile} from 'node:fs/promises'
+import {createHash} from 'node:crypto'
 import {tmpdir} from 'node:os'
 import {dirname,join} from 'node:path'
 import {readMountedFile,availableMountedFiles} from '../../services/package-store.mjs'
@@ -65,4 +66,20 @@ test('the retired surface route cannot install or expose old palettes and masks'
     await assert.rejects(readMountedFile(key,pack,root),/Unknown package file/)
     assert.equal(await readFile(join(folder,key),'utf8'),key)
   }
+})
+
+test('each official face has a distinct portrait in the web build without a private pack',async()=>{
+  const {starter}=await import('../../src/content/starter.js')
+  const {facePackages}=await import('../../src/content/character-library.js')
+  const ids=[...starter.faces,...facePackages].map(item=>item.id)
+  const assets=(await readFile('services/web-assets.txt','utf8')).split(/\r?\n/)
+  const images=new Set()
+  for(const id of ids){
+    const path='thumbs/faces/'+id+'.webp'
+    assert.ok(assets.includes(path),path)
+    const bytes=await readFile('public/'+path)
+    assert.equal(bytes.toString('ascii',8,12),'WEBP',id)
+    images.add(createHash('sha256').update(bytes).digest('hex'))
+  }
+  assert.equal(images.size,ids.length)
 })

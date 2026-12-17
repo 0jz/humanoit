@@ -1,8 +1,5 @@
 import {attr,button,choose,div,h,info,pressed,span,titleRow,toggle,tool} from './ui.js'
 import {stateFor} from './runtime.js'
-import {calculate} from './models.js'
-import {tx} from './project-library.js'
-import {presetPreview} from '../epic/package-reader.js'
 import {captureFace,useFace,sameFace,presetCards,selectedFace} from './face-recipe.js'
 import {checkedFace,checkedRecipe,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
 import {facePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
@@ -39,43 +36,16 @@ async function portrait(ctx,recipe){
     return canvas.toDataURL('image/jpeg',.9)
   }finally{sampler.dispose()}
 }
-// A package supplies a recipe. Keep the derived image in this browser,
-// separate from project saves and personal faces. A new revision gets a
-// fresh portrait. Storage restrictions must not prevent using the face.
+
+// Starter and downloadable faces use finished portraits from the web build.
+// Only saving a personal or project face should render the character.
+const faceThumb=id=>'./thumbs/faces/'+id+'.webp'
 const recipes=new Map()
 async function packageFace(item){
-  const key='package-portrait:v1:'+item.id+':'+item.revision
-  const [bytes,thumb]=await Promise.all([
-    readLibraryFile(item.keys[0]),
-    tx('assets','readonly',store=>store.get(key)).catch(()=>null)
-  ])
-  const row={name:item.title,packageId:item.id,...checkedRecipe(faceRecipe(item,bytes))}
-  if(typeof thumb==='string'&&thumb.startsWith('data:image/jpeg;base64,'))row.thumb=thumb
-  return {key,row}
+  const bytes=await readLibraryFile(item.keys[0])
+  return {name:item.title,packageId:item.id,thumb:faceThumb(item.id),...checkedRecipe(faceRecipe(item,bytes))}
 }
-async function preparePortrait(ctx,list,entry){
-  const {row,key}=entry
-  // Let the tab and camera settle before the one cold render. Discard
-  // queued work if the user leaves the panel or starts another project.
-  const stage=ctx.stage
-  while(list.isConnected&&!row.thumb){
-    await new Promise(resolve=>setTimeout(resolve,500))
-    if(!list.isConnected||stage!==ctx.stage||row.thumb)return
-    if(ctx.loading||ctx.pending||ctx.motion.active||stage.orbit.state!==-1)continue
-    if(!entry.rendering){
-      const body=ctx.runtime.root
-      // A shared card should never inherit the open project's attachments
-      // or measurements. Use the same starter as the built-in presets.
-      const neutral={stage,body,get model(){return ctx.model},snapshot:()=>stateFor('asian','epic'),
-        fitIdentity:(_,state)=>calculate(body,state)}
-      entry.rendering=portrait(neutral,row).then(thumb=>{
-        row.thumb=thumb
-        return tx('assets','readwrite',store=>store.put(thumb,key)).catch(()=>{})
-      }).finally(()=>{entry.rendering=null})
-    }
-    await entry.rendering
-  }
-}
+
 export function faceLibrary(ctx){
   const list=div('saved-face-grid')
   const rows=ctx.s.faceLibrary||[]
@@ -84,7 +54,7 @@ export function faceLibrary(ctx){
   const builtins=Object.entries(ctx.body.head.presets).map(([id,face])=>{
     const recipe=captureFace(defaults)
     recipe.head.preset=id
-    return {...recipe,name:face.label,thumb:presetPreview('head-'+id)}
+    return {...recipe,name:face.label,thumb:faceThumb(id)}
   })
   const light=toggle('Include saved lighting',!!ctx.faceLight,v=>{ctx.faceLight=v;ctx.refresh()})
   function projectEdit(items){
@@ -169,12 +139,7 @@ export function faceLibrary(ctx){
   let cards=[]
   function tile({row,project,personal}){
     const pick=attr(button('',()=>apply(row),'','saved-face-pick',row.name),{'aria-label':'Use face · '+row.name})
-    if(row.thumb||row.packageId){
-      const img=attr(h('img'),{alt:''})
-      if(row.thumb)img.src=row.thumb
-      img.onerror=()=>img.remove()
-      pick.append(img)
-    }
+    if(row.thumb)pick.append(attr(h('img'),{alt:'',src:row.thumb,draggable:false}))
     pick.append(span('',row.name))
     if(!project&&!personal)return div('saved-face',pick)
     const menu=tool('Ellipsis','Face options · '+row.name,()=>ctx.showMenu(menu,[
@@ -210,17 +175,10 @@ export function faceLibrary(ctx){
       recipes.delete(item.revision)
       throw error
     }))
-    const entry=await recipes.get(item.revision)
+    const row=await recipes.get(item.revision)
     if(!list.isConnected)return
-    const {row}=entry
     packages.push(row)
     fill()
-    if(!row.thumb){
-      await preparePortrait(ctx,list,entry)
-      const index=cards.findIndex(card=>card.row===row)
-      const image=list.children[index]?.querySelector('.saved-face-pick img')
-      if(list.isConnected&&image&&row.thumb)image.src=row.thumb
-    }
   })().catch(e=>{if(list.isConnected)ctx.error(e)})
   ctx.watch(refresh)
   const file=attr(h('input'),{type:'file',accept:projectTypes,'aria-label':'Face source project'})

@@ -22,7 +22,7 @@ export const materialConstants={
 }
 
 // Inner and outer pigments use the same coordinates as the two color handles.
-function study(pattern,core,rim,blend,saturation,detail,width=.29){
+function study(pattern,core,rim,blend,saturation,detail,width=.29,vascularity=.2){
   return {
     Iris:{
       IrisRotation:0,
@@ -34,8 +34,8 @@ function study(pattern,core,rim,blend,saturation,detail,width=.29){
     Pupil:{Dilation:.95,Feather:.35},
     Cornea:{Size:.165,LimbusSoftness:.07,LimbusColor:[.27,.27,.28,1]},
     Sclera:{
-      Rotation:0,TransmissionSpread:.058,VascularityIntensity:1,VascularityCoverage:.23,
-      Tint:[1,1,1,1],TransmissionColor:[.79,.79,.81,1],bUseCustomTint:false
+      Rotation:0,TransmissionSpread:.11,VascularityIntensity:vascularity,VascularityCoverage:.2,
+      Tint:[1,1,1,1],TransmissionColor:[.85,.86,.88,1],bUseCustomTint:false
     }
   }
 }
@@ -43,7 +43,8 @@ function study(pattern,core,rim,blend,saturation,detail,width=.29){
 function pair(eye){
   return {EyeLeft:structuredClone(eye),EyeRight:structuredClone(eye)}
 }
-export const eyeReset=study(2,[.77,.37],[.79,.57],.42,1.42,.84)
+// The base layer already contains fine vessels. Start without extra redness.
+export const eyeReset=study(2,[.77,.37],[.79,.57],.42,1.42,.84,.29,0)
 export const defaultEyes=pair(eyeReset)
 
 // Follow the card studies in scripts/eyes/preset-cards.mjs. Each row is a

@@ -30,6 +30,8 @@ licenses/SeparableSSS.txt
 licenses/Unreal-Engine.txt
 licenses/index.html
 studio/micro-normal.bin
+thumbs/faces/neutral.webp
+thumbs/faces/sora-05.webp
 thumbs/features/eye-01.webp
 thumbs/features/eye-02.webp
 thumbs/features/eye-03.webp

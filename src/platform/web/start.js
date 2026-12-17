@@ -1,6 +1,7 @@
 import {attr,button,div,h,icon,span} from '../../app/ui.js'
 import {editorFrame,sections} from '../../app/frame.js'
 import {bodyGroups} from '../../epic/ranges.js'
+import {controlPack} from './pack-control.js'
 import {handles,workspaceLock} from './handles.js'
 import {setPackVersion} from '../host.js'
 import {digest} from './projects.js'
@@ -10,18 +11,6 @@ import {nativeFiles,servePack,packClientId} from './pack-bridge.js'
 import '../../app/editor.css'
 import '../../app/companion-access.css'
 import './start.css'
-
-async function control(){
-  const sw=navigator.serviceWorker
-  const worker=new URL('/pack-worker.js',location.origin)
-  await sw.register(worker,{type:'module',updateViaCache:'none'})
-  const ready=async()=>{
-    await sw.ready
-    if(!sw.controller)await new Promise(resolve=>sw.addEventListener('controllerchange',resolve,{once:true}))
-    if(sw.controller.scriptURL!==worker.href)throw Error('Unexpected service worker. Use a dedicated editor origin.')
-  }
-  await Promise.race([ready(),new Promise((_,reject)=>setTimeout(()=>reject(Error('The browser could not start the local file service. Reload to retry.')),12000))])
-}
 
 function showFrame(entry){
   const loading=document.getElementById('loading')
@@ -95,6 +84,7 @@ function activate(view){
   return new Promise((resolve,reject)=>{
     navigator.locks.request(workspaceLock,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another Humanoit tab is using the editor. Close it and try again.')
+      await controlPack()
       const present=await characterFiles()
       if(!present)return resolve(false)
       view.status('Loading character files…')
@@ -114,7 +104,6 @@ export async function openWebWorkspace(entry){
       if(!isSecureContext||!navigator.serviceWorker||!navigator.locks)
         throw Error('Use a secure address or localhost in a browser with service worker support.')
       view.status('Checking character files…')
-      await control()
       if(await activate(view)){
         view.ready()
         return

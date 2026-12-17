@@ -6,6 +6,9 @@ let mounted
 export function mountPackages(present,native){
   mounted={groups:inventory(present),native}
 }
+// Only skip a read when this workspace knows that exact file is absent.
+// The local server and standalone workers may have no mounted inventory.
+export const missingPackageFile=(group,key)=>mounted?.groups[group]?.missing.includes(key)??false
 export const nativePack=()=>!!mounted?.native
 export async function packageStatus(signal){
   if(web&&!currentCompanion()?.connected)return mounted
