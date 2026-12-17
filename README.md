@@ -1,6 +1,12 @@
-<h1 align="center"><img src="docs/images/banner.webp" width="100%" alt="Humanoit — Shape, dress and animate 3D characters in your browser"></h1>
+<h1 align="center">Humanoit</h1>
+
+<p align="center">Shape, dress and animate 3D characters in your browser.</p>
+
+[![A character’s eyes follow the cursor in Humanoit’s eye motion editor](docs/images/eye-motion.webp)][demo]
 
 <div align="center">
+
+**[▶ Watch the full demo (1:16)][demo]** · [Open the editor](https://humanoit.dev/)
 
 [![Code license MIT](https://img.shields.io/badge/code-MIT-388160?style=flat-square)](LICENSE)
 [![Editor built with Three.js](https://img.shields.io/badge/editor-Three.js-c47352?style=flat-square)](#your-first-character)
@@ -14,6 +20,8 @@
 
 </div>
 
+[demo]: https://video.twimg.com/amplify_video/2133211746189922305/vid/avc1/1920x1080/_6E1hlqokYXMovEn.mp4
+
 ## Three creative workflows. One browser tab.
 
 Think of the body and face controls in **MetaHuman Creator**, the strand grooming tools in **Ornatrix** and the pattern-based clothing design in **Marvelous Designer**. Humanoit brings these workflows together in one open-source 3D editor.
@@ -21,8 +29,6 @@ Think of the body and face controls in **MetaHuman Creator**, the strand groomin
 Sculpt a smile. Comb and trim individual locks of hair. Draw a 2D pattern, sew the panels together and simulate how the fabric drapes. Then change the character’s proportions and check the fit again without moving files between apps.
 
 **One character. One project. One editor.**
-
-[![Humanoit’s Style workspace showing a blonde character in a knit sweater beside the skin controls](docs/images/editor.webp)](docs/images/editor.webp)
 
 <p align="center">
 <a href="docs/images/iris.webp"><img src="docs/images/iris.webp" width="32%" alt="A blue-grey iris, individual lashes and reflections along the lower eyelid"></a>
