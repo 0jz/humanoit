@@ -55,7 +55,7 @@ export function garmentField(body) {
 export const fabricGLSL=dermisGLSL+skinGLSL+overrideGLSL+bodyDetailGLSL+makeupGLSL+slotSurfaceGLSL+`
 uniform vec3 skinColor,studioFabric;
 uniform vec2 nailTransmission;
-uniform bool meshTop,meshShorts;
+uniform bool meshTop,meshShorts,animePreview;
 uniform float knitOpacity,knitHeight,detailLevel,clayMode;
 varying vec2 vCut;
 varying vec3 vForm;
@@ -200,7 +200,7 @@ export async function createSurface(body,{studio=false}={}){
   const overrides=createOverrides(),makeup=makeupMaterial(),slots=slotSurface()
   const uniforms={
     ...slots.uniforms,
-    studioFabric:{value:new T.Color()},
+    studioFabric:{value:new T.Color()},animePreview:{value:false},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
     shinDefinition:{value:0},
     ankleGain:{value:new T.Vector2()},
@@ -450,6 +450,22 @@ export async function createSurface(body,{studio=false}={}){
       .replace('#include <opaque_fragment>',`
       float grazing=pow(1.-facing,3.);
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);
+      #ifdef STUDIO_PREVIEW
+        // Soft cel bands in view space, with warm shadows and an ink rim.
+        // Keep the authored base layer and leave material inspection intact.
+        if(animePreview){
+          vec3 n=normalize(vNormal);
+          float key=dot(n,normalize(vec3(-.42,.75,.56)));
+          float light=.43*smoothstep(-.22,-.06,key)+.57*smoothstep(.06,.60,key);
+          vec3 tone=mix(vec3(.71,.50,.46),vec3(1.28,1.28,1.23),light);
+          vec3 flatColor=mix(skinColor,surface.baseColor,.16);
+          flatColor=mix(flatColor,surface.baseColor,max(surface.cloth,surface.stocking));
+          float rim=abs(dot(n,facingView));
+          float width=clamp(.14+.64*fwidth(rim),.16,.38);
+          float ink=1.-smoothstep(width-.13,width+.08,rim);
+          outgoingLight=mix(flatColor*tone*(.82+.18*surface.occlusion),vec3(.084,.039,.044),ink);
+        }
+      #endif
       ${skinOutputGLSL}
       #include <opaque_fragment>`)
     shadows.compile(shader)
@@ -493,6 +509,7 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.knitHeight.value=.497+.00128*look.stockTop
     uniforms.meshTop.value=!base&&!!look.meshTop
     uniforms.meshShorts.value=!base&&!!look.meshShorts
+    uniforms.animePreview.value=look.renderStyle==='anime'&&look.shade==='studio'
     uniforms.clayMode.value=look.shade==='studio'?0:1
     uniforms.detailLevel.value=look.details*.01
     if(tint){pigment.array.set(tint);pigment.needsUpdate=true}

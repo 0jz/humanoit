@@ -1,3 +1,4 @@
+import {checkProportions} from '../epic/proportions.js'
 import {checkNeckFit} from '../survey/neck.js'
 import {tx} from './project-library.js'
 import {athleticKey} from '../epic/definition.js'
@@ -168,6 +169,7 @@ export function normalizeProject(input,library){
   const canBlend=id=>available(id)||(engine==='epic'&&id===athleticKey)
   if(Array.isArray(s.layers)&&s.layers.some(layer=>layer?.sources?.some?.(row=>!canBlend(row?.key))))
     throw Error('This project references an unavailable preset for blending')
+  if('proportions' in s.detail)checkProportions(s.detail.proportions)
   if('muscleDefinition' in s.detail){
     const v=s.detail.muscleDefinition
     if(!Number.isFinite(v)||v<0||v>100)throw Error('Invalid muscle definition')

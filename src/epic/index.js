@@ -1,3 +1,4 @@
+import {shapeProportions} from './proportions.js'
 import {displacement,poseTorso,shapeTorso} from './torso.js'
 import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
@@ -64,9 +65,10 @@ export async function loadEpic(options={}){
     // but rebuild the sculpt and pose without the temporary equilibrium.
     const preview=options.measurementPreview
     const neckFit=options.head?.neckFit
-    const shapeKey=JSON.stringify([identity,options.detail,options.clean,!!preview,neckFit])
+    const {proportions,...sculpt}=options.detail??{}
+    const shapeKey=JSON.stringify([identity,sculpt,options.clean,!!preview,neckFit])
     if(anatomyKey!==shapeKey){
-      const {breasts,glutes,...detail}=options.detail??{}
+      const {breasts,glutes,...detail}=sculpt
       // A measurement changes the native shape under a fixed sculpt. Keep
       // offsets relative to that shape, never to the previous drag sample.
       const direct=preview&&!detail.sections&&!(options.clean??!reference)&&(breasts||glutes)
@@ -103,9 +105,10 @@ export async function loadEpic(options={}){
     // overrides of mirrored values. Gestures and raised nail plates use the
     // current settings below without invalidating the fitted skin.
     const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
-    const sculptKey=JSON.stringify([shapeKey,digitShape])
+    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions])
     if(sculptKey!==digitKey){
       digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
+      digitRest=shapeProportions(data,digitRest,proportions)
       digitKey=sculptKey
     }
     const facePreview=options.posePreview?.face

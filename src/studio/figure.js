@@ -1,3 +1,4 @@
+import {animeAttachment} from '../portrait/anime.js'
 import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail} from '../extremities/foot-detail.js'
 import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
@@ -79,7 +80,8 @@ export async function createFigure(body) {
   // Keep simulation, picking and sculpting on welded points. Only expand the
   // render mesh at UV seams for materials that sample the texture tiles.
   const contact=contactSurface(),tips=createToeRefinement(body)
-  let first=true,preview,current,split,patch,slotUVs=false
+  let anime
+  let first=true,preview,current,split,patch,sourceSurface,slotUVs=false
   function syncMapped(){
     const bodyUVs=surface.uniforms.bodyDetailMap.value&&mesh.material===surface.material&&surface.uniforms.clayMode.value===0
     if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,patch);return}
@@ -109,6 +111,7 @@ export async function createFigure(body) {
     mesh.geometry=contact.update(split,patch)
   }
   function animateEyes(sample,settings){
+    if(anime?.group.visible)return anime.gaze(current,sample)
     if(!sample){
       if(!preview)return false
       preview.restore();preview=null
@@ -131,7 +134,27 @@ export async function createFigure(body) {
     if(!surface.uniforms.baseLayer.value)return normal
     return new T.BufferAttribute(fittedNormals(normal.array,surface.uniforms.tailored.value),3)
   }
+  // Exporters use Creator topology, UVs and accessories. Supply the
+  // original untrimmed surface for synchronous geometry collection only.
+  function withSourcePortrait(collect){
+    if(!anime?.group.visible)return collect()
+    const {position,normal}=geometry.attributes
+    const p=position.array,n=normal.array
+    position.array=sourceSurface.positions
+    normal.array=sourceSurface.normals
+    anime.group.visible=false
+    portrait.group.visible=true
+    try{return collect()}
+    finally{
+      position.array=p
+      normal.array=n
+      anime.group.visible=true
+      portrait.group.visible=false
+    }
+  }
   function setSurface(m){
+    sourceSurface=m
+    if(anime?.group.visible)m=anime.surface(m)
     for(const [key,src] of [['position',m.positions],['normal',m.normals]]){
       if(!geometry.attributes[key])geometry.setAttribute(key,new T.BufferAttribute(src,3).setUsage(T.DynamicDrawUsage))
       else {geometry.attributes[key].array=src;geometry.attributes[key].needsUpdate=true}
@@ -193,10 +216,22 @@ export async function createFigure(body) {
       else normals(detailPositions,body.triangles,detailNormals)
       m={...m,positions:detailPositions,normals:detailNormals}
     }
+    const custom=look.renderStyle==='anime'&&look.animeFace===true&&look.shade==='studio'&&m.head&&m.restPositions&&m.restJoints&&m.restRotations
+    if(custom){
+      if(!anime){
+        anime=animeAttachment(body)
+        group.add(anime.group)
+      }
+      anime.update(m,look)
+    }
+    if(anime)anime.group.visible=!!custom
     current=m
     surface.shadows.update(group)
     setSurface(m)
-    updateBodyBounds(geometry,m,look.bodyEditing)
+    // The height ruler, framing and reference cameras need the crown
+    // even when the displayed body buffer ends inside the skull.
+    if(custom)withSourcePortrait(()=>updateBodyBounds(geometry,m,look.bodyEditing))
+    else updateBodyBounds(geometry,m,look.bodyEditing)
     look=materialView(look)
     if(contactOnly&&!first&&!preview){
       syncDigits(m,look)
@@ -210,7 +245,7 @@ export async function createFigure(body) {
     const frame=body.engine==='epic'?-m.values[28]*.5:m.values.frame*.01
     const covered=look.showHair===false||dressed&&look.head&&look.head!=='none'
     const dirty=portrait?.update(m,{...look,mode,frame,hair:covered?'none':look.hair,skin:new T.Color(look.skin),hairColor:new T.Color(look.hairColor)})
-    if(portrait)portrait.group.visible=mode!=='wire'
+    if(portrait)portrait.group.visible=!custom&&mode!=='wire'
     studio?.update(m,look,!covered&&mode!=='wire')
     // The material switch can disable the source maps. Slot selection still needs both UV tiles.
     slotUVs=look.creatorMaterials?.enabled===true
@@ -230,11 +265,12 @@ export async function createFigure(body) {
     recolorFingerNails(mesh,view)
   }
   function dispose(){
+    anime?.dispose()
     strandShadows?.dispose()
     tips.dispose();patch=null
     detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }
-  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,animateEyes,dispose}
+  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,withSourcePortrait,animateEyes,dispose}
 }

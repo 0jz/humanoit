@@ -154,14 +154,22 @@ export function headPanel(ctx){
     return panel
   }
   if(ctx.sub==='Expression'){
+    const anime=ctx.s.look.animeFace&&ctx.s.look.renderStyle==='anime'
     const presets=div('chip-grid')
     for(const [id,e] of Object.entries(head.expressionPresets)){
+      if(anime&&!['neutral','smile','laugh','surprise','blink'].includes(id))continue
       const b=button(e.label,()=>ctx.edit(s=>{s.head.expression={...e.values};s.head.rawExpression={}},'commit',{panel:true}),'','chip')
       b.dataset.id=id;presets.append(b)
       ctx.watch(()=>pressed(b,JSON.stringify(ctx.s.head.expression)===JSON.stringify(e.values)&&!Object.keys(ctx.s.head.rawExpression).length))
     }
     const target=gazePad(()=>ctx.s.head.expression,(x,y,phase)=>ctx.edit(s=>setGaze(s.head,x,y),phase))
     ctx.watch(target.refresh)
+    if(anime){
+      const supported=['blink','blinkL','blinkR','squint','browRaise','smile','purse','jawOpen']
+      return div('param-body',div('pad stack',titleRow('Anime face rig'),presets,target.root,ctx.eyes.control,
+        info('Studio previews the illustrated head. Switch to Realistic to see the underlying Creator face.')),
+        grouped(head.expressions.filter(c=>supported.includes(c.id)),c=>component(ctx,c,s=>s.head.expression),4))
+    }
     const anatomySetup=info(web&&!nativePack()?'Add Facial anatomy to the selected folder or open the editor with Companion.':'Facial anatomy is required for upper-face tissue simulation.')
     const install=button('Set up facial anatomy',async()=>{
       install.disabled=true

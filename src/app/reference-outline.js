@@ -1,3 +1,4 @@
+import {proportions} from '../epic/proportions.js'
 import {button,pressed,span,div,clamp,attr,h} from './ui.js'
 import {edgeSamples,outlineRows} from './auto-align/outline.js'
 import {fitProfile,profileControls,survey} from './auto-align/fit-profile.js'
@@ -11,7 +12,7 @@ const color=e=>e.gap==null?'#adafb5':Math.abs(e.gap)<=4?'#51dfac':e.gap>0?'#ff69
 const percent=x=>x==null?'—':(100*x).toFixed(1)+'%'
 const signature=s=>JSON.stringify([s.detail,s.angles,s.targets,s.pose,s.translations,s.amount,s.custom,s.digits,s.sourceRaw,s.correctives,s.blend])
 function limits(detail){
-  const list=[]
+  const list=proportions.filter(p=>[p.min,p.max].includes(detail.proportions?.[p.id])).map(p=>p.label)
   for(const [id,[label,min,max]] of Object.entries(survey)){
     if([min,max].includes(detail.survey?.[id]))list.push(label)
   }
@@ -70,6 +71,10 @@ export function referenceOutline(ctx,pairs,inspect){
     const blocked=ctx.body.controls.filter(c=>pinned(ctx.s,c.id)).map(c=>c.label)
     const bounds=limits(ctx.s.detail)
     const warnings=[...skipped]
+    if(views.some(v=>v.cuts)){
+      warnings.push('Anime uses one symmetric body. Check overlapping limbs and different poses by eye.')
+      if(ctx.s.look.animeFace)warnings.push('Outline measures the underlying body including its original head. Inspect the anime face in Studio.')
+    }
     if(!views.some(v=>v.angle==='Side'))warnings.push('Add Side to measure depth.')
     const rejected=views.reduce((sum,v)=>sum+v.rejected.length,0)
     if(rejected)warnings.push('Excluded '+rejected+' arm sections that crossed other body regions.')

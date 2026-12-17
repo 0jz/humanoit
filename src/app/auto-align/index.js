@@ -1,3 +1,6 @@
+import {extent} from '../../math/mesh.js'
+import {readDrawing,drawingView} from './drawing.js'
+import {fitDrawing} from './fit-drawing.js'
 import {fitFace} from './fit-face.js'
 import {irisFractions,neutralEyes} from './iris-height.js'
 import {fitIris} from './fit-iris.js'
@@ -48,6 +51,21 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
     window.addEventListener('keydown',escape,true)
     let touched=false
     try{
+      if(!face&&!locked&&!ctx.fixed&&ctx.body.engine==='epic'&&original.look.renderStyle==='anime'&&
+        (inspect||scope==='both'||scope==='body')){
+        const height=extent(ctx.model.positions)[1]
+        for(const pair of pairs){
+          await progress('Reading '+pair.angle.toLowerCase()+' silhouette',true)
+          const mask=await readDrawing(pair)
+          views.push(drawingView(ctx.body,pair,mask,height,ctx.stage.figure.group.position,inspect))
+        }
+        if(inspect)return {inspect:true}
+        touched=true
+        const fit=await fitDrawing(ctx,ctx.snapshot(),views,scope==='both',progress)
+        await progress('Checking fitted silhouette',true)
+        if(fit.info)results.push(fit.info)
+        return fit
+      }
       for(const pair of pairs){
         await progress('Detecting '+pair.angle.toLowerCase()+' landmarks',true)
         const image=pair.layer.querySelector('img')
@@ -145,6 +163,12 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
   ctx.edit(s=>{
     for(const [key,placement] of placements)Object.assign(s.attachments[key],placement)
     for(const {mode,pitch} of changed){
+      if(mode==='drawing'){
+        s.detail=state.detail
+        s.pose=state.pose
+        s.angles=state.angles
+        s.digits=state.digits
+      }
       if(mode==='face'){
         s.head=state.head
         if(pitch!=null)s.angles=state.angles
@@ -161,7 +185,7 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
     const pair=pairs.find(p=>p.key===view.key)
     pair.matches=correspondences(view,pair.item(),face||facial)
   }
-  const labels={profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
+  const labels={drawing:'Anime proportions',profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
   const detail=(changed.some(r=>r.mode==='neck')?changed:results).map(({mode,changed})=>labels[mode]+(changed?
     ' · '+changed+(changed===1?' control':' controls'):' unchanged'))
   for(const result of changed)if(result.mode==='face'){

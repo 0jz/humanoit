@@ -1,3 +1,4 @@
+import {proportions} from '../epic/proportions.js'
 import {sculptOffsets} from './sculpt-offsets.js'
 export {sculptOffsets}
 import {pinned,estimated,forgetEstimate,fitBounds} from './fit-targets.js'
@@ -45,6 +46,36 @@ function regionalIdentity(ctx){
       {tip:k,aria:k,places:3,saved:read})
   })
   return section(ctx,'Regional identity',[info('Advanced Humanoit controls for Creator’s local shape modes. The ±3 editing interval is a studio setting. Paired limbs change together.'),selectRegion,...rows])
+}
+
+function characterStyle(ctx){
+  const anime=ctx.s.look.renderStyle==='anime'
+  const style=choose('Character style',[['realistic','Realistic'],['anime','Anime']],anime?'anime':'realistic',
+    value=>ctx.edit(s=>{
+      s.look.renderStyle=value
+      s.look.shade='studio'
+    },'commit',{panel:true}))
+  const panel=div('pad',style)
+  if(anime&&ctx.body.head)panel.append(toggle('Anime face rig',ctx.s.look.animeFace===true,v=>ctx.edit(s=>{
+    s.look.animeFace=v
+    s.look.shade='studio'
+  },'commit',{panel:true})))
+  if(anime&&ctx.s.look.animeFace)panel.append(
+    info('The anime head appears in Studio preview. GLB and OBJ use the underlying Creator face.'),
+    button('Pose face',()=>ctx.switchTab('Face',false,'Expression'),'','secondary fill'))
+  if(ctx.fixed)return panel
+  if(anime)panel.append(info('Use References → Auto Align on standing drawings with a light background. Body + pose sets a new stance. Switching styles keeps the shape.'))
+  if(anime||ctx.s.detail.proportions){
+    const controls=proportions.map(field=>{
+      const read=s=>s.detail.proportions?.[field.id]??0
+      return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+        (s.detail.proportions??={})[field.id]=value
+      },phase),{saved:read,aria:'Proportions '+field.label})
+    })
+    controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions},'commit',{panel:true}),'RotateCcw','secondary fill'))
+    panel.append(section(ctx,'Proportions',controls))
+  }
+  return panel
 }
 
 function muscleControl(ctx){
@@ -156,7 +187,7 @@ export function bodyParams(ctx){
       count.textContent=n+' pinned'+(ids.length>n?' · '+(ids.length-n)+' auto':'')
       clear.disabled=n===0
     })
-    panel.append(div('section-tools',count,clear,gear))
+    panel.append(characterStyle(ctx),div('section-tools',count,clear,gear))
     if(!ctx.fixed)panel.append(ctx.runtime.athletic?muscleControl(ctx):section(ctx,'Definition',[
       info('Muscle definition needs the optional Athletic shape package.'),
       button('Open Packages',()=>ctx.preferences('packages'),'Package','secondary fill')
@@ -170,7 +201,7 @@ export function bodyParams(ctx){
       ctx.watch(()=>{row.hidden=!!(ctx.s.detail.glutes&&ctx.s.detail.breasts)})
       panel.append(row)
     }
-    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition'].includes(key))){
+    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions'].includes(key))){
       panel.append(div('section-tools',toggle('Apply Humanoit sculpt',!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
         tool('Info','Additional shaping after the Creator fit',()=>ctx.notify('Switches the Sculpt panel edits on or off. Measurements and torso controls stay active.'))))
     }
