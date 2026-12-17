@@ -14,16 +14,6 @@
     "bytes": 1305888,
     "sha256": "e4c2525f39cecf6340b22b4bae0c9e7da44b738450b890558d929e1d821ede80"
   },
-  "Runtime/epic/eyes/picker.bin": {
-    "group": "character",
-    "bytes": 88371,
-    "sha256": "7faebce69855c33551e333e6f5addb999fa1de752c999865ea54f1cff1ca9be6"
-  },
-  "Runtime/epic/eyes/picker.png": {
-    "group": "character",
-    "bytes": 74024,
-    "sha256": "470dd194e9f8706391a2728741426d629b238935c9186526c1b1ef2b27fa3657"
-  },
   "Runtime/epic/form-v1.bin": {
     "group": "character",
     "bytes": 12991640,
@@ -55,11 +45,6 @@
       "bytes": 29897790,
       "sha256": "bc7c5395d4b7e60bb9966a7a9681585e85ae93e8b319b47f9dba938f9344f0e3"
     }
-  },
-  "Runtime/motion/Idle.fmo": {
-    "group": "character",
-    "bytes": 1419097,
-    "sha256": "953287746668c805e7d0a884e0e763f71594f201d990cf1b0df90316b3e3bd8d"
   },
   "Runtime/posing/skin-v1.bin": {
     "group": "character",
@@ -126,11 +111,6 @@
     "bytes": 13174,
     "sha256": "45b989d8743a35ba36d84b3045d89d9e6c88ae21427acf73fa0ddcc7f157ae3e"
   },
-  "Tables/assembly/profiles.json": {
-    "group": "character",
-    "bytes": 12759,
-    "sha256": "3f62c2b1d7890ac2ec1e4816394781cbbbc387a9f5376551eb8484648c89f124"
-  },
   "Tables/conform/custom/curves.js": {
     "group": "character",
     "bytes": 7497,
@@ -145,36 +125,6 @@
       "sha256": "9502a6d776b979f6b6d2e9c5dc4e14a0383b1ec14267c98affde0c730afa82c0"
     }
   },
-  "Tables/motion/catalog.json": {
-    "group": "character",
-    "bytes": 266,
-    "sha256": "b524af8ebf11331347ac42584353d1a29db8f70101fb4329da83d5596d43724f"
-  },
-  "Tables/motion/retarget-data.js": {
-    "group": "character",
-    "bytes": 11070,
-    "sha256": "aed05b9440b8f4ac98ae4822e72c71e0750439dcef88471a114e752cf4937bd4"
-  },
-  "Tables/motion/sequence-index.json": {
-    "group": "character",
-    "bytes": 331,
-    "sha256": "61fd1e0f0bb7e1b4a9afff0b4b31c59e9f0d936c0182dd36c868fa01fc4ac39a"
-  },
-  "Tables/portrait/creator-eye-data.json": {
-    "group": "character",
-    "bytes": 30089,
-    "sha256": "c66c15a01b84737ce95d1faaff585560f54a38c83373d3e72d49421ee6eddb0e"
-  },
-  "Tables/portrait/eye-graphs.json": {
-    "group": "character",
-    "bytes": 2683,
-    "sha256": "ee0b491024fd0e7faa7ad562a93eb09a873d0f408f6627cb43dd6a21f96ddd20"
-  },
-  "Tables/portrait/eye-instances.json": {
-    "group": "character",
-    "bytes": 2215,
-    "sha256": "444fb95c898b138a8f67273f580bf11b3ba836b60ad1cbe12c1c767c81b93b5d"
-  },
   "Tables/posing/solver-data.js": {
     "group": "character",
     "bytes": 407937,
@@ -188,48 +138,6 @@
     "group": "character",
     "bytes": 15146,
     "sha256": "89a1de64ec560ae6a3d26634850b6a3ebc2468daeb81d21a5a00d6326ca8bcfa"
-  },
-  "Tables/studio/quality-presets.json": {
-    "group": "character",
-    "bytes": 1979,
-    "sha256": "3553dc3dbe9c802230dc8ef655f05fc2cd75cca3fec2f71adb26fba20c510b13"
-  },
-  "Tables/studio/slot-index.json": {
-    "group": "character",
-    "bytes": 2980,
-    "sha256": "472545a503f87372aeef7ac9a6f9d2d2fcf5cfc9c364c033703b97850fa413a6",
-    "legacy": {
-      "bytes": 3242,
-      "sha256": "457e517f67b37633915c85bd8740b152a8b9e851e4a38650068ef1d4874ae995"
-    }
-  },
-  "Runtime/epic/grooms/Hair_M_BobStraight.bin": {
-    "group": "grooms",
-    "bytes": 6664000,
-    "sha256": "9819976ef85f9d08f56a49ae253b1b7181865f25b6a04b0c507ab4d3d80018c3",
-    "legacy": {
-      "bytes": 6664000,
-      "sha256": "5175c8f489abf049bdc2880204cd03bb2c3833371ba0715b340f09a074daddd0"
-    }
-  },
-  "Runtime/epic/grooms/Hair_M_BobStraight.jpg": {
-    "group": "grooms",
-    "bytes": 13213,
-    "sha256": "15d8407bc30dbb1381e9f4e2f2e0da575d18af8186537f4606740b54a2694c1e"
-  },
-  "Runtime/epic/grooms/Hair_S_Casual.bin": {
-    "group": "grooms",
-    "bytes": 6664000,
-    "sha256": "24a48f950bedbcface1f666057201abcf31b6282e468fb5c6a2d9e12745000e5",
-    "legacy": {
-      "bytes": 6664000,
-      "sha256": "3352c2a29b3527d6a83b0024a9660fe939736756e6c833e7d7379d0f8122fa4b"
-    }
-  },
-  "Runtime/epic/grooms/Hair_S_Casual.jpg": {
-    "group": "grooms",
-    "bytes": 11537,
-    "sha256": "9640c2bdc0188c520438ce502b9ebe9a7b9c1c9e0ab038ed4f11610b6d83fe9b"
   },
   "Skin/surface-0-2048.bin": {
     "group": "skin",

@@ -46,7 +46,7 @@ export function packagesPage(){
       list.replaceChildren(...Object.entries(groups).filter(([,item])=>item.route!==libraryRoute).map(([id,item])=>{
         const record=data?.groups[id]
         // Decorative thumbnails aren't needed for a functioning installation.
-        const missing=record?.missing.filter(key=>!key.startsWith('Runtime/thumbs/')&&!(id==='grooms'&&key.endsWith('.jpg')))
+        const missing=record?.missing.filter(key=>!key.startsWith('Runtime/thumbs/'))
         if(id==='textiles'&&missing?.length)
           return h('li','',h('details','',h('summary','',item.title+' · Optional'),
             info(item.use+' Place the nine verified PNGs in Addons/textiles under your private pack. The clothes also work without them.')))

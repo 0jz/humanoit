@@ -1,8 +1,7 @@
 import {listHairstyles,saveHairstyle,removeHairstyle,saveAsset,listRecentHairstyles,removeRecentHairstyle,saveRecentHairstyle} from '../app/storage.js'
 import {attr,h,div,span,info,button,tool,titleRow,pressed,icon} from '../app/ui.js'
 import {validHairstyle,hairstyleLimit} from '../platform/hairstyles.js'
-import {settings,validateGroom} from './curves.js'
-import {installedGrooms} from './epic-grooms.js'
+import {retiredCut,validateGroom} from './curves.js'
 import {hairThumbnail} from './mannequin.js'
 import {hairPackages,installed,readLibraryFile} from '../content/character-library.js'
 
@@ -76,6 +75,8 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   const state=ctx.s,{look,attachments}=state,groom=look.groom
   const area=div('stack'),grid=div('hair-library')
   const active=look.hair==='studio'&&groom&&!groom.pending
+  if(look.hair==='none'&&retiredCut(groom?.cut))
+    area.append(info('The saved hairstyle is no longer available. This project keeps its edits until you choose another style.'))
   if(look.hair!=='none'){
     const current=active?(groom.title||attachments.groom?.name||'Current hairstyle'):'Current hairstyle'
     const actions=div('groom-row')
@@ -128,7 +129,6 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
   function card(entry){
     const {id,name,thumb}=entry
     const image=attr(h('img'),{alt:''})
-    // Locally compiled grooms can ship without a machine-specific preview.
     const placeholder=()=>div('hair-preview',icon('Scissors',22))
     if(entry.builtIn)image.onerror=()=>image.replaceWith(placeholder())
     if(thumb)image.src=thumb
@@ -173,18 +173,14 @@ export function libraryPanel(ctx,{open,generate,edit,remove,forget,signal}){
       if(!signal.aborted)return {...style,id}
     }}))
   })().catch(e=>{if(!signal.aborted)ctx.error(e)})
-  installedGrooms().then(rows=>{
-    if(!grid.isConnected)return
-    for(const {cut,name,color,id,thumb} of rows)
-      grid.insertBefore(card({id,name,color,thumb,groom:settings(cut),builtIn:true}),add)
-  }).catch(e=>ctx.error(e))
+  const available=row=>!retiredCut(row.groom?.cut)
   listHairstyles().then(rows=>{
-    if(grid.isConnected)grid.prepend(...rows.map(card))
+    if(grid.isConnected)grid.prepend(...rows.filter(available).map(card))
   }).catch(e=>ctx.error(e))
   listRecentHairstyles(state.hairHistoryId).then(rows=>{
-    if(!recent.isConnected||!rows.length)return
-    recentGrid.append(...rows.map(card))
-    recent.hidden=false
+    if(!recent.isConnected)return
+    recentGrid.append(...rows.filter(available).map(card))
+    recent.hidden=!recentGrid.childElementCount
   }).catch(e=>ctx.error(e))
   const workspace=div('stack hair-workspace')
   workspace.hidden=true

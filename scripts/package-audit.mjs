@@ -16,7 +16,7 @@ const targets=[...entries.flatMap(([,f])=>fileVersions(f)),...Object.values(mana
 // generated C++ inputs. Very short stubs such as a lone newline carry no
 // useful identity. GitDependencies stores SHA-1 of the raw payload, whereas
 // a source repository Git ID includes an object header.
-for(const file of ['services/character-pins.json','services/character-grooms/decoder-pins.json','services/character/provenance.json']){
+for(const file of ['services/character-pins.json','services/character/provenance.json']){
   if(!existsSync(file))continue
   const record=JSON.parse(regular(file))
   for(const item of Object.values(record.inputs??{})){

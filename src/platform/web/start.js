@@ -83,9 +83,7 @@ async function mount(present){
     const check=await fetch('/api/humanoit/epic-tables',{cache:'no-store'})
     if(!check.ok||!check.headers.get('content-type')?.includes('application/json'))
       throw Error('Cannot read the character tables. Check Companion and try again.')
-    const idle=await fetch('/motion/Idle.fmo')
-    const clip=idle.ok?await digest(await idle.arrayBuffer()):'unavailable'
-    setPackVersion(await digest(await check.arrayBuffer())+':'+clip)
+    setPackVersion(await digest(await check.arrayBuffer()))
     mountPackages(present,true)
     return release
   }catch(error){release();throw error}

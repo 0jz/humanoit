@@ -6,26 +6,20 @@ import {dirname,join} from 'node:path'
 import test from 'node:test'
 import {characterInstallSize,characterPackages} from '../../services/character-catalog.mjs'
 import {installCharacter} from '../../services/character-install.mjs'
-import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
+import {validate} from '../../services/package-store.mjs'
 import files from '../../services/pack-files.json' with {type:'json'}
 import {editorFileSize} from '../../src/app/editor-file-size.js'
 
-const decoderBytes=Math.max(...Object.values(decoder.inputs).map(item=>item.compressed))
-const decoderGroups=['surfaces','grooms']
 const groups=Object.values(characterPackages)
 
-test('review counts one decoder only when a missing group needs it, including older Companion behavior',()=>{
-  const remaining=groups.filter(group=>!decoderGroups.includes(group.id))
-  const bytes=characterInstallSize(remaining)
-  assert.deepEqual(editorFileSize(remaining,[]),{total:bytes,needsPython:true,needsDecoder:false})
-  assert.equal(editorFileSize(remaining,[],true,false).total,bytes+decoderBytes)
-  assert.equal(editorFileSize(remaining,[],false,false).total,bytes)
+test('the review counts shared archives once and does not charge for decoder tools',()=>{
+  const bytes=characterInstallSize(groups)
+  assert.deepEqual(editorFileSize(groups,[]),{total:bytes,needsPython:true})
   assert.equal(editorFileSize([characterPackages.maps],[]).needsPython,false)
   assert.equal(editorFileSize([],[{bytes:37}]).total,37)
-  assert.equal(editorFileSize(groups,[]).total,characterInstallSize(groups)+decoderBytes)
 })
 
-test('review and installation agree on decoder requirements before fetching any sources',async t=>{
+test('review and installation agree on Python requirements before fetching any sources',async t=>{
   const root=await mkdtemp(join(tmpdir(),'humanoit-prerequisites-'))
   t.after(()=>rm(root,{recursive:true,force:true}))
   const stop=Error('stop before setup')
@@ -33,21 +27,20 @@ test('review and installation agree on decoder requirements before fetching any 
     receivePack:()=>assert.fail('unexpected network request')}
   for(const group of groups){
     const {id}=group
-    const decoder=decoderGroups.includes(id)
-    assert.equal(editorFileSize([group],[]).needsDecoder,decoder,id)
-    const calls=[]
-    const run=()=>installCharacter(id,{...options,prepareTools({withDecoder}){
-      calls.push(withDecoder)
+    assert.equal(editorFileSize([group],[]).needsPython,id!=='maps',id)
+    let calls=0
+    const run=()=>installCharacter(id,{...options,prepareTools(){
+      calls++
       throw stop
     }})
     if(id==='maps'){
       await assert.rejects(run(),/body model/)
-      assert.deepEqual(calls,[])
+      assert.equal(calls,0)
       continue
     }
     await assert.rejects(run(),stop)
-    assert.deepEqual(calls,[decoder],id)
-    if(!decoder)continue
+    assert.equal(calls,1,id)
+    if(id!=='dna')continue
 
     // A preinstalled group skips setup only if every file passes its digest.
     for(const key of group.outputs){
@@ -59,10 +52,22 @@ test('review and installation agree on decoder requirements before fetching any 
       await writeFile(path,data)
     }
     await run()
-    assert.deepEqual(calls,[true])
+    assert.equal(calls,1)
     const last=group.outputs.at(-1)
     await writeFile(join(root,last),Buffer.alloc(files[last].bytes))
     await assert.rejects(run(),stop)
-    assert.deepEqual(calls,[true,true])
+    assert.equal(calls,2)
   }
+})
+
+test('same-size package revisions must match one complete size and hash pair',()=>{
+  const current=Buffer.from('new'),old=Buffer.from('old')
+  const pin=b=>({bytes:b.length,sha256:createHash('sha256').update(b).digest('hex')})
+  const record={...pin(current),legacy:pin(old)}
+  for(const bytes of [current,old])assert.equal(validate(bytes,record),bytes)
+  const changed=Buffer.from(old)
+  changed[1]^=1
+  assert.throws(()=>validate(changed,record),/checksum/)
+  record.legacy.bytes++
+  assert.throws(()=>validate(old,record),/checksum/)
 })

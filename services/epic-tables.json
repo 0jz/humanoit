@@ -1,15 +1,6 @@
 [
-  "assembly/profiles.json",
   "conform/custom/curves.js",
   "conform/custom/presets.js",
-  "motion/catalog.json",
-  "motion/retarget-data.js",
-  "motion/sequence-index.json",
-  "portrait/creator-eye-data.json",
-  "portrait/eye-graphs.json",
-  "portrait/eye-instances.json",
   "posing/solver-data.js",
-  "rig/mapping.json",
-  "studio/quality-presets.json",
-  "studio/slot-index.json"
+  "rig/mapping.json"
 ]

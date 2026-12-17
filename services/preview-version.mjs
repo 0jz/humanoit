@@ -1,4 +1,4 @@
-import {resolveAsset,resolveTable} from './epic-paths.mjs'
+import {resolveTable} from './epic-paths.mjs'
 import tables from './epic-tables.json' with {type:'json'}
 import {createHash} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
@@ -50,7 +50,6 @@ async function previewVersions(root,watch,web=false){
     'src/motion/preview-input.js','src/motion/preview-layout.js'])
   // The generated data and the source modules that load it are distinct inputs.
   const pack=new Map(tables.map(key=>['Tables/'+key,resolveTable('src/'+key)]))
-  pack.set('Runtime/motion/Idle.fmo',resolveAsset('public/motion/Idle.fmo'))
   return versions(root,watch,[...files,
     ...['setup.sh',...garmentSources,'solve.py','knit_motion.py','pullover.py','apple_optimizer.py','fold.py','body.py','body.cpp'].map(f=>'scripts/cloth-bake/'+f)],web?new Map():pack)
 }

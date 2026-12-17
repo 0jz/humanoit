@@ -10,8 +10,8 @@ export const sitting={label:'Sitting · foot motion',frames,fps,length,body:true
 export function seatedTrack(bytes,idle){
   const data=new Float32Array(bytes)
   if(data.length!==frames*60||!data.every(Number.isFinite))throw Error('Invalid seated foot track')
-  return {...sitting,sampler(){
-    const sample=idle.sampler(),q=new Float32Array(60)
+  return {...sitting,sampler(options){
+    const sample=idle.sampler(options),q=new Float32Array(60)
     const first=sample(0).raw.slice()
     const feet={right:q.subarray(0,30),left:q.subarray(30)}
     // Run a whole number of idle cycles, so the face and spine loop

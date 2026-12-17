@@ -34,8 +34,7 @@ export async function checkPack(root,report=console.log,mounted=false,models,sou
       (id==='character'?' · required':' · optional'))
     if(id==='character'||missing.length<count){
       for(const key of missing){
-        const optional=id==='grooms'&&key.endsWith('.jpg')
-        report('  '+(optional?'Optional preview':generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
+        report('  '+(generatedKeys.has(key)?'Set up '+generatedKeys.get(key):'Missing or incompatible')+' · '+key)
       }
     }
   }

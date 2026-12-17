@@ -8,11 +8,10 @@ import files from './pack-files.json' with {type:'json'}
 const unreal='https://www.unrealengine.com/eula/unrealengine'
 const epic={publisher:'Epic Games',terms:unreal,license:'Unreal Engine EULA · 5.9'}
 export const groups={
-  character:{...epic,title:'Character editor',use:'Body, head, rig, materials, DNA, Idle and generated tables.'},
+  character:{...epic,title:'Character editor',use:'Body, head, rig, DNA and generated tables.'},
   skin:{...epic,title:'Skin detail',use:'Nine optional 2K normal and cavity maps in Skin.'},
   ...Object.fromEntries(contentItems.map(item=>[item.id,item])),
   athletic:{...epic,title:'Athletic shape',use:'Optional body source in BodySources.'},
-  grooms:{...epic,title:'Studio hairstyles',use:'Bob Straight and Short Casual with previews in Runtime/epic/grooms.'},
   momentum:{title:'Momentum Human Rig',publisher:'Meta',license:'Apache 2.0',terms:'./body/NOTICE.txt',
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
@@ -24,8 +23,7 @@ export const groups={
   stockings:{title:'Stocking detail',publisher:'Sakura Rabbit',license:'Rights review pending',
     use:'Fold, weave and tear maps. Only use locally converted files from a source you have permission to use.'}
 }
-// Size alone is useful for discovery but cannot distinguish two versions
-// of a fixed-width groom. Validate both fields together on every read.
+// Verify size and digest together, including supported earlier versions.
 export function fileVersions(record){
   return [record,record.legacy,record.original,...(record.previous??[])].filter(Boolean)
 }

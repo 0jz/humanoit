@@ -75,8 +75,8 @@ export async function exportVoice(ctx,name,clip){
   const state=neutralState(ctx.snapshot()),step=progress(ctx)
   const fps=clip.length<=109?50:30
   const speechBody=await loadRoutine('quiet'),voice=clip
-  clip={...voice,body:true,planted:true,sampler(){
-    const face=voice.sampler(),stand=speechBody.sampler()
+  clip={...voice,body:true,planted:true,sampler(options){
+    const face=voice.sampler(),stand=speechBody.sampler(options)
     return t=>({...stand(t),raw:face(t).raw})
   }}
   try{

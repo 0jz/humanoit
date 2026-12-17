@@ -1,10 +1,11 @@
+import {paletteUrl} from '../portrait/iris-palette.js'
 import {irisPreview} from '../portrait/iris-fibres.js'
 import {eyeFields,eyeLook,paintEye,materialPreset,readMaterialPreset,applyMaterialPreset,opticalKeys} from '../portrait/eye-settings.js'
 import {headPanel} from './face-panel.js'
 import {gazePad,setGaze} from './gaze.js'
 import {Color} from 'three'
 import {div,h,span,button,tool,toggle,select,choose,row,info,component,slider,section,pressed,fmt,attr,clamp,download,readFile,slug} from './ui.js'
-import {eyePresets,eyeLimits,eyePatterns,eyeAsset,eyeMatches,checkedPair,creatorEyesOn,
+import {eyePresets,eyeLimits,eyePatterns,eyeMatches,checkedPair,creatorEyesOn,
   editedPair,pairFor,eyeSide,defaultEyes,namedEyes} from '../portrait/creator-eyes.js'
 import {prepareEyeMaps,hasEyeMaps} from '../portrait/eye-atlas.js'
 import './eye-panel.css'
@@ -236,7 +237,7 @@ function creatorPanel(ctx,panel,read,set,active,edit){
   const colorPlane=prefix=>{
     const label=prefix+' color',u=prefix+'ColorU',v=prefix+'ColorV'
     const dot=h('i'),map=attr(div('iris-plane',dot),{role:'group','aria-label':label+' field',tabindex:0})
-    map.style.backgroundImage='url("'+eyeAsset('picker.png')+'")'
+    map.style.backgroundImage='url("'+paletteUrl()+'")'
     const field=(k,label)=>{
       const input=attr(h('input','eye-number'),{type:'number',min:0,max:1,step:'any','aria-label':prefix+' '+label})
       ctx.watch(()=>{if(document.activeElement!==input)input.value=fmt(read().Iris[k],4)})

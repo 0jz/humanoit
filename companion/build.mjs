@@ -24,15 +24,13 @@ const read=async name=>readFile(await checkedSource(name),'utf8')
 const sources=[
   'companion/main.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
   'services/companion-install.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
-  'services/character-surfaces/blocks.py',
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',
-  'services/managed-python.mjs','services/character-grooms/decoder-pins.json',
+  'services/managed-python.mjs',
   'services/character-tools/setup.mjs','services/character-tools/python.mjs','services/character-tools/projection.py','services/character-tools/results.mjs',
   ...['macos-arm64','macos-x64','windows-x64','linux-x64'].map(name=>'services/character-tools/'+name+'.txt'),
   'services/character-head/index.mjs','services/character-head/convert.py',
-  ...['surfaces','rig','dna','motion','materials'].flatMap(group=>['index.mjs','convert.py','recipe.json'].map(file=>'services/character-'+group+'/'+file)),
-  'services/character-grooms/convert.mjs','services/character-grooms/convert.py','services/character-grooms/decoder.mjs',
-  'src/math/mesh.js','src/studio/material-instance.js','src/platform/portrait-pigment.js','services/package-download.mjs','services/safe-hair-package.mjs',
+  ...['rig','dna'].flatMap(group=>['index.mjs','convert.py','recipe.json'].map(file=>'services/character-'+group+'/'+file)),
+  'src/math/mesh.js','src/platform/portrait-pigment.js','services/package-download.mjs','services/safe-hair-package.mjs',
   'services/content-catalog.mjs','services/accessory-catalog.json','services/content-store.mjs','services/package-catalog.mjs','services/anatomy-source.mjs','services/package-service.mjs','services/package-store.mjs','services/pack-files.json',
   'services/epic-paths.mjs','services/epic-runtime.json','services/epic-tables.json',
   'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/hair-studio.mjs','services/lips.mjs',
@@ -113,8 +111,8 @@ export async function stageShared(stage,origin){
   await bundleMcp(stage)
   // A bundled module may parse differently from its source after a dependency
   // update. Exercise the actual entry point before creating any downloads.
-  for(const path of ['package-convert.mjs','character-body/index.mjs','character-install.mjs','character-grooms/convert.mjs','character-tools/setup.mjs',
-    ...['surfaces','head','rig','dna','motion','maps','materials'].map(group=>'character-'+group+'/index.mjs')]){
+  for(const path of ['package-convert.mjs','character-body/index.mjs','character-install.mjs','character-tools/setup.mjs',
+    ...['head','rig','dna','maps'].map(group=>'character-'+group+'/index.mjs')]){
     await import(pathToFileURL(join(stage,'services',path)))
   }
 }

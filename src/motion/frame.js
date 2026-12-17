@@ -14,7 +14,7 @@ import {createRetargeter} from './retarget.js'
 export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true,captureLocal=false,ground=!clip.external,retargeter=createRetargeter}={}){
   const bodyMoves=!!clip.body&&bodyTrack
   const face=(!clip.external||clip.face)&&faceTrack&&facePlayer(body,model,s.head,bodyMoves)
-  const sample=clip.sampler()
+  const sample=clip.sampler({rig:body})
   const expression=clip.seated&&face&&seatedExpression(body.head.rawControls)
   const rig=bodyMoves?createPoser({...body,...model.skin,poseSkin:null}):null
   const convert=bodyMoves?(clip.external?clip.bind(body,model.rest):retargeter(body,model.rest)):null

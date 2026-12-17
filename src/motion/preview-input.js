@@ -53,13 +53,16 @@ export function previewInput(ctx,template,faceOnly=false){
   if(template==='Sitting'){
     // The foot solver needs the neutral DNA axes and the reference weights.
     // Slice the tables because they can share an entire archive buffer.
-    for(const k of ['jointBase','jointRotation','offsets','jointIds','weights'])body[k]=root[k].slice()
+    for(const k of ['offsets','jointIds','weights'])body[k]=root[k].slice()
     state.digits=s.digits
     model.seated=!!m.seated
     model.digits=s.digits
   }
   const fit=root.head.previewState(s.head)
   if(faceOnly)return {model,state,fit}
+  // The retargeter builds its source skeleton from these two small arrays.
+  body.jointBase=root.jointBase.slice()
+  body.jointRotation=root.jointRotation.slice()
   const {items,cuff}=previewOutfit(s,ctx.clothing?.previewSnapshot())
   const settings=s.look.groom
   let groom

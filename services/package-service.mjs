@@ -38,7 +38,7 @@ export function packageHandler({root=modelRoot,pack,source,download=downloadVeri
   const busy=new Set()
   let prepared
   async function prepareTools(options){
-    if(prepared&&(!options.withDecoder||prepared.decoder==='ready'))return
+    if(prepared)return
     prepared=await setupCharacterTools(options)
   }
   const model=id=>readMountedModel(id,pack,root,source)

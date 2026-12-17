@@ -1,23 +1,13 @@
 // Local two-target bake. Albedo survives a glTF export, unlike view-dependent
 // corneal reflections and the dynamic tear line in cornea.js.
-import {eyeAsset,irisNumber,materialConstants as mc,creatorEyesOn} from './creator-eyes.js'
+import {irisNumber,materialConstants as mc,creatorEyesOn} from './creator-eyes.js'
 import {irisFibres,fibreSize} from './iris-fibres.js'
 import {shellSize,scleraMaps} from './sclera.js'
-import {gunzipSync} from 'fflate'
+import {irisPalette,paletteWidth,paletteHeight} from './iris-palette.js'
 
 const sources=new Map()
 export const eyeTile=768
 let baker
-async function palette(){
-  const length=512*256*4,name='picker'
-  const response=await fetch(eyeAsset(name+'.bin'))
-  if(!response.ok)throw Error('Cannot load the local eye map '+name+'.')
-  const bytes=typeof DecompressionStream!=='undefined'&&response.body?
-    new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()):
-    gunzipSync(new Uint8Array(await response.arrayBuffer()))
-  if(bytes.length!==length)throw Error('Invalid eye map '+name+'.')
-  return bytes
-}
 function request(name,build){
   let rec=sources.get(name)
   if(!rec){
@@ -29,11 +19,11 @@ function request(name,build){
 const source=name=>sources.get(name)?.value
 const patternId=eye=>irisNumber(eye.Iris.IrisPattern)
 export function hasEyeMaps(pair){
-  return !!(source('picker')&&source('sclera')&&source(patternId(pair.EyeLeft))&&source(patternId(pair.EyeRight)))
+  return !!(source('sclera')&&source(patternId(pair.EyeLeft))&&source(patternId(pair.EyeRight)))
 }
 export async function prepareEyeMaps(pair){
   if(!pair||typeof window==='undefined')return
-  await Promise.all([request('picker',palette),request('sclera',scleraMaps),
+  await Promise.all([request('sclera',scleraMaps),
     request(patternId(pair.EyeLeft),irisFibres),request(patternId(pair.EyeRight),irisFibres)])
   if(!baker||baker.lost())baker=makeBaker()
 }
@@ -166,7 +156,7 @@ function makeBaker(){
     }
     gl.uniform1i(uniform(name),id)
   }
-  bind(0,'picker','picker',gl.SRGB8_ALPHA8,source('picker'),512,256)
+  bind(0,'picker','picker',gl.SRGB8_ALPHA8,irisPalette(),paletteWidth,paletteHeight)
   const shell=source('sclera')
   bind(1,'sclera','base',gl.SRGB8,shell.base,shellSize,shellSize,gl.REPEAT)
   bind(2,'veins','veins',gl.SRGB8,shell.veins,shellSize,shellSize,gl.REPEAT)

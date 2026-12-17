@@ -1,7 +1,7 @@
 import {randomUUID} from 'node:crypto'
-import {join,dirname,basename} from 'node:path'
-import {readFile,writeFile,rename,mkdir,mkdtemp,rm,lstat,realpath} from 'node:fs/promises'
-import {characterPackages,generatedKeys,managedFolder,needsCharacterDecoder} from './character-catalog.mjs'
+import {join,dirname} from 'node:path'
+import {rename,mkdir,mkdtemp,rm,lstat,realpath} from 'node:fs/promises'
+import {characterPackages,generatedKeys,managedFolder} from './character-catalog.mjs'
 import {privateDirectory,fetchSources,SetupError} from './character-download.mjs'
 import {managed} from './package-catalog.mjs'
 import {readPackFile,readMountedFile,readMountedModel} from './package-store.mjs'
@@ -41,36 +41,12 @@ async function prepare(id,pack,root,signal){
     catch{throw new SetupError('Set up the body model before installing skin shading.')}
     check=mod.checkMaps
     convert=job=>mod.convertMaps({...job,body})
-  }else if(id==='motion'){
-    const mod=await import('./character-motion/index.mjs')
-    check=mod.checkMotion;convert=mod.convertMotion
-  }else if(id==='grooms'){
-    const mod=await import('./character-grooms/convert.mjs')
-    let body
-    try{body=await readMountedFile(bodyKey,pack,root)}
-    catch{throw new SetupError('Set up the body model before installing studio hairstyles.')}
-    check=mod.checkGroom
-    convert=async({sources,outputs,progress})=>{
-      for(const [key,path] of Object.entries(outputs)){
-        const cut=basename(key,'.bin')
-        progress('Fitting '+cut)
-        const asset=await readFile(sources[cut+'.uasset'])
-        const bytes=await mod.convertGroom({cut,asset,body,signal})
-        await writeFile(path,bytes,{flag:'wx',mode:0o600,signal})
-      }
-    }
   }else if(id==='rig'){
     const mod=await import('./character-rig/index.mjs')
     check=mod.checkRig;convert=mod.convertRig
-  }else if(id==='surfaces'){
-    const mod=await import('./character-surfaces/index.mjs')
-    check=mod.checkSurfaces;convert=mod.convertSurfaces
   }else if(id==='dna'){
     const mod=await import('./character-dna/index.mjs')
     check=mod.checkDna;convert=mod.convertDna
-  }else if(id==='materials'){
-    const mod=await import('./character-materials/index.mjs')
-    check=mod.checkMaterials;convert=mod.convertMaterials
   }else throw new SetupError('Unsupported package. Update Companion.')
   if(check){
     const result=await check({signal})
@@ -94,9 +70,7 @@ export async function installCharacter(id,{pack,root,progress,signal,receivePack
   if(!Object.hasOwn(characterPackages,id))throw new SetupError('Unknown character package.')
   progress({bytes:0,message:'Checking local files…'})
   if(await existing(item,pack,root,signal))return
-  // Check Python before starting the queue, but defer the licensed decoder
-  // until a missing texture or hairstyle actually needs conversion.
-  if(id!=='maps')await prepareTools?.({signal,withDecoder:needsCharacterDecoder(id),
+  if(id!=='maps')await prepareTools?.({signal,
     progress:({message})=>progress({bytes:0,message})})
   const convert=await prepare(id,pack,root,signal)
   await mkdir(root,{recursive:true,mode:0o700})

@@ -1,7 +1,5 @@
 import {libraryItems} from '../../services/content-catalog.mjs'
-import {confirmExport} from '../app/download.js'
-import {createExportNotice,epicExportNotice} from '../epic/export-terms.js'
-import {isEpicGroom} from './epic-grooms.js'
+import {createExportNotice} from '../epic/export-terms.js'
 
 const researchNotice=[
   'Portrait hair generated with SAFE-Hair. Internal noncommercial research only.',
@@ -25,7 +23,6 @@ const original=new Map(libraryItems.filter(item=>item.kind==='hairstyle'&&item.s
   .map(item=>[item.strandSha256,item.title]))
 function sourceTerms(groom,asset,assetId){
   if(!groom)return
-  if(isEpicGroom(groom.cut))return {confirm:confirmExport,notice:epicExportNotice.join('\n').trim()}
   if(groom.cut==='custom'&&original.has(assetId))
     return {confirm:()=>true,notice:original.get(assetId)+' · Humanoit Content Library\nhttps://humanoit.dev/licenses/index.html#library'}
   if(groom.cut==='custom'&&(groom.strandOnly||asset?.strandOnly||asset?.follicleIds))

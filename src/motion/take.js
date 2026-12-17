@@ -1,5 +1,4 @@
 import {loadRoutine} from './routines.js'
-import {readClip} from './clip.js'
 import {HEAD} from '../head/archive.js'
 import {faceReference,refitPreviewFace} from './preview-face.js'
 import {Quaternion} from 'three'
@@ -18,7 +17,7 @@ export function captureTake(ctx,clip,{voice=false,body=true,face=true}={}){
   const external=move&&clip.external
   const bind=external&&clip.bind(ctx.runtime.root,ctx.model.rest)
   const width=external?ctx.runtime.root.jointNames.length*9:342*7
-  const sample=clip.sampler()
+  const sample=clip.sampler({rig:ctx.runtime?.root})
   const raw=face&&(clip.face||clip.seated)?new Float32Array(count*263):null
   const motion=move?new Float32Array(width*keys):null
   for(let i=0;i<count;i++){
@@ -37,17 +36,17 @@ export function captureTake(ctx,clip,{voice=false,body=true,face=true}={}){
   }
   return {fps,count,stride,physics,length:clip.length,width,motion,raw,voice,external:!!external,planted:!!clip.planted,rightToe:!!clip.rightToe}
 }
-export async function takeTrack(take,tracks){
+export async function takeTrack(take){
   const {length,fps,count,stride,raw,motion,width,external,planted,rightToe,voice}=take
-  const idle=voice&&await loadRoutine('quiet',id=>readClip(id,tracks.Idle))
+  const idle=voice&&await loadRoutine('quiet')
   const index=t=>Math.max(0,Math.min(count-1,Math.round(t*fps)))
   return {length,fps,body:!!motion||voice,face:!!raw,external,rightToe,planted:voice||planted,
     bind:()=> (t,d)=>{
       const k=Math.ceil(index(t)/stride)*width
       d.set(motion.subarray(k,k+width))
     },
-    sampler(){
-      const stand=idle&&idle.sampler()
+    sampler(options){
+      const stand=idle&&idle.sampler(options)
       return t=>{
         const i=index(t),k=Math.ceil(i/stride)*width
         const pose=stand?{...stand(t)}:{}

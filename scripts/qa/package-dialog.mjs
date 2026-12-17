@@ -19,10 +19,8 @@ try{
   await page.evaluate(({catalog,characterBase})=>{
     const present=[],installed=[]
     window.missingExtras=()=>{
-      const {outputs}=catalog.find(item=>item.id==='grooms')
-      present.splice(0,present.length,...present.filter(key=>!outputs.includes(key)))
       installed.length=0
-      window.failHair=true
+      window.failFace=true
       window.retry=setup.characterSetup({startup:true})
     }
     window.posts=[]
@@ -38,7 +36,7 @@ try{
       })
       const lines=[{bytes:0}]
       if(posts.length===3)lines.push({error:'Interrupted test transfer'})
-      else if(window.failHair&&item.id==='grooms')lines.push({error:'Hair conversion failed'})
+      else if(window.failFace&&item.id==='face')lines.push({error:'Landmark download failed'})
       else{
         if(item.outputs)present.push(...item.outputs)
         else installed.push(item.id)
@@ -53,7 +51,8 @@ try{
   await download.waitFor()
   assert.equal(await dialog.locator('li').count(),catalog.length)
   assert.ok(await download.isEnabled())
-  assert.match(await dialog.innerText(),/Oodle .* decoder from Epic Games/)
+  assert.match(await dialog.innerText(),/Python/)
+  assert.doesNotMatch(await dialog.innerText(),/Oodle|Studio hairstyles|Standing motion|Material settings/i)
   assert.doesNotMatch(await dialog.innerText(),/C\+\+17/)
   assert.doesNotMatch(await dialog.innerText(),/\.wasm|solver files|PrivateAssets/i)
   assert.equal(await dialog.locator('input,li a,li button,li details').count(),0)
@@ -76,14 +75,14 @@ try{
   assert.deepEqual(await page.evaluate(()=>posts),['body','head','head',...catalog.slice(1).map(x=>x.id)])
   await page.evaluate(()=>missingExtras())
   await download.click()
-  await dialog.getByText(/Hair conversion failed/).waitFor()
-  assert.deepEqual(await page.evaluate(n=>posts.slice(-n),1+Object.keys(managed).length),['grooms',...Object.keys(managed)])
+  await dialog.getByText(/Landmark download failed/).waitFor()
+  assert.deepEqual(await page.evaluate(n=>posts.slice(-n),Object.keys(managed).length),Object.keys(managed))
   assert.equal(await dialog.locator('li').count(),1)
   await dialog.getByRole('button',{name:'Open editor'}).click()
   const partial=await page.evaluate(()=>window.retry)
   assert.equal(partial.coreReady,true)
   assert.equal(partial.ready,false)
-  assert.deepEqual(partial.verified,Object.keys(managed))
+  assert.deepEqual(partial.verified,Object.keys(managed).filter(id=>id!=='face'))
   assert.deepEqual(errors,[])
   console.log('One action installs the full catalog. Cancellation, interrupted transfer, verified reuse and complete readiness passed.')
 }finally{await browser.close()}

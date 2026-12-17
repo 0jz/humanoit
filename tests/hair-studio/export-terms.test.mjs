@@ -34,25 +34,23 @@ function browser(t){
   return {prompts,files,storage}
 }
 
-const publisher=()=>fixture(settings('Hair_M_BobStraight'))
 const custom=()=>({...settings('custom'),fit:fitDefaults,pending:false})
 const portrait=()=>fixture({...custom(),strandOnly:true},{strandOnly:true,
   src:new Float32Array(guides*stride),fibers:new Float32Array(20000*stride),
   links:new Uint16Array(20000),follicleIds:new Uint32Array(20000)})
 
-test('declining either source notice stops every hair export before a bake or a download',async t=>{
+test('declining the portrait notice stops every hair export before a bake or a download',async t=>{
   const {prompts,files,storage}=browser(t)
-  for(const [ctx,link] of [[publisher(),/Unreal-Engine\.txt/],[portrait(),/SAFE-Hair\.txt/]]){
-    const studio=ctx.stage.figure.studio
-    studio.ensureLocks=()=>assert.fail('started fitting before consent')
-    for(const [type,target] of [['style'],['motion'],['abc'],['live'],['glb'],['game','mobile'],['game','portable'],['game','console']]){
-      const request=bake(ctx,type,{target})
-      assert.equal(prompts.length,1,type)
-      const dialog=prompts.pop()
-      assert.match(dialog.innerHTML,link)
-      dialog.finish(type==='abc'?'':'cancel')
-      await request
-    }
+  const ctx=portrait()
+  const studio=ctx.stage.figure.studio
+  studio.ensureLocks=()=>assert.fail('started fitting before consent')
+  for(const [type,target] of [['style'],['motion'],['abc'],['live'],['glb'],['game','mobile'],['game','portable'],['game','console']]){
+    const request=bake(ctx,type,{target})
+    assert.equal(prompts.length,1,type)
+    const dialog=prompts.pop()
+    assert.match(dialog.innerHTML,/SAFE-Hair\.txt/)
+    dialog.finish(type==='abc'?'':'cancel')
+    await request
   }
   assert.equal(files.length,0)
   assert.equal(storage.size,0)
@@ -77,32 +75,31 @@ test('original styles and imported wigs export without terms and can be opened a
   assert.equal(prompts.length,0)
 })
 
-test('notices are independent, specific to each source and remembered across a tab reload',async t=>{
+test('portrait notice is remembered across a tab reload',async t=>{
   const {prompts,files,storage}=browser(t)
-  for(const [ctx,text] of [[publisher(),/Epic Games/],[portrait(),/noncommercial research/]]){
-    const job=bake(ctx,'style')
-    const controller=new AbortController()
-    const aborted=bake(ctx,'style',{signal:controller.signal})
-    const other=fixture(ctx.s.look.groom,ctx.stage.figure.studio.asset)
-    const stale=bake(other,'style')
-    assert.equal(prompts.length,1)
-    controller.abort()
-    other.s.look.groom=settings('waves')
-    const dialog=prompts.pop()
-    assert.match(dialog.innerHTML,text)
-    dialog.finish('agree')
-    await Promise.all([job,aborted,stale])
-    assert.equal(files.length,1)
-    const bytes=await files.pop().blob.arrayBuffer()
-    const style=readStyle(bytes)
-    const archive=unzipSync(new Uint8Array(bytes))
-    assert.match(strFromU8(archive['TERMS.txt']),text)
-    const asset=style.asset&&decodeAsset(style.asset)
-    assert.equal(await confirmHairExport(style.groom,asset),true)
-    assert.equal(await confirmHairExport(style.groom),true)
-    assert.equal(prompts.length,0)
-  }
-  assert.equal(storage.size,2)
+  const ctx=portrait()
+  const job=bake(ctx,'style')
+  const controller=new AbortController()
+  const aborted=bake(ctx,'style',{signal:controller.signal})
+  const other=fixture(ctx.s.look.groom,ctx.stage.figure.studio.asset)
+  const stale=bake(other,'style')
+  assert.equal(prompts.length,1)
+  controller.abort()
+  other.s.look.groom=settings('waves')
+  const dialog=prompts.pop()
+  assert.match(dialog.innerHTML,/noncommercial research/)
+  dialog.finish('agree')
+  await Promise.all([job,aborted,stale])
+  assert.equal(files.length,1)
+  const bytes=await files.pop().blob.arrayBuffer()
+  const style=readStyle(bytes)
+  const archive=unzipSync(new Uint8Array(bytes))
+  assert.match(strFromU8(archive['TERMS.txt']),/noncommercial research/)
+  const asset=style.asset&&decodeAsset(style.asset)
+  assert.equal(await confirmHairExport(style.groom,asset),true)
+  assert.equal(await confirmHairExport(style.groom),true)
+  assert.equal(prompts.length,0)
+  assert.equal(storage.size,1)
   const reloaded=await import('../../src/hair-studio/export-terms.js?reload')
   assert.equal(await reloaded.confirmHairExport(custom(),{follicleIds:Uint32Array.of(0)}),true)
   assert.equal(prompts.length,0)

@@ -1,9 +1,0 @@
-{
-  "inputs": [
-    "Engine/Plugins/MetaHuman/MetaHumanCharacter/Content/Lookdev_UHM/Eye/Textures/T_iris_color_picker.uasset"
-  ],
-  "outputs": [
-    "Runtime/epic/eyes/picker.bin",
-    "Runtime/epic/eyes/picker.png"
-  ]
-}

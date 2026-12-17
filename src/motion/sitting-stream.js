@@ -1,5 +1,4 @@
 import {sitting} from './sitting.js'
-import {readRuntime} from '../epic/package-reader.js'
 import tables from '../epic/tables.js'
 import {previewKey,faceKey,previewBodyKey,previewHairKey} from './preview-store.js'
 import {joinSections,previewDecoder} from './preview-decode.js'
@@ -24,10 +23,9 @@ export async function streamSitting(input){
   const wrap=k=>(k%chunks+chunks)%chunks
   const tracks={}
   if(!take)tracks.Sitting=await fetchBytes(base,'Sitting.bin')
-  if(!take||take.voice)tracks.Idle=(await readRuntime('motion/Idle.fmo',{root:base})).buffer
   const digest=async data=>data&&Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data)))
   const {raw,motion,bytes,...spec}=take??sitting
-  const hashes=await Promise.all([raw,motion,bytes,tracks.Sitting,tracks.Idle,input.model.skinMatrices].map(digest))
+  const hashes=await Promise.all([raw,motion,bytes,tracks.Sitting,input.model.skinMatrices].map(digest))
   const routine=[spec,span,stride,hashes,await faceKey(input)]
   const rig=input.groom?.rig
   const fitHair=rig&&streamHair(input,fps/stride,take?.length??sitting.length)

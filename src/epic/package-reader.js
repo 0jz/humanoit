@@ -103,12 +103,3 @@ export async function readBodyTile(index){
   if(!response.ok)throw Error('Body detail maps unavailable')
   return new Uint8Array(await response.arrayBuffer())
 }
-
-export async function groomIndex(){
-  const response=await fetch(base+'api/humanoit/grooms',local)
-  if(response.status===404||response.headers.get('content-type')?.startsWith('text/html'))return []
-  if(!response.ok)throw Error('Could not read the local hairstyle library.')
-  const cuts=await response.json()
-  if(!Array.isArray(cuts))throw Error('Invalid local hairstyle library.')
-  return cuts
-}

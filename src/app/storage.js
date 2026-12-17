@@ -32,7 +32,7 @@ import {textureSlots,legacyTextureSlots} from '../studio/overrides.js'
 import {verifiedQuality} from '../studio/quality.js'
 import {normalizeCloseLights} from '../studio/close-light.js'
 import {readViewpoint} from '../studio/view.js'
-import {validateGroom} from '../hair-studio/curves.js'
+import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
@@ -314,7 +314,8 @@ export function normalizeProject(input,library){
   }
   validateRig(s)
   for(const slot of referenceSlots)if(s.attachments[slot])validateReference(s.attachments[slot])
-  if(s.look.hair==='studio'||s.look.groom)validateGroom(s.look.groom,!!s.attachments.groom)
+  if(s.look.hair==='studio'||s.look.groom)validateGroom(s.look.groom,!!s.attachments.groom,{project:true})
+  if(s.look.hair==='studio'&&retiredCut(s.look.groom.cut))s.look.hair='none'
   return s
 }
 export function legacyDraft(){return json(current)||json('forma.preview.3')||json('forma.preview.2')||json('forma.live')}

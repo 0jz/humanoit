@@ -16,7 +16,6 @@ import {earColliders} from './preview.js'
 import {simulate,shakeForce,dt} from './dynamics.js'
 import {strands} from './render.js'
 import {decodeAsset,fittedGeometry,validateGroomAsset} from './import.js'
-import {bindEpicRoots} from './epic-grooms.js'
 
 // Compare the actual fitted output before retiring a reusable bake. A new
 // garment field can differ entirely below the tips, even on the same body.
@@ -318,12 +317,12 @@ export function hairStudio(body,parent){
       base=s.cut==='custom'?{...asset,cut:s.cut}:{...preset(s.cut),cut:s.cut}
       const roots=new Float32Array(base.src.length/N)
       for(let k=0;k<roots.length;k+=3)roots.set(base.src.subarray(k*N,k*N+3),k)
-      bind=base.anchors?bindEpicRoots(base,body,base.links.length):(project??=projector(body,true,true))(roots)
+      bind=(project??=projector(body,true,true))(roots)
       base.roots=roots
       if(base.fibers){
         const points=new Float32Array(base.fibers.length/N)
         for(let k=0;k<points.length;k+=3)points.set(base.fibers.subarray(k*N,k*N+3),k)
-        base.bindFibers=base.anchors?bindEpicRoots(base,body):project(points)
+        base.bindFibers=project(points)
         base.fiberRoots=new Float32Array(points.length)
       }
       key=null
@@ -348,9 +347,7 @@ export function hairStudio(body,parent){
     const styled=style(base,s,roots)
     const fibers=children(base,styled,s)
     const follow=cut==='custom'&&!base.strandOnly&&s.fit?.follow?{base,groom:s}:null
-    // The close crop is fixed to the scalp. Its nape hairs should stay on
-    // the skin instead of being routed around the collar like long locks.
-    stats=base.closeCrop?null:settle(styled,fibers,field,follow)
+    stats=settle(styled,fibers,field,follow)
     trimFibers(base,fibers,s)
     fitKey=signature
     if(!edited&&view&&identical(current.out,styled.out)&&identical(view.fibers.out,fibers.out)){

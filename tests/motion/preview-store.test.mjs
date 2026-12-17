@@ -36,6 +36,7 @@ test('changing the ribbon generator invalidates cached motion with identical out
   const bow='src/clothing/fitted-bow.js'
   assert.ok(watched.includes(resolve(bow)))
   assert.ok(watched.includes(resolve('src/motion/retarget-data.js')))
+  assert.ok(watched.includes(resolve('src/motion/clip.js')))
   for(const file of watched){
     // Private assets stay in place for both builds. Copy only local sources.
     const local=relative(process.cwd(),file)

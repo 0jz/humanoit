@@ -91,7 +91,8 @@ const remember=settings.getByRole('checkbox',{name:'Remember this connection'})
 const count=path=>companionRequests.filter(item=>item===path).length
 function checkWorkspace(start){
   const used=companionRequests.slice(start)
-  for(const path of [packageBase,characterBase,fileRoute('Runtime/motion/Idle.fmo')])
+  assert(!used.includes(fileRoute('Runtime/motion/Idle.fmo')))
+  for(const path of [packageBase,characterBase])
     assert(used.includes(path),'Missing workspace request '+path)
   assert.equal(count('/connect'),1)
   assert.equal(count('/v1/approve'),1)

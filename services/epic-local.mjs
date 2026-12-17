@@ -8,15 +8,8 @@ import {loadTables} from './epic-data.mjs'
 import {bodyDetail} from './body-detail.mjs'
 import {createHash} from 'node:crypto'
 import sources from './body-sources.json' with {type:'json'}
-import groomCatalog from './epic-grooms.json' with {type:'json'}
 
 const allowed=new Set(runtime.map(key=>'/'+key))
-const groomList='/api/humanoit/grooms'
-const groomFiles=Object.entries(groomCatalog).map(([cut])=>{
-  const files=['bin','jpg'].map(ext=>'epic/grooms/'+cut+'.'+ext)
-  for(const key of files)allowed.add('/'+key)
-  return {cut,files}
-})
 const local=new Set(['127.0.0.1','::1','::ffff:127.0.0.1'])
 const mime={'.png':'image/png','.jpg':'image/jpeg','.webp':'image/webp'}
 const manifest='/api/humanoit/epic-tables'
@@ -35,7 +28,7 @@ async function fileFor(key,folder='Runtime'){
 // listing, absolute filename query, cross-origin access or on-disk build copy.
 export async function epicRequest(req,res,next){
   const path=req.url.split('?')[0]
-  if(path!==manifest&&path!==athletic&&path!==groomList&&!textures.has(path)&&!allowed.has(path)&&!addonPaths.has(path.slice(1)))return next()
+  if(path!==manifest&&path!==athletic&&!textures.has(path)&&!allowed.has(path)&&!addonPaths.has(path.slice(1)))return next()
   const {host,origin}=req.headers
   res.setHeader('Cache-Control','private, no-store')
   res.setHeader('Cross-Origin-Resource-Policy','same-origin')
@@ -51,13 +44,6 @@ export async function epicRequest(req,res,next){
     let bytes,type
     if(path===manifest){
       bytes=Buffer.from(JSON.stringify(loadTables()))
-      type='application/json'
-    }else if(path===groomList){
-      const installed=await Promise.all(groomFiles.map(async({cut,files})=>{
-        try{await readMountedFile('Runtime/'+files[0]);return cut}
-        catch{return null}
-      }))
-      bytes=Buffer.from(JSON.stringify(installed.filter(Boolean)))
       type='application/json'
     }else if(path===athletic){
       bytes=await readFile(await fileFor('Athletic.body','BodySources'))

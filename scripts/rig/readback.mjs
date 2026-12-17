@@ -13,7 +13,7 @@ import {loadPoseSkin} from '../../src/posing/skin.js'
 import {loadEpic} from '../../src/epic/index.js'
 import {loadEpicPresets} from '../../src/presets/epic.js'
 import {calculate} from '../../src/app/models.js'
-import {readClip} from '../../src/motion/clip.js'
+import {loadClip} from '../../src/motion/clip.js'
 import {animateIdentity} from '../../src/motion/frame.js'
 import {HEAD} from '../../src/head/archive.js'
 import {headFrame} from '../../src/head/index.js'
@@ -151,7 +151,7 @@ for(const track of animations){
    console.log('attachments',...['teeth','eyeLeft','eyeRight'].map(k=>Math.max(...Object.values(obj.poses).map(x=>x[k].max))))
    continue
  }
- const clip=await readClip(track.name,read(resolveAsset('public/motion/'+track.name+'.fmo')))
+ const clip=await loadClip(track.name)
  const list=obj.clips[track.name]=[]
  const player=animateIdentity(b,base,state,clip,{captureLocal:true})
  const samples=Math.max(1,Math.min(30,Math.round(track.duration*clip.fps)))
