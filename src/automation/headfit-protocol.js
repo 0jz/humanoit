@@ -19,6 +19,14 @@ const motion=z.strictObject({
   flaggedSteps:count,worst:pose,flags:z.array(pose)
 })
 const stage={accepted:z.boolean(),reason:z.string()}
+const volume=z.strictObject({
+  pitchMm:mm,open:count,compared:count,clipped:z.boolean(),valid:z.boolean(),
+  regions:z.record(z.string(),z.strictObject({iou:mm.max(1),missingMl:mm,extraMl:mm,unionMl:mm}))
+})
+export const detail=z.strictObject({
+  before:volume,after:volume,triangles:z.strictObject({before:validation,after:validation}),
+  passes:z.array(z.strictObject({...stage,mode:z.enum(['vault','fine']),added:count}))
+})
 const fitId=z.uuidv4(),overviewId=z.uuidv4()
 export const commands={
   humanoit_head_overview:{
@@ -30,16 +38,16 @@ export const commands={
     })
   },
   humanoit_fit_head:{
-    description:'Preview editable head changes. guardMotion attempts a bounded eye rollback, refine adds up to 64 safe precision points. Both default off. Every candidate is checked across 101 blink steps and 16 other poses. A null fitId means no safe change. Supply seven [x,y] pixel pairs from the latest head overview, origin top left. Mark four eye corners from screen left to right, nose tip, nose base and front of chin. Compare reserved surface distances in mm by region, including regressions. Keep fitBite off unless jaw and dental changes are intended. Requires control and project files.',
+    description:'Preview editable head changes. guardMotion attempts a bounded eye rollback, refine adds up to 64 safe precision points. Both default off. On a verified bald scan use intensive:true for guarded multi-scale refinement up to 256 total, held-out triangle centres and masked 1 mm volume overlap. Inspect open rays, validity, skull and lips separately. Every candidate is checked across 101 blink steps and 16 other poses. A null fitId means no safe change. Supply seven [x,y] pixel pairs from the latest head overview, origin top left. Mark four eye corners from screen left to right, nose tip, nose base and front of chin. Compare reserved surface distances in mm by region, including regressions. Keep fitBite off unless jaw and dental changes are intended. Requires control and project files.',
     inputSchema:z.strictObject({
       overviewId,marks:z.array(z.tuple([pixel,pixel])).length(7),fitBite:z.boolean().default(false),
-      guardMotion:z.boolean().default(false),refine:z.boolean().default(false)
+      guardMotion:z.boolean().default(false),refine:z.boolean().default(false),intensive:z.boolean().optional()
     }),
     outputSchema:z.strictObject({
       fitId:fitId.nullable(),alignmentRmsMm:mm,initial:validation,sliders:validation,final:validation,
       guardMotion:z.strictObject({...stage,initialFlags:count,restored:z.record(z.string(),z.number())}).nullable(),
       refinement:z.strictObject({...stage,added:count.max(64),peakMm:mm.optional(),protectedMm:mm.optional()}).nullable(),
-      addedPoints:count.max(64),motion,safetyFlags:z.array(z.string()),
+      detail:detail.optional(),addedPoints:count.max(256),motion,safetyFlags:z.array(z.string()),
       samples:count,excludedSamples:count,normalWarnings:count,regressions:z.array(regression),
       limits:z.array(z.string()),controls:count,stop:z.string()
     })

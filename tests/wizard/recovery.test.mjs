@@ -15,7 +15,7 @@ async function fixture(t){
       export {loadWizard,saveWizard} from './src/wizard/storage.js'
     `,resolveDir:process.cwd()},
     format:'esm',bundle:true,write:false,define:{'import.meta.env.DEV':'false'},
-    external:['../automation/review-capture.js','./local-hair.js','./photo-fit.js','./portrait-fit.js','../app/precision-reference.js','./controls.js']
+    external:['../automation/review-capture.js','./local-hair.js','./photo-fit.js','./portrait-fit.js','../app/precision-reference.js']
   })
   const browser=await chromium.launch({channel:'chrome',headless:true})
   t.after(()=>browser.close())

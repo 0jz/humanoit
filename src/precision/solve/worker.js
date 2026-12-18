@@ -4,6 +4,7 @@ import {readEpic} from '../../epic/archive.js'
 import {prepare,register,targetSurface} from './surface.js'
 import {fitSurface} from './fit.js'
 import {reviewHeadFit} from './head-review.js'
+import {scanGrid} from './head-volume.js'
 import {overview} from './overview.js'
 import {fingerprint} from '../../state/source.js'
 
@@ -42,8 +43,9 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review}})=>{
     try{registration=await register(g,current,points)}
     catch(error){postMessage({markError:error.message});return}
     say('Indexing the aligned face…')
-    const bvh=targetSurface(g,registration)
-    const args={data,pose,head:doc.head,bvh,fitBite,rig:head}
+    const grid=review?.intensive?scanGrid(g,registration):null
+    const bvh=targetSurface(g,registration,!!grid)
+    const args={data,pose,head:doc.head,bvh,fitBite,rig:head,grid}
     const fit=fitSurface({...args,onStep:entry=>postMessage({entry})})
     postMessage({fit:review?reviewHeadFit(args,fit,review,say):fit,rms:registration.rms})
   }catch(e){postMessage({error:e.message})}

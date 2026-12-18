@@ -14,7 +14,7 @@ async function solve(ctx,file,item,args,{progress,signal}){
     const {referenceFitDocument}=await import('../app/precision-reference.js')
     fit={points:Object.fromEntries(anchors.map(([key],i)=>[key,args.marks[i]])),
       doc:referenceFitDocument(ctx),direct:ctx.body.head.direct,fitBite:args.fitBite,
-      review:{guardMotion:args.guardMotion,refine:args.refine}}
+      review:{guardMotion:args.guardMotion,refine:args.refine,intensive:args.intensive}}
   }
   signal.throwIfAborted()
   const worker=attachPack(new Worker(new URL('../precision/solve/worker.js',import.meta.url),{type:'module',name:'Head scan preview'}))
