@@ -1,5 +1,6 @@
 // Adapted from NixieFX ProjectTopBar. In Humanoit, open documents can
 // include unnamed drafts, so the switcher also exposes individual tabs.
+import {editorName} from './brand.js'
 import {h,div,span,icon,attr,button,tool} from '../ui.js'
 import {catalog,projectStore} from '../project-catalog.js'
 import {hasNewContent} from '../../platform/content.js'
@@ -45,7 +46,7 @@ export function projectBar(ctx){
   const logo=attr(h('img'),{alt:'',src:'./humanoit.png'})
   const openMenu=e=>ctx.menu(e.currentTarget)
   const brand=attr(button('',openMenu,'','brand','File menu'),{'aria-haspopup':'menu','aria-label':'Humanoit menu'})
-  brand.append(logo,h('strong','pg-brand-name','Humanoit',span('',' Editor')))
+  brand.append(logo,editorName())
   const menu=attr(tool('Menu','Project menu',openMenu,'file-menu'),{'aria-haspopup':'menu',title:'File menu'})
   const name=attr(h('input','project-name'),{'aria-label':'Project name',maxlength:80,spellcheck:false})
   const tabs=attr(div('pg-project-tabs'),{'aria-label':'Open projects',role:'group'})

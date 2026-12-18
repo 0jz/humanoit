@@ -6,6 +6,7 @@ import {build} from 'esbuild'
 import {buildMac} from './macos/build.mjs'
 import {buildWindows} from './windows/build.mjs'
 import {digest,installRuntime,targets} from './runtimes.mjs'
+import pkg from '../package.json' with {type:'json'}
 import {editorOrigin} from './server.mjs'
 
 const root=fileURLToPath(new URL('../',import.meta.url))
@@ -114,7 +115,7 @@ export async function stageShared(stage,origin){
     await mkdir(dirname(destination),{recursive:true})
     await copyFile(source,destination)
   }
-  await writeFile(join(stage,'package.json'),json({private:true,type:'module'}))
+  await writeFile(join(stage,'package.json'),json({private:true,type:'module',version:pkg.version}))
   if(origin)await writeFile(join(stage,'companion/origin.json'),json({origin}))
   await bundleMcp(stage)
   // A bundled module may parse differently from its source after a dependency
@@ -150,7 +151,7 @@ async function packageCompanions(selected){
       downloads.push({platform,arch,label,file:basename(zip),size:(await stat(zip)).size,sha256:await digest(zip)})
       await rm(stage,{recursive:true})
     }
-    await writeFile(join(work,'manifest.json'),json({protocol:1,downloads}))
+    await writeFile(join(work,'manifest.json'),json({protocol:1,version:pkg.version,downloads}))
     for(const {file} of downloads)await rename(join(work,file),join(output,file))
     await rename(join(work,'manifest.json'),join(output,'manifest.json'))
     console.log('Wrote '+join(output,'manifest.json'))

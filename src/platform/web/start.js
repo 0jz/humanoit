@@ -1,3 +1,4 @@
+import {editorName} from '../../app/nixie/brand.js'
 import {packFetch,usePageReader} from '../pack-reader.js'
 import {attr,button,div,h,icon,span} from '../../app/ui.js'
 import {editorFrame,sections} from '../../app/frame.js'
@@ -19,7 +20,7 @@ function showFrame(entry){
     const {root,header,nav,editor,presetPane,stage,layout}=editorFrame()
     root.classList.add('opening')
     const brand=div('brand',attr(h('img'),{src:'./humanoit.png',alt:'',width:24,height:24}),
-      h('strong','pg-brand-name','Humanoit',span('',' Editor')))
+      editorName())
     const open=button('Open',()=>location.assign('./'),'FolderOpen','pg-app-btn','Open project')
     header.append(div('pg-app-tabs',brand,div('pg-app-actions',open)))
     sections(nav,'epic')
