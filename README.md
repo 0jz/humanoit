@@ -60,6 +60,8 @@ Open [localhost:5848/editor](http://localhost:5848/editor). The first setup down
 
 Start a new **Petite** project. In **Body → Params**, pin **Height** and adjust another measurement. Press <kbd>F</kbd> to frame the body, then hold <kbd>Alt</kbd> and drag to orbit. Each image below opens at full size.
 
+For a stylized character, choose **Explore Templates → Anime**. The [illustrated character guide](docs/editor.md#start-with-anime) covers applying the body and face separately, fitting a drawing set and changing the renderer.
+
 <table>
 <tr>
 <td width="50%" valign="top">
@@ -82,7 +84,7 @@ Start a new **Petite** project. In **Body → Params**, pin **Height** and adjus
 <td width="50%" valign="top">
 <a href="docs/images/hand.webp"><img src="docs/images/hand.webp" alt="Hand wireframe with a measurement following the middle finger from the wrist to the fingertip" width="100%"></a>
 <br><b>04 · Check the proportions</b>
-<p>Choose <b>Hands → Pose → Fan</b>. In <b>Measure</b>, select <b>Wrist to tip · chain</b> and turn on <b>Show guide</b>. Switch to <b>Wire</b> to see where the measurement runs.</p>
+<p>Choose <b>Hands → Pose → Fan</b>. In <b>Measure</b>, select <b>Wrist to tip · chain</b> and turn on <b>Show guide</b>. Switch to <b>Wireframe</b> to see where the measurement runs.</p>
 </td>
 </tr>
 </table>

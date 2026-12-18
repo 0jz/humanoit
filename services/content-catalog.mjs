@@ -15,7 +15,7 @@ export const contentItems=[{
   use:'Color, roughness and bump maps for Style → Skin.',
   keys:['color','gray','normal'].map(name=>'Addons/skin/porcelain/'+name+'.png')
 },{
-  id:'sora-05',version:1,kind:'face',title:'Sora 05',publisher:'Humanoit',
+  id:'sora-05',version:1,kind:'face',title:'Sora 05',publisher:'Humanoit',recommendedFill:'realistic',
   revision:'162-278592f2d8e9c534225df37605fc9c1d24a217d70a363bc8a896c4abd51714dd',
   dependencies:['character'],starter:true,distributable:true,
   terms:'./licenses/index.html#library',license:'Humanoit content terms',source:contentOrigin,

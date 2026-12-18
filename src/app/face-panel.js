@@ -20,7 +20,9 @@ import {anatomyRows,precisionPanel,startPrecision,selectPrecision,regionPresets}
 import {h,div,span,button,tool,choose,toggle,select,row,titleRow,info,slider,section,component,groupBy,fmt,clamp,pressed,attr} from './ui.js'
 import {allPresets} from '../head/catalog.js'
 import {faceSelect} from './face-select.js'
-import {faceSettings} from './models.js'
+import {setFaceIdentity} from './face-recipe.js'
+import {bodyPreset} from './studio-presets.js'
+import {activePipeline} from '../studio/preview-pipelines.js'
 const dimensions=['Horizontal','Vertical','Depth']
 const axes=['Pitch','Yaw','Roll']
 // Older studio documents can still contain values outside the UI.
@@ -40,11 +42,10 @@ export function headPanel(ctx){
       // Reset replaces the identity and clears from-body residuals.
       // The evaluator, landmark layout and current expression stay in place.
       const old=s.head
-      s.head=faceSettings('neutral',old)
+      setFaceIdentity(s,'neutral')
       for(const k of ['detailScale','hfVariant','hfStrength','hfRegions','hfIterations','symmetry','added','removed','pins',
         'pairedLayout','markerSize','markerSpeed','bounds','hideDuringDrag','regularization','threshold','stabilize'])
         if(Object.hasOwn(old,k))s.head[k]=old[k]
-      delete s.attachments.face
     },'commit',{panel:true}),'RotateCcw','secondary fill','Use the default face while keeping the body and head scale'),
     button('Align neck to body',async()=>{
       if(!head.direct)await ctx.task('Preparing neck alignment…',()=>head.enableCreator())
@@ -112,9 +113,9 @@ export function headPanel(ctx){
       },phase,{neck:true}),{saved:read})
     })
     function changeHead(id){
-      ctx.edit(s=>{s.head=faceSettings(id,s.head)},'commit',{panel:true})
+      ctx.edit(s=>setFaceIdentity(s,id),'commit',{panel:true})
     }
-    const restore=button('Restore original head',()=>changeHead(ctx.file?.faceId||'neutral'),'RotateCcw','secondary fill')
+    const restore=button('Restore original head',()=>changeHead(ctx.file?.faceId||bodyPreset(ctx.s.preset)?.face||'neutral'),'RotateCcw','secondary fill')
     const shortcuts=div('face-shortcuts',
       button('Eyes & lids',()=>ctx.switchTab('Eyes',false,'Shape'),'','secondary','Adjust the eyes individually'),
       button('Brows',()=>{ctx.tabs.Hair='Brows & lashes';ctx.switchTab('Hair')},'','secondary','Edit brows and lashes'),
@@ -154,7 +155,7 @@ export function headPanel(ctx){
     return panel
   }
   if(ctx.sub==='Expression'){
-    const anime=ctx.s.look.animeFace&&ctx.s.look.renderStyle==='anime'
+    const anime=ctx.s.look.animeFace&&activePipeline(ctx.s.look).id==='anime'
     const presets=div('chip-grid')
     for(const [id,e] of Object.entries(head.expressionPresets)){
       if(anime&&!['neutral','smile','laugh','surprise','blink'].includes(id))continue

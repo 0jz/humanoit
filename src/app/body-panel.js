@@ -7,6 +7,7 @@ import {profileOffsets} from '../survey/profile.js'
 import {neckSections} from '../survey/neck.js'
 import {torsoPanel} from './breast-panel.js'
 import {applyPetiteFit} from '../survey/petite-fit.js'
+import {bodyPreset} from './studio-presets.js'
 import {rangeDialog} from './range-report.js'
 import {bodyDelta} from './body-delta.js'
 import {nativeBlendPanel} from './blend.js'
@@ -198,7 +199,7 @@ export function bodyParams(ctx){
       info('Muscle definition needs the optional Athletic shape package.'),
       button('Open Packages',()=>ctx.preferences('packages'),'Package','secondary fill')
     ]))
-    if(ctx.s.preset==='asian'&&!ctx.file&&!ctx.s.detail.sections){
+    if(bodyPreset(ctx.s.preset)?.fit==='petite'&&!ctx.file&&!ctx.s.detail.sections){
       const apply=button('Apply '+labelOf(ctx.s.preset)+' fit',()=>{
         ctx.gluteTab='shape'
         ctx.edit(applyPetiteFit,'commit',{panel:true})

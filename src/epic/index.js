@@ -16,7 +16,8 @@ import {createPoser,loadPoseSkin,createBindCleanup} from '../posing/index.js'
 import {normals} from '../math/mesh.js'
 
 import {asianPreset} from '../survey/asian.js'
-export const presets=Object.freeze({asian:asianPreset})
+import {designInputs} from './design.js'
+export const presets=Object.freeze(designInputs({asian:asianPreset}))
 export {referenceAngles} from './stance.js'
 import {stanceSolver} from './stance.js'
 import {templates} from '../posing/templates.js'

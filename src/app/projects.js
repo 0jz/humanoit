@@ -1,6 +1,6 @@
 import {launcher,saveAs,unsavedChanges} from './nixie/project-dialogs.js'
 import {bundle,readProject,listProjects,rememberSavedProject,normalizeProject,saveOutfit,forkProjectHistory} from './storage.js'
-import {engineFor,stateFor} from './runtime.js'
+import {engineFor,openPreset} from './runtime.js'
 import {resetPoint} from './reset.js'
 import {thumbnail} from './photo.js'
 import {projectStore,recordVisit} from './project-catalog.js'
@@ -213,7 +213,7 @@ export function projectWorkspace(ctx){
         return activate({state,id})
       }
       const engine=row.engine||ctx.s.engine
-      const state=stateFor(preset,engine,(await engineFor(engine)).library)
+      const state=await openPreset(preset,engine,(await engineFor(engine)).library,{onWarning:message=>ctx.notify(message,true)})
       if(fresh){
         const used=new Set(projects().map(p=>p.name))
         state.name='Untitled'

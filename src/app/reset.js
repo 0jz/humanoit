@@ -79,7 +79,7 @@ export function restoreTab(s,base,tab,sub,head){
   }
   if(tab==='Face'){
     restoreKeys(s,base,['head'])
-    restoreKeys(s.look,base.look,['creatorDental',...lashes,...lips])
+    restoreKeys(s.look,base.look,['animeFace','creatorDental',...lashes,...lips])
     restoreKeys(s.attachments,base.attachments,['face','faceReferenceFront','faceReferenceLeft','faceReferenceRight'])
   }
   if(tab==='Dynamics')restoreKeys(s,base,['dynamics'])
@@ -100,7 +100,10 @@ export function restoreTab(s,base,tab,sub,head){
     return s
   }
   if(tab==='Style'){
-    const keep=new Set([...eyeKeys,...hair,...lashes,'creatorDental',...fabric,...clothing])
+    // Viewport and reference preferences have their own controls. Resetting
+    // materials or scene lights must not reapply a starter's renderer.
+    const keep=new Set([...eyeKeys,...hair,...lashes,'animeFace','creatorDental',...fabric,...clothing,
+      'shade','renderStyle','pipelineSettings','drawingFit','calibrateDrawings','sideArmPose'])
     const keys=new Set([...Object.keys(s.look),...Object.keys(base.look)])
     restoreKeys(s.look,base.look,[...keys].filter(k=>!keep.has(k)))
     restoreKeys(s.attachments,base.attachments,[...textureSlots,...materialFiles])

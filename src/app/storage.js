@@ -1,4 +1,4 @@
-import {checkPipelines} from '../studio/preview-pipelines.js'
+import {checkPipelines,isFillPipeline} from '../studio/preview-pipelines.js'
 import {checkContour} from '../epic/contour.js'
 import {checkProportions} from '../epic/proportions.js'
 import {checkNeckFit} from '../survey/neck.js'
@@ -37,6 +37,7 @@ import {normalizeCloseLights} from '../studio/close-light.js'
 import {readViewpoint} from '../studio/view.js'
 import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
+import {donorsFor} from './studio-presets.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
 import {defaultRanges} from '../epic/ranges.js'
@@ -153,7 +154,8 @@ export function normalizeProject(input,library){
   if(viewpoint)s.viewpoint=viewpoint
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
   // Older projects carried an unused default donor even when no blend was applied.
-  const available=id=>presetsFor(engine).includes(id)||okKey(id)&&library?.get(id)
+  const donors=donorsFor(engine)
+  const available=id=>donors.includes(id)||okKey(id)&&library?.get(id)
   if(!s.blend.raw&&!available(s.blend.key)){
     if(s.blend.amount)throw Error('This project references an unavailable preset for blending')
     // Rig signatures include the original serialized blend, even at zero weight.
@@ -506,7 +508,13 @@ export function checkedFace(row){
 export function checkedRecipe(row){
   // Reuse the editor's existing decoders for controls and the fixed-size
   // pigment map. No recursive collections or attachment references.
-  return captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
+  const face=captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
+  if(row.recommendedFill===undefined)delete face.recommendedFill
+  else{
+    if(!isFillPipeline(row.recommendedFill))throw Error('Invalid face render pipeline.')
+    face.recommendedFill=row.recommendedFill
+  }
+  return face
 }
 export async function listFaces(){
   const rows=await tx('assets','readonly',t=>t.getAll(IDBKeyRange.bound('face:','face:~')))

@@ -27,13 +27,12 @@ import {cameraTools} from '../studio/view.js'
 import {creatorCamera} from '../studio/optics.js'
 import {profileNames,qualitySet} from '../studio/quality.js'
 import {overlay} from './overlay.js'
-import {copyPreviewStyle} from './preview-styles.js'
 import {startPrecision} from './precision-panel.js'
 import {rangeDialog} from './range-report.js'
 import {shell,pages,libraryOverlay} from './shell.js'
 import {project} from './models.js'
 import {normalizeProject,lastSavedProject,rememberSavedProject,legacyDraft,listProjects,saveProject,saveOutfit,removeProject,saveAsset,readProject,labelOf,bundle,projectFilename} from './storage.js'
-import {bindRuntime,engineFor,stateFor} from './runtime.js'
+import {bindRuntime,engineFor,openPreset,stateFor} from './runtime.js'
 import {editorSession} from '../automation/session.js'
 import {projectWorkspace,previousWorkspace,readWorkspaceProject} from './projects.js'
 import {bindDialogs} from './dialogs.js'
@@ -385,9 +384,8 @@ const ctx={
     if(saved)return ctx.files.open({id,name:saved.state.name})
     if(isRigged(ctx.s))return ctx.notify(lockMessage)
     return ctx.task('Opening '+labelOf(id)+'…',async()=>{
-      const s=stateFor(id,ctx.s.engine,ctx.library,ctx.s)
+      const s=await openPreset(id,ctx.s.engine,ctx.library,{previous:ctx.s,onWarning:message=>ctx.notify(message,true)})
       if(hasClothing(ctx.s))s.look.clothing=ctx.s.look.clothing
-      copyPreviewStyle(s.look,ctx.s.look)
       // Keep the editor's range options without revealing the preset's fit tapes.
       s.ranges={...ctx.s.ranges,showMeasurements:s.ranges.showMeasurements&&ctx.s.ranges.showMeasurements}
       if(ctx.s.camera)s.camera=clone(ctx.s.camera)
@@ -799,7 +797,8 @@ export async function start(choice){
     const draft=restoreWorkspace&&workspace?.draft?workspace:null
     // Older draft selections only stored the preset and engine.
     const fresh=choice?.fresh||(draft&&draft.fresh!==false)
-    let state=stateFor(key||draft?.preset,engine,data.library),warning
+    let warning,presetWarning
+    let state=await openPreset(key||draft?.preset,engine,data.library,{onWarning:message=>{presetWarning=message}})
     const skin=params.get('skin')??preview?.skin
     if(key&&Object.hasOwn(skinLibrary,skin))state.look.skinLibrary=skin
     params.delete('skin')
@@ -936,6 +935,7 @@ export async function start(choice){
     ctx.events()
     if(warning&&(choice||requestedFile)&&!custom)ctx.files.show(true)
     if(warning)ctx.notify(warning,true)
+    else if(presetWarning)ctx.notify(presetWarning,true)
     if(import.meta.env.MODE!=='web'&&(import.meta.env.DEV||params.has('qa')))window.humanoit=window.ultrahuman=window.forma=ctx
     ctx.dom.root.inert=false
     loading.remove()

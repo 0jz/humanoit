@@ -3,27 +3,19 @@
 import {builtInFeet} from './foot-presets.js'
 import {builtInHands} from './hand-presets.js'
 import {nightPresets} from './night.js'
-import petiteRaw from '../survey/petite.raw.json' with {type:'json'}
-
-export const petite={
-  id:'asian',name:'Petite',fit:'petite',outfit:['sandShorts','sandTop'],
-  sourceRaw:petiteRaw,whiteness:.70,skinBodyDefinition:10,
-  detail:{
-    length:-57,abdomen:-22,
-    survey:{
-      neckLift:.6,shoulderLevel:3,throatTop:.6,throatBase:6.6,neckChest:10.2,collarChest:9.4,
-      napeTop:-2.6,napeMid:10.3,napeBase:10.2,neckBack:6.1,napeSlope:12.5,trapezius:11.6,shoulderBlade:3.4
-    }
-  }
-}
+import {builtInBodies} from './body-presets.js'
+export {petite} from './body-presets.js'
 
 export const starter={
-  id:'humanoit-starter',revision:4,title:'Humanoit Starter',publisher:'Humanoit',
+  id:'humanoit-starter',revision:5,title:'Humanoit Starter',publisher:'Humanoit',
   dependencies:['character'],
-  bodies:[petite],
+  bodies:builtInBodies,
   hands:builtInHands,
   feet:builtInFeet,
-  faces:[{id:'neutral',label:'Neutral'}],
+  faces:[
+    {id:'neutral',label:'Neutral',recommendedFill:'realistic'},
+    {id:'anime',label:'Anime',base:'neutral',animeFace:true,recommendedFill:'anime'}
+  ],
   garments:[
     {id:'sandTop',type:'sandTop',name:'Sand crop top'},
     {id:'sandShorts',type:'sandShorts',name:'Sand track shorts'},

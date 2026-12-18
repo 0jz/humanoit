@@ -65,6 +65,7 @@ const settingsOwners=[...fillPipelines,...previewModes.filter(mode=>mode!==full)
 
 export const previewMode=look=>previewModes.find(m=>m.id===look.shade)??full
 export const fillPipeline=look=>fillPipelines.find(p=>p.id===look.renderStyle)??fillPipelines[0]
+export const isFillPipeline=id=>fillPipelines.some(p=>p.id===id)
 
 export function activePipeline(look){
   const mode=previewMode(look)
@@ -76,7 +77,7 @@ export function selectPreviewMode(look,id){
 }
 
 export function selectFillPipeline(look,id){
-  if(fillPipelines.some(p=>p.id===id))look.renderStyle=id
+  if(isFillPipeline(id))look.renderStyle=id
 }
 
 export function pipelineValues(p,look={}){
