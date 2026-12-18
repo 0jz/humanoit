@@ -4,7 +4,7 @@ import {captureFace,useFace,sameFace,presetCards,selectedFace,setFaceIdentity} f
 import {faceCards} from '../head/catalog.js'
 import {activePipeline} from '../studio/preview-pipelines.js'
 import {checkedFace,checkedRecipe,listFaces,saveFace,removeFace,readProject,projectTypes} from './storage.js'
-import {facePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
+import {facePackages,localFacePackages,faceRecipe,installed,readLibraryFile} from '../content/character-library.js'
 import {createPortraitSampler} from './auto-align/portrait-sampler.js'
 import {cameraDefaults} from './reference-data.js'
 import {hasRegions} from '../head/regions.js'
@@ -46,8 +46,9 @@ const faceThumb=id=>'./thumbs/faces/'+id+'.webp'
 const recipes=new Map()
 async function packageFace(item){
   const bytes=await readLibraryFile(item.keys[0])
-  const recipe=checkedRecipe({...faceRecipe(item,bytes),recommendedFill:item.recommendedFill})
-  return {name:item.title,packageId:item.id,thumb:faceThumb(item.id),...recipe}
+  const {thumb,...data}=faceRecipe(item,bytes)
+  const recipe=checkedRecipe({...data,recommendedFill:item.recommendedFill})
+  return {name:item.title,packageId:item.id,thumb:thumb??faceThumb(item.id),...recipe}
 }
 
 export function faceLibrary(ctx){
@@ -168,10 +169,10 @@ export function faceLibrary(ctx){
   }
   fill()
   listFaces().then(items=>{if(list.isConnected){personal=items;fill()}}).catch(e=>ctx.error(e))
-  for(const item of facePackages)(async()=>{
+  for(const item of [...facePackages,...localFacePackages])(async()=>{
     if(!await installed(item)){
       recipes.delete(item.revision)
-      if(list.isConnected)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
+      if(item.distributable&&list.isConnected)offers.append(button(item.title+' · Packages',()=>ctx.preferences('packages'),'Download','secondary fill'))
       return
     }
     if(!list.isConnected)return

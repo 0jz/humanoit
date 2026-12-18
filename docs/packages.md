@@ -126,6 +126,12 @@ Each design supplies a name, default side, optional digit (omitting it means ank
 
 Local packages need no site or Companion change. For a reviewed catalog release, run `npm run library:accessories -- /path/to/collection.accessories.json`. This validates the file and prints the inventory and catalog entries without installing or uploading anything. Use the exact file bytes at the indicated private pack key. Add the inventory entry to [pack-files.json](../services/pack-files.json) and the catalog entry to [accessory-catalog.json](../services/accessory-catalog.json). Fill in the publisher, license and terms, check ID uniqueness and approve distribution before enabling downloads. Follow the import, verification and release steps below with that package ID. The included silver recipes use the compact normalized export as their pinned file and are excluded from remote publication.
 
+### Lexi · local face package
+
+Use an authorized copy of `lexi.face` v1. Place it in `~/Humanoit/PrivateAssets/Epic/Addons/faces/` and run `npm run library:import -- lexi` from the source checkout. Companion checks the size and SHA-256 before installing the recipe and portrait in private storage.
+
+Check **Settings → Integrations → Packages** for verification, then open **Face → Shape → Face presets → Lexi**. The face preserves your hair, body and expression. Saved lighting is optional. Matching project and personal copies share one card. The editor hides the card on machines without the package or a saved copy. See the [local use notice](../public/licenses/index.html#local-faces).
+
 ### Maintaining a release
 
 1. Confirm redistribution rights and update notices. Keep source images outside Git, the website build and installer. For Porcelain place only `color.png`, `gray.png` and `normal.png` in `~/Humanoit/PrivateAssets/Epic/Addons/skin/porcelain/`.

@@ -253,6 +253,11 @@
     "bytes": 1306021,
     "sha256": "43ad0aec4daa8a5bb8655b1cc8e6df6561bc16a2746bcfce24f2e5e8861145e9"
   },
+  "Addons/faces/lexi.face": {
+    "group": "lexi",
+    "bytes": 1382771,
+    "sha256": "62097ee89e75831ebab996ae4b757f43a0703346cfed596ce812c5e6aec0df64"
+  },
   "Addons/hairstyles/shadow-blonde.jpg": {
     "group": "shadow-blonde",
     "bytes": 12118,

@@ -28,6 +28,7 @@ The two Anime cards in `public/thumbs/bodies/anime.webp` and `public/thumbs/face
 | --- | --- |
 | Humanoit Starter v5 | Built-in Humanoit recipes for the Petite and Anime bodies, Neutral and Anime faces, hands, feet, clothing and After Hours looks. Character data, the optional Shadow Blonde package and fabric maps remain separate. |
 | Silver jewelry v1 | Included procedural accessory recipes and editor previews. The reference photograph and character data are excluded. User-created packages retain their own terms. |
+| Lexi v1 | [Private local face package](public/licenses/index.html#local-faces). The portrait, controls and appearance maps require an authorized local copy. Redistribution rights have not been established. |
 | Sora 05 v1 | Humanoit face controls and appearance maps, including generated lip detail. No reference photographs, preview, project or character mesh. See [content terms](public/licenses/index.html#library). |
 | Shadow Blonde · Layered Waves v1 | Humanoit procedural curves, artist edits and mannequin preview. The original strand file was reproduced from authored lock paths without the portrait solver. See [content terms](public/licenses/index.html#library). |
 | Soft Porcelain v1 | [MIT License](LICENSE) for `color.png`, `gray.png` and `normal.png` in `Addons/skin/porcelain/`. You may use, modify and redistribute these maps, including commercially and outside Humanoit. The reference photo and character model are excluded. |

@@ -83,14 +83,18 @@ export function presetCards(builtins,project,library){
   // A different recommendation doesn't change identity, but loading it
   // does have a different effect. Keep both choices accessible.
   const sameRecipe=(a,b)=>a.recommendedFill===b.recommendedFill&&matches(a,b,true)
-  const samePackage=(card,row)=>card.row.packageId&&card.row.name===row.name&&sameRecipe(card.row,row)
+  // Earlier project copies predate fill recommendations. An exact match
+  // can share its realistic package card while keeping the saved IDs.
+  const samePackage=({row:pack},row)=>pack.packageId&&pack.name===row.name&&
+    (pack.recommendedFill===row.recommendedFill||pack.recommendedFill==='realistic'&&row.recommendedFill===undefined)&&
+    matches(pack,row,true)
   for(const row of library){
     const copy=cards.find(c=>!c.personal&&samePackage(c,row))
     if(copy)copy.personal=row
     else cards.push({row,personal:row})
   }
   for(const row of project){
-    const copy=cards.find(c=>!c.project&&(c.personal?sameRecipe(c.personal,row):samePackage(c,row)))
+    const copy=cards.find(c=>!c.project&&(c.personal&&sameRecipe(c.personal,row)||samePackage(c,row)))
     if(copy)copy.project=row
     else cards.push({row,project:row})
   }

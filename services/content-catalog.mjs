@@ -22,6 +22,13 @@ export const contentItems=[{
   use:'Editable face, complexion, lips and neck fit for Face → Shape → Face presets.',
   keys:['Addons/faces/sora-05.face']
 },{
+  id:'lexi',version:1,kind:'face',title:'Lexi',publisher:'Humanoit · private authoring',recommendedFill:'realistic',
+  revision:'159-a45b75774c74aaf172e234e88e1fc3d5d1ed36010529de506589cc4bfc5f717c',
+  dependencies:['character'],starter:false,distributable:false,
+  terms:'./licenses/index.html#local-faces',license:'Local use only',source:'Authorized local Lexi.face',
+  use:'Import an authorized local copy to use this face in Face → Shape → Face presets.',
+  keys:['Addons/faces/lexi.face']
+},{
   id:'shadow-blonde',version:1,kind:'hairstyle',title:'Shadow Blonde · Layered Waves',publisher:'Humanoit',
   revision:'260-36cbfc6e572a9b5df1538591a09d6e774dac82c895196cce42721eb3c70c556c',
   dependencies:['character'],starter:true,distributable:true,

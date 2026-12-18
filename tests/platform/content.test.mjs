@@ -182,3 +182,25 @@ test('first setup offers the official face and hairstyle as separate verified pa
   assert.throws(()=>faceRecipe(hair,bytes),/does not match/)
   assert.throws(()=>faceRecipe({...face,version:99},bytes),/does not match/)
 })
+
+test('local faces use a pinned private portrait and cannot be downloaded or published',async t=>{
+  const {localFacePackages,faceRecipe,verifiedFile}=await import('../../src/content/character-library.js')
+  const item=localFacePackages.find(item=>item.id==='lexi')
+  assert.ok(item&&!item.starter&&!item.distributable)
+  assert.ok(!libraryItems.includes(item))
+  const manifest=Buffer.from(contentManifest(item)),record=manifestRecord(item.revision)
+  assert.equal(manifest.length,record.bytes)
+  assert.equal(createHash('sha256').update(manifest).digest('hex'),record.sha256)
+  for(const pin of [record,...JSON.parse(manifest).files])assert.ok(!libraryObjects.has(objectName(pin)))
+  const root=await mkdtemp(join(tmpdir(),'local-face-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const store=libraryStore({root,pack:root,download:()=>assert.fail('unexpected network request')})
+  await assert.rejects(store.check(item.revision))
+  await assert.rejects(store.install(item.revision,()=>{},new AbortController().signal),/Local import only/)
+  const data={format:'humanoit-face-1',id:item.id,version:1,head:{preset:'neutral'},look:{},lighting:{}}
+  const bytes=thumb=>Buffer.from(JSON.stringify({...data,thumb}))
+  const portrait='data:image/jpeg;base64,QQ=='
+  await assert.rejects(verifiedFile(item.keys[0],bytes(portrait)),/verification/)
+  assert.throws(()=>faceRecipe(item,bytes('https://example.invalid/preview.jpg')),/portrait/)
+  assert.equal(faceRecipe(item,bytes(portrait)).thumb,portrait)
+})
