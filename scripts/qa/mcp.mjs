@@ -16,9 +16,22 @@ export async function exerciseAssistant(page,out,command,script){
   }
   const click=name=>page.getByRole('button',{name,exact:true}).click()
   await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>window.pairLine=s}}))
+  async function copySkill(){
+    await click('Copy skill link')
+    assert(await page.evaluate(()=>window.pairLine==='https://github.com/azakhary/humanoit/blob/dev/mcp/SKILL.md'))
+    await page.evaluate(()=>{window.pairLine=''})
+  }
   async function pair(control){
     await click('Settings')
     await click('AI assistant (MCP)')
+    if(!control){
+      await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('Clipboard blocked')}})
+      await click('Copy skill link')
+      const link=page.getByRole('textbox',{name:'GitHub skill link'})
+      assert(await link.evaluate(el=>el.readOnly&&el.selectionStart===0&&el.selectionEnd===el.value.length))
+      await page.evaluate(()=>{navigator.clipboard.writeText=async s=>window.pairLine=s})
+    }
+    await copySkill()
     if(control)await page.getByText('Allow editor control',{exact:true}).click()
     await click('Enable MCP')
     if(control)await page.locator('dialog.settings-window').screenshot({path:out+'mcp.png'})
@@ -32,6 +45,7 @@ export async function exerciseAssistant(page,out,command,script){
     assert.equal((await run('humanoit_pair',pairing)).connected,true)
     await page.getByText('Connected · '+(control?'Editor control':'Inspect only'),{exact:true}).waitFor()
     await page.getByText('Local connection · Port '+pairing.port,{exact:true}).waitFor()
+    await copySkill()
     assert.equal((await run('humanoit_inspect')).busy,true)
     if(!control){
       const permission=page.getByRole('checkbox',{name:'Allow editor control'})

@@ -2,6 +2,26 @@ import {web} from '../../platform/host.js'
 import {currentCompanion,ensureCompanion} from '../../platform/companion.js'
 import {attr,button,div,h,icon,info,span,toggle} from '../ui.js'
 
+const skillURL='https://github.com/azakhary/humanoit/blob/dev/mcp/SKILL.md'
+
+function skillRow(){
+  const hint=attr(info('Share the GitHub guide to MCP tools and reference fitting.'),{'aria-live':'polite'})
+  const link=attr(h('input'),{readonly:true,hidden:true,value:skillURL,'aria-label':'GitHub skill link'})
+  const copy=button('Copy skill link',async()=>{
+    try{
+      await navigator.clipboard.writeText(skillURL)
+      link.hidden=true
+      hint.textContent='Link copied. Paste it into your agent’s chat.'
+    }catch{
+      link.hidden=false
+      link.focus()
+      link.select()
+      hint.textContent='Copy the selected link and paste it into your agent’s chat.'
+    }
+  },'Copy','secondary')
+  return div('setting-row',div('',h('h3','','Assistant skill'),hint,link),copy)
+}
+
 export function mcpPage(session){
   const status=attr(span('mcp-status'),{role:'status'})
   const connection=h('h3')
@@ -82,7 +102,7 @@ export function mcpPage(session){
     copy,manual,message,retry)
   const content=div('mcp-page',
     div('setting-row',div('',connection,status),action),
-    pair,
+    pair,skillRow(),
     control.row,capture.row,files.row,
     info('Permissions apply immediately. Close Settings to allow edits. Reloading or switching projects manually disconnects the assistant.'))
   function refresh(){
@@ -105,6 +125,6 @@ export function mcpPage(session){
   window.addEventListener('humanoit-projects-changed',()=>{files.input.checked=false},{signal:lifetime.signal})
   session.changes.addEventListener('change',refresh)
   return {id:'mcp',title:'AI assistant (MCP)',scope:'This session',fields:[],content,
-    aliases:'llm agent automation bridge model context protocol',
+    aliases:'llm agent automation bridge model context protocol skill github',
     dispose:()=>{lifetime.abort();session.changes.removeEventListener('change',refresh)}}
 }
