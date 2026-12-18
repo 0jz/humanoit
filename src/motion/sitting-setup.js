@@ -10,6 +10,7 @@ export function setupSitting(s){
   }
   Object.assign(s,{pose:'sitting',angles:{},translations:{},amount:100,poseOffsets:null,correctives:true})
   delete s.poseGround
+  delete s.fittedArms
   delete s.keepRootHeight
 }
 

@@ -83,7 +83,7 @@ export function restoreTab(s,base,tab,sub,head){
     restoreKeys(s.attachments,base.attachments,['face','faceReferenceFront','faceReferenceLeft','faceReferenceRight'])
   }
   if(tab==='Dynamics')restoreKeys(s,base,['dynamics'])
-  if(tab==='Pose')restoreKeys(s,base,['pose','angles','translations','poseOffsets','poseGround','keepRootHeight','amount','correctives'])
+  if(tab==='Pose')restoreKeys(s,base,['pose','angles','translations','poseOffsets','poseGround','fittedArms','keepRootHeight','amount','correctives'])
   if(tab==='Hair'){
     if(sub==='Brows & lashes'){
       restoreKeys(s.look,base.look,[...brows,...lashes])

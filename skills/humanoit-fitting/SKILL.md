@@ -7,6 +7,8 @@ description: Plan, fit, troubleshoot and judge Humanoit character likeness acros
 
 Could a viewer pick the original from a lineup by the same few distinctive details? Inspect the original beside the actual assembled Humanoit result, at normal scale and on the weakest crop. If you can still point to a mismatch, name it and work on it. A convincing stranger, a small residual, a successful load and a flattering angle all fall short.
 
+For a new fit start with [the first ten minutes](references/first-pass.md). It gives runnable drawing and head fits, camera comparisons and the criteria for changing course before spending an hour on the wrong area.
+
 ## Start with the evidence
 
 1. Identify the requested result. A still, an editable identity, a posed project, a moving rig and a library item have different acceptance tests. Record the exact origin, project, preset and revision. Preserve a recoverable copy before editing. Rigging locks neutral shape edits, including Face Precision. For shape work use an authorized unrigged copy, preserve the original rig, and rebuild and verify the rig when required. Browser presets and project files can include attached references. Check a clean copy before sharing. Keep references, intermediates, reports and renders private outside the checkout. Respect [asset rules](../../AGENTS.md), upload permissions and explicit preview or stop requests.

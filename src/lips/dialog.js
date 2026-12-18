@@ -178,8 +178,10 @@ export function openLipDialog(ctx,fromFront=false){
       editor.setTrace(trace)
       source.textContent=trace.source+' · '+(trace.confidence<.5?'Check trace':'Auto trace')
       reset()
-      if(trace.confidence>=.5&&!fitOptionsEmpty())await fitCurrent(signal)
-      else if(fitOptionsEmpty())message('Select Shape or Surface to fit.')
+      if(trace.confidence>=.5&&!fitOptionsEmpty()){
+        await fitCurrent(signal)
+        if(trace.checkContact)message('A dark line may be a contact shadow. If the lips are apart, turn off Closed and choose Fit lips.')
+      }else if(fitOptionsEmpty())message('Select Shape or Surface to fit.')
       else message('Detection is uncertain. Correct the contours before fitting.')
     })
   }

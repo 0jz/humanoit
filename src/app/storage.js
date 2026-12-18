@@ -262,6 +262,7 @@ export function normalizeProject(input,library){
     if(!Number.isFinite(source.poseGround)||Math.abs(source.poseGround)>4)throw Error('Invalid pose ground height.')
     s.poseGround=source.poseGround
   }
+  if(engine==='epic'&&source.fittedArms===true)s.fittedArms=true
   if(source.keepRootHeight===true&&s.poseOffsets)s.keepRootHeight=true
   if(s.look.quality)s.look.quality=verifiedQuality(s.look.quality)
   normalizeCloseLights(s.look)

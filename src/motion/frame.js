@@ -52,6 +52,7 @@ export function animateIdentity(body,model,s,clip,{bodyTrack=true,faceTrack=true
     if(!frame)throw Error('Choose a preview frame first')
     if(bodyMoves){
       delete project.poseGround
+      delete project.fittedArms
       project.angles={};project.translations={};project.poseOffsets={}
       // External sequences include root height. Grounding a retained jump
       // a second time would move the entire skeleton down to the floor.

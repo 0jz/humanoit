@@ -395,7 +395,7 @@ export function posePanel(ctx){
       onSet(s,value){if(ctx.poseMirror&&other&&other!==id)s.angles[other]=value}
     })
   }),true))
-  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.keepRootHeight},'commit',{panel:true}),'RotateCcw','secondary fill')))
+  panel.append(div('pad',button('Clear pose offsets',()=>ctx.edit(s=>{s.angles={};s.translations={};s.poseOffsets=null;delete s.poseGround;delete s.fittedArms;delete s.keepRootHeight},'commit',{panel:true}),'RotateCcw','secondary fill')))
   return panel
 }
 export function jointProperties(ctx,id,end=null){

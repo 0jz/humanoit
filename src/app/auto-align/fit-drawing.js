@@ -117,7 +117,7 @@ function parameters(state,views,pose){
         const foot=angles['foot'+side]=[...(state.angles['foot'+side]??[0,0,0])]
         foot[1]=-angles['thigh'+side][1]-angles['calf'+side][1]
       }
-      return {...state,detail,...(pose&&{pose:'relaxed',angles})}
+      return {...state,detail,...(pose&&{pose:'relaxed',angles}),...(pose&&detail.proportionVersion===2&&{fittedArms:true})}
     }}
 }
 
@@ -296,7 +296,7 @@ export async function fitDrawing(ctx,state,views,pose,progress,visible){
     (state.detail[key]?.[id]??0)!==(candidate.detail[key]?.[id]??0)).length
   const changed=count(proportions,'proportions')+count(contourControls,'localContours')+
     ['neckBack','shoulderBlade'].filter(k=>state.detail.survey?.[k]!==candidate.detail.survey?.[k]).length+
-    Number(state.pose!==candidate.pose||JSON.stringify(state.angles)!==JSON.stringify(candidate.angles))+
+    Number(state.pose!==candidate.pose||state.fittedArms!==candidate.fittedArms||JSON.stringify(state.angles)!==JSON.stringify(candidate.angles))+
     Number(JSON.stringify(state.digits)!==JSON.stringify(candidate.digits))
   return {state:candidate,placements:views.map(v=>[v.key,v.placement]),
     info:{mode:'drawing',before:original,after,changed,registered:!unchanged&&registered,

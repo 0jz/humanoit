@@ -68,6 +68,7 @@ function evaluate(body,s,extra) {
   // their original skeleton-reproducible surfaces.
   if(s.engine==='epic')return body.evaluate(s.targets,s.pose,{
     surfaceRelief:s.pose==='study'&&s.custom&&s.detail?.survey?true:undefined,
+    fittedArms:s.fittedArms===true&&s.pose==='relaxed'&&s.detail?.proportionVersion===2,
     reference:s.reference,creatorFit:s.ranges?.creatorFit===true,source:s.preset,blend:s.blend,detail:activeDetail(s),prior:s.prior,
     clean:s.custom!==false&&s.clean,bodyDelta:s.bodyDelta??1,sourceRaw:s.sourceRaw,solved:s.solved,digits:s.digits,head:s.head,...extra,
     ground:!(s.poseOffsets&&s.keepRootHeight===true),

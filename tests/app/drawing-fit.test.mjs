@@ -5,7 +5,9 @@ import {sections,fitDrawing} from '../../src/app/auto-align/fit-drawing.js'
 import {shapeProportions} from '../../src/epic/proportions.js'
 import {activeDetail} from '../../src/epic/breasts.js'
 import {folded} from '../../src/precision/solve/step.js'
-import {project} from '../../src/app/models.js'
+import {identityKey,neutralState} from '../../src/rig/schema.js'
+import {restoreTab} from '../../src/app/reset.js'
+import {calculate,project} from '../../src/app/models.js'
 import {normalizeProject,bundle,readProject} from '../../src/app/storage.js'
 
 const close=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<eps,`${a} should be close to ${b}`)
@@ -119,6 +121,7 @@ test('body-only fitting improves all three registered silhouettes while keeping 
   assert.ok(result.state,result.error??result.unchanged)
   assert.deepEqual(state,original)
   assert.deepEqual(result.state.angles,original.angles)
+  assert.equal(result.state.fittedArms,undefined)
   assert.equal(result.state.pose,original.pose)
   assert.deepEqual(result.state.targets,original.targets)
   assert.deepEqual(result.placements,views.map(v=>[v.key,placement]))
@@ -131,6 +134,29 @@ test('body-only fitting improves all three registered silhouettes while keeping 
   // The source grid resolves one centimetre.
   close(waist.outer,.12,.01)
   close(waist.front,.08,.01)
+})
+
+test('a new drawing pose retains fitted arms through storage and clears them on pose reset',async()=>{
+  const state=project('asian')
+  const views=['Front','Side','Back'].map(angle=>view(angle))
+  const fit=s=>fitDrawing(ctx,s,views,true,()=>{})
+  const {state:fitted}=await fit(state)
+  assert.equal(fitted.fittedArms,true)
+  assert.equal(state.fittedArms,undefined)
+  const restored=await readProject(await bundle(fitted))
+  assert.equal(restored.fittedArms,true)
+  const usesFittedArms=s=>calculate({evaluate:(_,pose,options)=>options.fittedArms},s)
+  assert.equal(usesFittedArms(restored),true)
+  assert.equal(usesFittedArms({...restored,pose:'study'}),false)
+  assert.equal(usesFittedArms({...restored,fittedArms:undefined}),false)
+  const bind=identityKey(restored)
+  assert.equal(neutralState(restored).fittedArms,undefined)
+  restoreTab(restored,state,'Pose')
+  assert.equal(identityKey(restored),bind)
+  assert.equal(restored.fittedArms,undefined)
+  state.detail.proportions={waist:1}
+  const legacy=await fit(state)
+  assert.equal(legacy.state.fittedArms,undefined)
 })
 
 test('a single frontal view preserves unobserved depth and a lone profile cannot fit the width',async()=>{

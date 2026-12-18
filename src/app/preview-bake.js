@@ -24,7 +24,7 @@ function inputs(ctx,template){
   const custom=outfit.items.some(i=>i.type==='custom'||i.type==='sunveil')
   const surface=fitKey(model.restPositions,ctx.runtime.root,{type:custom?'custom':'body'})
   const studio=ctx.stage.figure.studio
-  return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,model.raw,surface,model.head.scale,s.detail,s.custom,s.digits,s.correctives,s.dynamics,
+  return JSON.stringify([template,s.pose,s.amount,s.angles,s.translations,s.poseOffsets,s.poseGround,s.fittedArms,model.raw,surface,model.head.scale,s.detail,s.custom,s.digits,s.correctives,s.dynamics,
     s.attachments.body?.id,s.layers,s.preset,s.targets,s.blend,s.bodyDelta,s.clean,
     look.hair==='studio'&&look.groom&&!look.groom.pending?
       [motionSettings(look.groom),studio.assetId,fullFitKey(model.head.anchor),

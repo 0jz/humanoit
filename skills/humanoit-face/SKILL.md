@@ -17,6 +17,8 @@ With paired [MCP](../../mcp/SKILL.md), call `humanoit_capture` with `{"angle":"t
 
 ## Fit an isolated head
 
+For a repeatable first pass follow the [head mesh commands](../humanoit-fitting/references/first-pass.md#portrait-with-a-private-head-mesh). They run the same seven-mark alignment, check the skull beyond the crop and can test a guarded blink correction and extra precision points. In the dialog use the hover lens to place marks. Drag to correct one, retry a failed registration, or use **Load marks** with a matching report.
+
 1. On a built-in Creator identity, match the mesh expression. Open **Face → Precision → Reference → 3D reference → Fit from GLB or OBJ**. The dialog accepts up to 320 MB. Reserve `humanoit_fit_mesh` for body or combined scans.
 2. **Turn 90°** until frontal. Mark the four eye corners in screen order from left to right, then nose tip, nose base and front of chin. If registration fails, check orientation and marks. A passing landmark RMS still needs visual inspection.
 3. Start with **Allow jaw and dental changes** off. **Fit sliders** changes editable shape and retains point edits. Enable dental changes only with evidence for the bite and recheck teeth in motion.
@@ -27,9 +29,20 @@ With paired [MCP](../../mcp/SKILL.md), call `humanoit_capture` with `{"angle":"t
 
 - **Crossed gaze.** Measure each visible opening separately. Compare pupil displacement from its aperture midpoint as a fraction of opening width against the source. Record inward or outward per eye. Opposite screen offsets cancel in an average. Match intended gaze under **Eyes → Motion**. For a persistent anatomical mismatch adjust **Eyes → Shape → Eyeballs** spacing, height and depth together with **Lids and folds**. Check iris exposure, canthi, lash sweep, partial closure and side glances.
 - **Wrong brow despite a close trace.** Compare start, peak, tail, thickness and the short inner tangent on each side. Open **Face → Shape → Brow shape**. Choose the character’s side and adjust **Inner brow slope** under **Brow shape and thickness**. Inspect individual hairs at the same zoom.
-- **Lip mismatch.** Trace the opening, peaks and center dip, lower edge, corner heights and profile projection. Check the clay roll separately from the pigment boundary. Use **Face → Shape → Lips** for form. On the aligned front portrait, choose **Fit lips…** in **Solve Appearance** for lip work. Inspect teeth and gum clearance during a smile and laugh.
+- **Lip mismatch.** Trace the opening, peaks and center dip, lower edge, corner heights and profile projection. Check the clay roll separately from the pigment boundary. Use **Face → Shape → Lips** for form. On the aligned front portrait, choose **Fit lips…** in **Solve Appearance** for lip work. Check whether the source actually shows a mouth opening. A shadow between closed lips can fool the trace. Toggle **Closed** to match contact, disable **Jaw and lip pose** if the expression must stay fixed, then choose **Fit lips** again. Inspect teeth and gum clearance during a smile and laugh.
 - **Shadow or ripple.** Locate the exact patch, including which side of the chin. Isolate hair casting where available. Hiding the groom alone only implicates the groom. Compare clay under moving light before editing geometry. Follow [surface diagnosis and smoothing](../humanoit-smoothing/SKILL.md). **Light and curvature** in Solve Appearance can change the face as well as the lighting. It requires Studio shading and an unobstructed front portrait.
 - **Long or disconnected neck.** Measure chin-to-clavicle height, upper and lower widths and shoulder height. Use **Face → Shape → Neck fit** for length and width. Through MCP read `neckFit.length` (mm) and `neckFit.width` (%) before adjusting. Both travel with the face. Keep the body’s landmark offsets fixed for this test. Probe **Lower jaw → Under-chin curve** and **Jaw to neck transition** separately. Inspect rear obliques for paired hollows beside the spine. Preserve the shoulder line and carry the curve into the nape. Check head down with open jaw, turns, shrug and raised arms. Settle the neck before refitting hair and checking collars.
+
+## Preserve a distinctive skin mark
+
+Check each mole or freckle against the original. **Solve Appearance → Skin** can suppress dark marks as shadows. Verify location in a second view. After aligning a Front portrait in Realistic Full and solving skin, use this optional helper in an authorized local development editor. Use the displayed reference’s natural pixel coordinates after any flip, before board zoom. Keep the preview object in the same page.
+
+```js
+const {previewMark} = await import('/scripts/fit/portrait-mark.mjs')
+const preview = await previewMark(humanoit, {x, y, radius, amount: 0.7})
+```
+
+Inspect `preview.png` (before and after atlas) and `preview.count`. Apply with `preview.apply()` only after inspection. One Undo restores the map. The brush strengthens pigment without changing redness or sheen. Review the full face in the actual lighting. The editable appearance belongs in a face preset or project. A precision file alone omits the full skin map and studio setup.
 
 ## Catch failures between expressions
 

@@ -13,7 +13,7 @@ import {isRigged} from '../rig/schema.js'
 
 const color=e=>e.gap==null?'#adafb5':Math.abs(e.gap)<=4?'#51dfac':e.gap>0?'#ff695c':'#50bbff'
 const percent=x=>Number.isFinite(x)?(100*x).toFixed(1)+'%':'—'
-const signature=s=>JSON.stringify([s.detail,s.angles,s.targets,s.pose,s.translations,s.amount,s.custom,s.look.renderStyle,s.look.animeFace,s.look.shade,s.look.sideArmPose,s.head?.expression,s.digits,s.sourceRaw,s.correctives,s.blend])
+const signature=s=>JSON.stringify([s.detail,s.angles,s.targets,s.pose,s.fittedArms,s.translations,s.amount,s.custom,s.look.renderStyle,s.look.animeFace,s.look.shade,s.look.sideArmPose,s.head?.expression,s.digits,s.sourceRaw,s.correctives,s.blend])
 
 function overlapTable(columns){
   const head=attr(h('th','','Overlap'),{scope:'col'})

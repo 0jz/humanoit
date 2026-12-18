@@ -31,6 +31,17 @@ export function regionalRegressions(before,after){
   }
   return increases.sort((a,b)=>b.increaseMm-a.increaseMm)
 }
+// Keep the same initial eligibility test for the editor, optional offline
+// passes and the serialized candidate. A new miss must not disappear.
+export function fitSamples(data,start,nearest){
+  const candidates=skinSamples(data)
+  const samples=candidates.filter(({i,normal})=>{
+    const hit=nearest(point(start,i))
+    return hit.distance<13&&hit.normal.dot(normal)>.25
+  })
+  return {candidates,samples,excludedSamples:candidates.length-samples.length}
+}
+
 export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitBite=false,include=()=>true,onStep=()=>{},penalty=.002,smooth=true}){
   const base=structuredClone(head)
   const pins=protectedPoints(rig,base)
@@ -41,11 +52,7 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
   if(!params.length)throw Error('No sliders available')
   const change=x=>adjusted(base,params,x)
   const start=pose(base),nearest=measureSurface(bvh)
-  const candidates=skinSamples(data)
-  const samples=candidates.filter(({i,normal})=>{
-    const hit=nearest(point(start,i))
-    return hit.distance<13&&hit.normal.dot(normal)>.25
-  })
+  const {samples,excludedSamples}=fitSamples(data,start,nearest)
   if(samples.length<1200||!samples.some(s=>s.hold))throw Error('Insufficient matching facial surface. Check the alignment.')
   const arcs=[]
   for(const chain of [[2912,2911,13051,2910,12104,2909,12207,2908,12407,2907,12409,2906],
@@ -159,5 +166,5 @@ export function fitSurface({data,pose,head,bvh,rig,iterations=12,split=true,fitB
   const limits=params.filter(({lo,hi},i)=>x[i]&&(x[i]===lo||x[i]===hi)).map(label)
   const regressions=regionalRegressions(history[0].validation,history.at(-1).validation)
   return {head:change(x),report:{history,stop,blocked,penalty,split,fitBite,refine:false,smooth,controls:params.length,
-    changes,limits,samples:samples.length,excludedSamples:candidates.length-samples.length,regressions}}
+    changes,limits,samples:samples.length,excludedSamples,regressions}}
 }

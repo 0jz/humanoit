@@ -198,6 +198,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
         s.pose=state.pose
         s.angles=state.angles
         s.digits=state.digits
+        if(state.fittedArms)s.fittedArms=true
       }
       if(mode==='face'){
         s.head=state.head

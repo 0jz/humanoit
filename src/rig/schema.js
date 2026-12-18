@@ -49,6 +49,7 @@ export function neutralState(s){
   const out=detachRig(structuredClone(s))
   out.pose='a';out.amount=100;out.angles={};out.translations={};out.poseOffsets=null;out.correctives=true
   delete out.poseGround
+  delete out.fittedArms
   delete out.keepRootHeight
   out.head.expression={};out.head.rawExpression={}
   for(const d of [out.digits,out.digits?.left,out.digits?.right])stripPose(d)
