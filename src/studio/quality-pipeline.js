@@ -10,7 +10,7 @@ const shader=(fragmentShader,bindings)=>{
   return new T.ShaderMaterial({uniforms,vertexShader,fragmentShader,depthTest:false,depthWrite:false,
     blending:T.NoBlending,transparent:false,toneMapped:false})
 }
-export function qualityPipeline(renderer){
+export function qualityPipeline(renderer,restoreMaterials){
   const glasses=glassesPass(renderer)
   const float=renderer.extensions.has('EXT_color_buffer_float')
   const type=float?T.HalfFloatType:T.UnsignedByteType
@@ -100,6 +100,8 @@ export function qualityPipeline(renderer){
       stats.pressure=level
       try{renderScene(scene,camera,orbit,look,still,level,output)}
       finally{
+        // WebGLRenderer skips scene.onAfterRender when a draw throws.
+        restoreMaterials?.()
         renderer.transmissionResolutionScale=transmission
         camera.userData.dragging=false
         camera.userData.previewError=1

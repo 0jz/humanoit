@@ -40,6 +40,7 @@ test('previous Companion keeps its existing routes without probing unsupported l
 
 test('starter IDs and the independently versioned Humanoit library stay consistent',()=>{
   assert.equal(names.asian,'Petite')
+  assert.equal(names.anime,'Anime')
   assert.equal(presets.neutral.label,'Neutral')
   assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
   assert.deepEqual(starter.hands.map(h=>h.id),['tapered-almond'])
@@ -49,7 +50,11 @@ test('starter IDs and the independently versioned Humanoit library stay consiste
   assert.ok(ids.has('motoJacket'))
   assert.equal(ids.size,starter.garments.length)
   assert.deepEqual(starter.bodies[0].outfit,['sandShorts','sandTop'])
-  for(const id of starter.bodies[0].outfit)assert.ok(ids.has(id))
+  for(const body of starter.bodies){
+    for(const id of body.outfit)assert.ok(ids.has(id))
+    if(body.face)assert.ok(starter.faces.some(face=>face.id===body.face))
+    if(body.hair?.packageId)assert.ok(libraryItems.some(item=>item.kind==='hairstyle'&&item.id===body.hair.packageId))
+  }
   const reserved=new Set(['procedural'])
   for(const item of libraryItems){
     assert.ok(/^[a-z0-9-]{1,80}$/.test(item.id))

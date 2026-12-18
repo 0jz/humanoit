@@ -15,6 +15,7 @@ import {contactField,garmentSurfaces} from './contact.js'
 import {earColliders} from './preview.js'
 import {simulate,shakeForce,dt} from './dynamics.js'
 import {strands} from './render.js'
+import {illustratedLocks} from './anime-locks.js'
 import {decodeAsset,fittedGeometry,validateGroomAsset} from './import.js'
 
 // Compare the actual fitted output before retiring a reusable bake. A new
@@ -31,7 +32,7 @@ export function hairStudio(body,parent){
   parent.add(root)
   let bind,project,base,asset,key,shapeKey,source,view,current,physics,request,model,look,colliders,canShow,lastHead
   let contact,scalp,fitKey,stats,liveTime=null,liveField,liveUpdate,live
-  let shakeWorker
+  let shakeWorker,illustration
   let mode='Hybrid',preferred,lastGroom,playing,brushing=false,shakeToken=0
   const session=lockSession(root,()=>{
     const restart=physics&&!playing&&root.visible&&wantsLocks()
@@ -55,9 +56,13 @@ export function hairStudio(body,parent){
     }
     return layers
   }
+  function releaseView(){
+    illustration?.dispose();illustration=null
+    view?.dispose();view=null
+  }
   function clear(){
     stop()
-    session.bind(null);view?.dispose();view=null
+    session.bind(null);releaseView()
     liveField=liveUpdate=null;brushing=false
     source?.removeFromParent();source?.geometry.dispose();source?.material.dispose()
     contact=scalp=fitKey=stats=liveTime=current=null
@@ -359,7 +364,7 @@ export function hairStudio(body,parent){
       session.view?.useSurface(contact)
       return
     }
-    stop();view?.dispose()
+    stop();releaseView()
     current=styled
     scalp=scalpField(body,head)
     contact=field
@@ -414,8 +419,15 @@ export function hairStudio(body,parent){
     nextWorld.multiplyMatrices(parent.parent.matrixWorld,nextSkull.matrix).multiply(root.matrix).multiply(view.mesh.matrix)
     return view.prepareOrder(nextWorld,sample,slots)
   }
+  // The live preview temporarily substitutes a solid illustration. Keep
+  // diagnostics and the editable groom independent of the selected style.
+  function prepareAnime(pipelineLook){
+    if(!root.visible||!view||!look?.groom||source?.visible||mode==='Guides'||mode==='Locks')return
+    illustration??=illustratedLocks(base,current,view)
+    return illustration.prepare(api,{...look,animeShading:pipelineLook.animeShading??pipelineLook.pipelineSettings?.anime})
+  }
   let radius
-  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,prepareOrder,
+  const api={root,update,shake,stop,display,prepareMotion,bakeInput,ensureLocks,prepareOrder,prepareAnime,
     watchLocks:session.watch,get lockStatus(){return session.status},
     get locks(){return session.bake},get hybrid(){return session.view},
     brush(active){brushing=active;display();if(view)material(!!playing)},

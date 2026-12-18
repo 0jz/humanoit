@@ -1,3 +1,6 @@
+import {checkPipelines,isFillPipeline} from '../studio/preview-pipelines.js'
+import {checkContour} from '../epic/contour.js'
+import {checkProportions} from '../epic/proportions.js'
 import {checkNeckFit} from '../survey/neck.js'
 import {tx} from './project-library.js'
 import {athleticKey} from '../epic/definition.js'
@@ -34,6 +37,7 @@ import {normalizeCloseLights} from '../studio/close-light.js'
 import {readViewpoint} from '../studio/view.js'
 import {validateGroom,retiredCut} from '../hair-studio/curves.js'
 import {project,names,faceSettings,lookFor,presetsFor} from './models.js'
+import {donorsFor} from './studio-presets.js'
 import {poses as momentumPoses} from '../body/parameters.js'
 import {presets,poses} from '../epic/index.js'
 import {defaultRanges} from '../epic/ranges.js'
@@ -150,7 +154,8 @@ export function normalizeProject(input,library){
   if(viewpoint)s.viewpoint=viewpoint
   for(const k of core)s[k]={...base[k],...(plain(source[k])?source[k]:{})}
   // Older projects carried an unused default donor even when no blend was applied.
-  const available=id=>presetsFor(engine).includes(id)||okKey(id)&&library?.get(id)
+  const donors=donorsFor(engine)
+  const available=id=>donors.includes(id)||okKey(id)&&library?.get(id)
   if(!s.blend.raw&&!available(s.blend.key)){
     if(s.blend.amount)throw Error('This project references an unavailable preset for blending')
     // Rig signatures include the original serialized blend, even at zero weight.
@@ -168,6 +173,14 @@ export function normalizeProject(input,library){
   const canBlend=id=>available(id)||(engine==='epic'&&id===athleticKey)
   if(Array.isArray(s.layers)&&s.layers.some(layer=>layer?.sources?.some?.(row=>!canBlend(row?.key))))
     throw Error('This project references an unavailable preset for blending')
+  // A development build used the numeric Reference contour sculpt's key.
+  // Only migrate nested profiles. Keep existing custom leg sculpts intact.
+  if(plain(s.detail.contour)){
+    s.detail.localContours??=s.detail.contour
+    delete s.detail.contour
+  }
+  if('localContours' in s.detail)checkContour(s.detail.localContours)
+  if('proportions' in s.detail)checkProportions(s.detail.proportions)
   if('muscleDefinition' in s.detail){
     const v=s.detail.muscleDefinition
     if(!Number.isFinite(v)||v<0||v>100)throw Error('Invalid muscle definition')
@@ -279,7 +292,10 @@ export function normalizeProject(input,library){
   s.name=s.name.trim().slice(0,80)||base.name
   if(!Object.hasOwn(engine==='momentum'?momentumPoses:poses,s.pose))s.pose=base.pose
   if(!['nocturne','sand','daylight','graphite','softbox'].includes(s.look.light))s.look.light='nocturne'
-  if(!['clay','wire','rig','studio'].includes(s.look.shade))s.look.shade='studio'
+  checkPipelines(s.look)
+  for(const key of ['animeFace','drawingFit','calibrateDrawings','sideArmPose']){
+    if(typeof s.look[key]!=='boolean')delete s.look[key]
+  }
   if(source.clothing!==undefined)s.look.clothing=source.clothing!==false
   if(source.engine==null&&!source.ranges&&Object.hasOwn(presets,key)){
     // Legacy prototypes incorrectly used every preset input as a lock.
@@ -313,7 +329,7 @@ export function normalizeProject(input,library){
     else if(!slots.includes(slot))throw Error('Invalid attachment reference')
   }
   validateRig(s)
-  for(const slot of referenceSlots)if(s.attachments[slot])validateReference(s.attachments[slot])
+  for(const slot of referenceSlots)if(s.attachments[slot])validateReference(s.attachments[slot],slot)
   if(s.look.hair==='studio'||s.look.groom)validateGroom(s.look.groom,!!s.attachments.groom,{project:true})
   if(s.look.hair==='studio'&&retiredCut(s.look.groom.cut))s.look.hair='none'
   return s
@@ -492,7 +508,13 @@ export function checkedFace(row){
 export function checkedRecipe(row){
   // Reuse the editor's existing decoders for controls and the fixed-size
   // pigment map. No recursive collections or attachment references.
-  return captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
+  const face=captureFace(normalizeProject({engine:'epic',preset:'neutral',head:row.head,look:{...row.look,...row.lighting}}))
+  if(row.recommendedFill===undefined)delete face.recommendedFill
+  else{
+    if(!isFillPipeline(row.recommendedFill))throw Error('Invalid face render pipeline.')
+    face.recommendedFill=row.recommendedFill
+  }
+  return face
 }
 export async function listFaces(){
   const rows=await tx('assets','readonly',t=>t.getAll(IDBKeyRange.bound('face:','face:~')))

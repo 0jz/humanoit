@@ -29,6 +29,8 @@ licenses/SeparableSSS.txt
 licenses/Unreal-Engine.txt
 licenses/index.html
 studio/micro-normal.bin
+thumbs/bodies/anime.webp
+thumbs/faces/anime.webp
 thumbs/faces/neutral.webp
 thumbs/faces/sora-05.webp
 thumbs/features/eye-01.webp

@@ -370,9 +370,15 @@ const surface=/* glsl */`
   float compression=smoothstep(.023,.21,shortening);
   float draw=smoothstep(.005,.7,elongation);
   vec2 yarnUV=clothUV*vec2(50.,61.)*g_weaveTiling;
+  // A second output for renderers that shade broad areas of colour.
+  // Keep the cut's map, print and vertex paint. Thread relief, wear
+  // and specular finishes continue to affect the physical output only.
+  vec3 clothPigment=diffuseColor.rgb;
+  float clothRoughness=roughnessFactor;
   float relieved=g_weaveNormalStrength*(1.+draw*g_tensionNormalBoost);
   #ifdef CLOTH_TWILL
     ${twillSurface}
+    clothPigment=mix(clothPigment,g_stripeColor,stripe);
   #elif defined(CLOTH_COUTURE)
     #ifdef CLOTH_INTERLOCK
     // Compact cotton jersey. Resolve opposing loops up close, then fade
@@ -431,6 +437,7 @@ const surface=/* glsl */`
       float edge=abs(hem-g_woolStripeOffset+.63*(yarn.b-.65))-.5*g_woolStripeWidth;
       diffuseColor.rgb=mix(diffuseColor.rgb,g_woolStripeColor,1.-smoothstep(-aa,aa,edge));
     }
+    clothPigment=diffuseColor.rgb;
     diffuseColor.rgb*=max(.12,fibers);
     float nap=g_woolFuzz*(.68+.58*yarn.a)*grazing*grazing;
     diffuseColor.rgb+=nap*(.046+.30*sqrt(diffuseColor.rgb));
@@ -468,6 +475,7 @@ const surface=/* glsl */`
     float stripe=1.-smoothstep(-aa,aa,border);
     float stitch=1.-smoothstep(.3,.3+aa,abs(h-1.4));
     float thread=.5+.5*cos(2180.*vFabricUV.x)*clothResolved(vFabricUV*347.);
+    clothPigment=mix(clothPigment,g_stripeColor,stripe);
     diffuseColor.rgb=mix(diffuseColor.rgb,g_stripeColor,clamp(stripe+.45*stitch*thread,0.,1.));
   }
   #endif
@@ -480,9 +488,17 @@ const surface=/* glsl */`
     diffuseColor.rgb*=1.-.11*lip-.53*line-.29*piping;
     slope.y+=.14*line-.16*piping;
   }
-  if(g_colorMapSet)diffuseColor.rgb*=texture2D(g_colorMap,mapUV).rgb;
+  if(g_colorMapSet){
+    vec3 printColor=texture2D(g_colorMap,mapUV).rgb;
+    clothPigment*=printColor;
+    diffuseColor.rgb*=printColor;
+  }
   if(g_opacityMapSet)diffuseColor.a*=texture2D(g_opacityMap,mapUV).r;
-  if(g_roughnessMapSet)roughnessFactor*=texture2D(g_roughnessMap,mapUV).r;
+  if(g_roughnessMapSet){
+    float finish=texture2D(g_roughnessMap,mapUV).r;
+    clothRoughness*=finish;
+    roughnessFactor*=finish;
+  }
   vec2 restSlope=vec2(0.);
   if(g_baseWrinkleMapSet)restSlope=texture2D(g_baseWrinkleMap,mapUV).xy*2.-1.;
   float tuck=0.;
@@ -767,6 +783,12 @@ const overlays=/* glsl */`
   }
 `
 export function installFabric(shader,uniforms,fields,options){
+  // Optional inputs for a viewport lighting model. The renderer needs
+  // no knowledge of fabric types, library IDs, or diagnostic modes.
+  shader.surfaceInputs={
+    pigment:'clothPigment',roughness:'clothRoughness',
+    access:'clothAccess',lit:'g_diagnostic==0'
+  }
   Object.assign(shader.uniforms,uniforms)
   shader.vertexShader=varyings+`
     #ifdef CLOTH_TWILL
@@ -813,5 +835,10 @@ export function installFabric(shader,uniforms,fields,options){
       #endif
       if(g_kind==FAB_HOSIERY||g_kind==FAB_SILK)material.specularColor*=.73-.4*vFabricRegion.x;
     `)
-    .replace('#include <opaque_fragment>',overlays+'\n#include <opaque_fragment>')
+    .replace('#include <opaque_fragment>',overlays+`
+      float clothAccess=1.-saturate(vOcclusion);
+      #ifdef CLOTH_LAYER_CONTACT
+        clothAccess*=1.-saturate(vLayerContact);
+      #endif
+      #include <opaque_fragment>`)
 }

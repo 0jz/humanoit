@@ -1,3 +1,5 @@
+import {shapeContour} from './contour.js'
+import {shapeProportions} from './proportions.js'
 import {displacement,poseTorso,shapeTorso} from './torso.js'
 import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
@@ -14,7 +16,8 @@ import {createPoser,loadPoseSkin,createBindCleanup} from '../posing/index.js'
 import {normals} from '../math/mesh.js'
 
 import {asianPreset} from '../survey/asian.js'
-export const presets=Object.freeze({asian:asianPreset})
+import {designInputs} from './design.js'
+export const presets=Object.freeze(designInputs({asian:asianPreset}))
 export {referenceAngles} from './stance.js'
 import {stanceSolver} from './stance.js'
 import {templates} from '../posing/templates.js'
@@ -32,12 +35,12 @@ export async function loadEpic(options={}){
   const digits=createExtremities(data)
   const solve=identityMixer(data,fitter,presets)
   const normal=new Float32Array(data.base.length)
-  let key='',rest,head,loadingHead,fitKey='',base,anatomyKey='',anatomy,digitKey,digitRest
+  let key='',rest,head,loadingHead,fitKey='',base,anatomyKey='',anatomy,digitKey,digitRest,contourKey,contourRest
   let native,loadingNative
   async function enableReference(){
     if(native)return native
     loadingNative??=import('./native.js').then(mod=>mod.createNativeBody(data,{shape:fitter,rangeFor:ranges})).then(mod=>{
-      native=mod;key=fitKey=anatomyKey=digitKey='';return mod
+      native=mod;key=fitKey=anatomyKey=digitKey=contourKey='';return mod
     }).catch(err=>{loadingNative=null;throw err})
     return loadingNative
   }
@@ -64,9 +67,10 @@ export async function loadEpic(options={}){
     // but rebuild the sculpt and pose without the temporary equilibrium.
     const preview=options.measurementPreview
     const neckFit=options.head?.neckFit
-    const shapeKey=JSON.stringify([identity,options.detail,options.clean,!!preview,neckFit])
+    const {proportions,localContours,...sculpt}=options.detail??{}
+    const shapeKey=JSON.stringify([identity,sculpt,options.clean,!!preview,neckFit])
     if(anatomyKey!==shapeKey){
-      const {breasts,glutes,...detail}=options.detail??{}
+      const {breasts,glutes,...detail}=sculpt
       // A measurement changes the native shape under a fixed sculpt. Keep
       // offsets relative to that shape, never to the previous drag sample.
       const direct=preview&&!detail.sections&&!(options.clean??!reference)&&(breasts||glutes)
@@ -103,15 +107,21 @@ export async function loadEpic(options={}){
     // overrides of mirrored values. Gestures and raised nail plates use the
     // current settings below without invalidating the fitted skin.
     const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
-    const sculptKey=JSON.stringify([shapeKey,digitShape])
+    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions])
     if(sculptKey!==digitKey){
       digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
+      digitRest=shapeProportions(data,digitRest,proportions)
       digitKey=sculptKey
     }
+    const profileKey=JSON.stringify([sculptKey,localContours])
+    if(profileKey!==contourKey){
+      contourRest=shapeContour(data,digitRest,localContours)
+      contourKey=profileKey
+    }
     const facePreview=options.posePreview?.face
-    const cache=JSON.stringify([sculptKey,options.head,!!options.inspectTeeth,!!facePreview])
+    const cache=JSON.stringify([profileKey,options.head,!!options.inspectTeeth,!!facePreview])
     if(cache!==key){
-      rest=digitRest
+      rest=contourRest
       if(head&&options.head)rest=head.apply(rest,options.head,!!options.inspectTeeth,facePreview)
       key=cache
     }
@@ -121,7 +131,7 @@ export async function loadEpic(options={}){
     if(preview)preview.skin=out.skin
     poseTorso(data,rest,out,preview??options.posePreview)
     const n=normals(out.positions,data.triangles,normal)
-    return {...out,seated:poseId==='sitting'&&(options.amount??1)>.99,digits:options.digits,head:rest.head,normals:n,restPositions:rest.positions,restJoints:rest.joints,restRotations:rest.rotations,
+    return {...out,seated:poseId==='sitting'&&(options.amount??1)>.99,digits:options.digits,head:rest.head,normals:n,restPositions:rest.positions,restBodyPositions:contourRest.positions,restJoints:rest.joints,restRotations:rest.rotations,
       shinDefinition:shinGain(options.detail),creatorValues:base.values,creatorSamples:base.samples,values:rest.values,samples:rest.samples,stature:rest.stature,raw:rest.raw,globals:rest.globals,rest}
   }
   if(options.native??(!options.bytes&&typeof window!=='undefined'))await enableReference()

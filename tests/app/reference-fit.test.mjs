@@ -9,6 +9,23 @@ import {normalizeProject,bundle,readProject} from '../../src/app/storage.js'
 import {applyParts} from '../../src/app/preset-parts.js'
 import {project} from '../../src/app/models.js'
 import {improvesOutline} from '../../src/app/auto-align/silhouette.js'
+import {drawingReferences} from '../../src/app/reference-data.js'
+
+test('reference fitting follows the sheet and explicit choice independently of the viewport fill',()=>{
+  const state=project('asian')
+  state.look.renderStyle='anime'
+  assert.equal(drawingReferences(state),false)
+  state.look.renderStyle='realistic'
+  state.attachments={referenceSide:{camera:{animeFit:true}}}
+  assert.equal(drawingReferences(state),true)
+  state.look.drawingFit=false
+  assert.equal(drawingReferences(state),false)
+  delete state.attachments
+  for(const value of [true,false]){
+    state.look.drawingFit=value
+    assert.equal(normalizeProject(state).look.drawingFit,value)
+  }
+})
 
 test('out-of-range measurement can return toward its bounds without jumping and survives refit',async()=>{
   const ctx={body:{controls:[{id:17}]},bounds:{17:{min:23,max:44}}}
