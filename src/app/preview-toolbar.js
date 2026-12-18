@@ -4,7 +4,7 @@ import {controlFinder} from './control-finder.js'
 import {referenceBoard} from './reference-board.js'
 import {activePipeline} from '../studio/preview-pipelines.js'
 import {previewStyle,previewStyles} from './preview-styles.js'
-import {changePipeline,pipelineDialog} from './pipeline-dialog.js'
+import {changePreviewMode,pipelineDialog} from './pipeline-dialog.js'
 import {$,attr,button,choose,div,icon,pressed,select,span,tool} from './ui.js'
 
 /**
@@ -97,11 +97,11 @@ export function previewToolbar(ctx,stage,viewport,host,rack){
   const percent=$('span',readout)
   const frame=tool('Scan','Fit view (F)',fit,'puck fit')
   const style=()=>previewStyle(ctx.s.look)
-  const changeStyle=id=>changePipeline(ctx,id)
+  const changeStyle=id=>changePreviewMode(ctx,id)
   const settings=attr(tool('SlidersHorizontal','Pipeline settings',()=>pipelineDialog(ctx),'pipeline-button'),{'aria-haspopup':'dialog'})
-  const mat=choose('Viewport material',previewStyles,style(),changeStyle,'material floating')
+  const mat=choose('Viewport mode',previewStyles,style(),changeStyle,'material floating')
   const buttons=Array.from(mat.children)
-  const compact=select('Preview style',previewStyles,style(),changeStyle,'material-select')
+  const compact=select('Preview mode',previewStyles,style(),changeStyle,'material-select')
   const picker=$('select',compact)
   mat.append(compact)
   const toggle=attr(button('References',references.openOrClose,'Image','ref-toggle'),{'aria-label':'References'})

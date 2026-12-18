@@ -1,5 +1,5 @@
 import {smooth} from '../math/mesh.js'
-import {animeFields} from './preview-pipelines.js'
+import {animeFields} from './preview-fields.js'
 
 // The schema is shared by the settings dialog, saved projects and the
 // standalone animated head. Use radians for angles and [0,1] for gains.
@@ -153,14 +153,7 @@ vec3 animeKey(){
 }
 `
 
-export const animeLightingGLSL=`
-${animeKeyGLSL}
-uniform float animeShadow,animeSoftness,animeWarmth,animeInk,animeHighlight,animeRelief;
-uniform float animeBands,animeDetailInk,animeFaceLight;
-uniform bool animeHead;
-uniform mat4 animeViewToHead;
-uniform float animeJawOpen;
-
+const backGLSL=`
 // Narrow the broad curvature signal along the spine and the inner
 // margins of the shoulder blades. The guide follows material coordinates
 // as the pose changes. Flat areas without a measured hollow stay unmarked.
@@ -188,7 +181,9 @@ vec2 animeBackRelief(vec3 form,float cavity,float dorsum){
   float bias=.042+mix(-.197,.16,smoothstep(1.194,1.253,form.y))*flank;
   return vec2(bias*dorsum-.53*hollow,hollow);
 }
+`
 
+export const animeOutlineGLSL=`
 // A constant Fresnel threshold produces oversized strokes on flat folds
 // and a broken line on fingers. Estimate the radius normal to the edge,
 // then convert a screen-space stroke into a local facing threshold.
@@ -208,15 +203,43 @@ float animeOutline(vec3 n,vec3 eye,vec3 position){
   float convex=-dot(across,gradient)/max(length(gradient),.0001);
   return coverage*smoothstep(.06,.58,convex)*smoothstep(0.,.12,angle)*smoothstep(0.,.25,animeInk);
 }
+`
 
+// Every surface gets the same directional light and shadow strength.
+// Each material family decides where the bands fall and what colour to
+// use for the shadow. Neither the camera nor the pose steers the key.
+export const animePaletteGLSL=`
+${animeKeyGLSL}
+uniform float animeShadow,animeSoftness,animeWarmth,animeInk,animeHighlight;
+uniform float animeBands,animeDetailInk;
+vec3 animeDirect(){return mat3(viewMatrix)*animeKey();}
+vec3 animeCounter(){return mat3(viewMatrix)*(animeKey()*vec3(-1.,1.,-1.));}
+// A neutral midpoint preserves blonde, auburn and dyed roots. Both
+// swept combs and bundled grooms follow the same warmth adjustment.
+vec3 animeHairTint(){
+  return mix(vec3(.27,.305,.46),vec3(.47,.315,.255),animeWarmth);
+}
+vec3 animePalette(vec3 day,vec3 tint,float shade){
+  // At maximum strength use two shadow layers. Linear extrapolation
+  // past the default would clip individual colour channels to black.
+  vec3 layer=mix(vec3(1.),tint,shade);
+  vec3 color=day*mix(vec3(1.),layer,min(1.,2.*animeShadow));
+  return color*mix(vec3(1.),layer,max(0.,2.*animeShadow-1.));
+}
+`
+
+export const animeSurfaceGLSL=`
+${animePaletteGLSL}
+${animeOutlineGLSL}
+`
+
+export const animeLightingGLSL=`
+${animeSurfaceGLSL}
+uniform float animeRelief,animeFaceLight;
 vec3 animeLight(vec3 guide,vec3 eye,vec3 base,float cloth,float occlusion,float fill,float dorsum,vec2 form){
-  vec3 world=animeKey();
-  vec3 light=mat3(viewMatrix)*world;
-  // A softer counterlight keeps the reverse of a turnaround readable.
-  // Both lobes are fixed in the studio, in the same plane as the key.
-  vec3 counter=mat3(viewMatrix)*(world*vec3(-1.,1.,-1.));
+  vec3 light=animeDirect();
   float mainLight=dot(guide,light);
-  float backLight=.83*dot(guide,counter);
+  float backLight=.83*dot(guide,animeCounter());
   // A hard switch between the two lights leaves a dark stripe down a
   // cylindrical limb. Round their meeting point on skin, retaining the
   // tighter falloff that defines the folds of the matte fabric.
@@ -248,11 +271,8 @@ vec3 animeLight(vec3 guide,vec3 eye,vec3 base,float cloth,float occlusion,float 
   // Keep the hue of the shadow edge independent of its softness.
   vec3 lit=base*mix(vec3(1.162,1.493,1.544),vec3(1.009,1.075,1.166),cloth);
   vec3 tint=mix(vec3(.62,.62,.65),vec3(.764,.352,.306),animeWarmth);
-  // Apply up to two layers of shadow. Linear extrapolation past the
-  // default strength would clip red skin shadows to black at 100%.
-  vec3 layer=mix(vec3(1.),mix(tint,mix(vec3(.56,.536,.683),vec3(.625,.555,.635),dorsum),cloth),shade);
-  vec3 color=lit*mix(vec3(1.),layer,min(1.,animeShadow*2.));
-  color*=mix(vec3(1.),layer,max(0.,animeShadow*2.-1.));
+  vec3 fabricTint=mix(vec3(.56,.536,.683),vec3(.625,.555,.635),dorsum);
+  vec3 color=animePalette(lit,mix(tint,fabricTint,cloth),shade);
   float edge=1.-smoothstep(.02,.05+spread,abs(boundary));
   color*=1.-vec3(.0,.05,.06)*animeWarmth*edge*animeShadow*2.*(1.-cloth);
 
@@ -265,7 +285,10 @@ vec3 animeLight(vec3 guide,vec3 eye,vec3 base,float cloth,float occlusion,float 
   color=mix(color,vec3(1.,.975,.94),highlight*animeHighlight*mix(.32,.17,cloth)*(1.-.48*dorsum));
   return max(color,vec3(0.));
 }
-
+${backGLSL}
+uniform bool animeHead;
+uniform mat4 animeViewToHead;
+uniform float animeJawOpen;
 // At the neck seam both meshes use the same normal and the same soft
 // palette. Hard bands on the tendons would form a fork below the chin.
 vec3 animeThroat(vec3 base,float light,float contact){

@@ -6,6 +6,14 @@ export const angles=['Front','Side','Back']
 export const faceAngles=['Front','Left','Right']
 export const slot=(angle,face=false)=>(face?'faceReference':'reference')+angle
 export const referenceSlots=[...angles.map(a=>slot(a)),...faceAngles.map(a=>slot(a,true))]
+// Older fitted sheets carry their own camera or alternate gesture. Use
+// that evidence to recognize them, independently of viewport lighting.
+export function drawingReferences({look,attachments}){
+  return look.drawingFit??(look.calibrateDrawings!=null||angles.some(angle=>{
+    const ref=attachments?.[slot(angle)]
+    return !!(ref?.camera?.animeFit||ref?.armPose)
+  }))
+}
 // Face image origins are relative to the head joint, in metres. The centre
 // stays put as the user adjusts the jaw, lips and other facial features.
 export const faceFrame=.3

@@ -1,5 +1,8 @@
 import {updateAnimeUniforms} from './anime-lighting.js'
 import {animeAttachment} from '../portrait/anime.js'
+import {animeHair} from '../portrait/anime-hair.js'
+import {eyeAccessories} from '../portrait/anime-accessories.js'
+import {garmentMeshes} from './garment-meshes.js'
 import {neckSurface} from '../portrait/anime-neck.js'
 import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail} from '../extremities/foot-detail.js'
@@ -82,7 +85,7 @@ export async function createFigure(body) {
   // Keep simulation, picking and sculpting on welded points. Only expand the
   // render mesh at UV seams for materials that sample the texture tiles.
   const contact=contactSurface(),tips=createToeRefinement(body),neck=neckSurface()
-  let anime
+  let anime,illustratedHair,eyewear
   let first=true,preview,current,split,patch,mapped=geometry,slotUVs=false
   function show(source){
     mapped=contact.update(source,patch)
@@ -148,12 +151,14 @@ export async function createFigure(body) {
     const trimmed=mesh.geometry
     mesh.geometry=mapped
     anime.group.visible=false
-    portrait.group.visible=true
+    portrait.face.visible=true
+    illustratedHair.present(false)
     try{return collect()}
     finally{
       mesh.geometry=trimmed
       anime.group.visible=true
-      portrait.group.visible=false
+      portrait.face.visible=false
+      illustratedHair.present(true)
     }
   }
   function setSurface(m){
@@ -219,10 +224,12 @@ export async function createFigure(body) {
       else normals(detailPositions,body.triangles,detailNormals)
       m={...m,positions:detailPositions,normals:detailNormals}
     }
-    const custom=look.renderStyle==='anime'&&look.animeFace===true&&look.shade==='studio'&&m.head&&m.restPositions&&m.restJoints&&m.restRotations
+    const custom=portrait&&look.renderStyle==='anime'&&look.animeFace===true&&look.shade==='studio'&&m.head&&m.restPositions&&m.restJoints&&m.restRotations
     if(custom){
       if(!anime){
         anime=animeAttachment(body)
+        illustratedHair=animeHair(body,portrait,studio,anime)
+        eyewear=eyeAccessories(anime)
         group.add(anime.group)
         // The alternate Side mesh shares this material with the live figure.
         surface.material.onBeforeRender=(_,scene,camera)=>anime.projectChin(surface.uniforms,camera)
@@ -247,9 +254,11 @@ export async function createFigure(body) {
     const mode=look.shade==='rig'?'clay':look.shade
     const frame=body.engine==='epic'?-m.values[28]*.5:m.values.frame*.01
     const covered=look.showHair===false||dressed&&look.head&&look.head!=='none'
-    const dirty=portrait?.update(m,{...look,mode,frame,hair:covered?'none':look.hair,skin:new T.Color(look.skin),hairColor:new T.Color(look.hairColor)})
-    if(portrait)portrait.group.visible=!custom&&mode!=='wire'
+    const options=portrait&&{...look,mode,frame,hair:covered?'none':look.hair,skin:new T.Color(look.skin),hairColor:new T.Color(look.hairColor)}
+    const dirty=portrait?.update(m,options)
+    if(portrait)portrait.face.visible=!custom
     studio?.update(m,look,!covered&&mode!=='wire')
+    illustratedHair?.update(m,options)
     // The material switch can disable the source maps. Slot selection still needs both UV tiles.
     slotUVs=look.creatorMaterials?.enabled===true
     surface.update(look,dirty||first?portrait?.tint:null,!!custom)
@@ -282,7 +291,7 @@ export async function createFigure(body) {
     recolorFingerNails(mesh,view)
   }
   function dispose(){
-    neck.dispose();anime?.dispose()
+    neck.dispose();illustratedHair?.dispose();anime?.dispose()
     strandShadows?.dispose()
     tips.dispose();patch=null
     detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
@@ -290,6 +299,9 @@ export async function createFigure(body) {
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }
   return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,
+    preparePortraitFit(){
+      if(anime?.group.visible)return eyewear(garmentMeshes(group,current.preview,'eyes'),current.restPositions)
+    },
     get animeFaceActive(){return anime?.group.visible===true},
     update,previewSurface,updatePolish,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
 }

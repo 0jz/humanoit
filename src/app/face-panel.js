@@ -167,7 +167,7 @@ export function headPanel(ctx){
     if(anime){
       const supported=['blink','blinkL','blinkR','squint','browRaise','smile','purse','jawOpen']
       return div('param-body',div('pad stack',titleRow('Anime face rig'),presets,target.root,ctx.eyes.control,
-        info('Studio previews the illustrated head. Switch to Realistic to see the underlying Creator face.')),
+        info('These expressions drive the illustrated face in Full view.')),
         grouped(head.expressions.filter(c=>supported.includes(c.id)),c=>component(ctx,c,s=>s.head.expression),4))
     }
     const anatomySetup=info(web&&!nativePack()?'Add Facial anatomy to the selected folder or open the editor with Companion.':'Facial anatomy is required for upper-face tissue simulation.')

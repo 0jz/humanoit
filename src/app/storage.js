@@ -291,7 +291,7 @@ export function normalizeProject(input,library){
   if(!Object.hasOwn(engine==='momentum'?momentumPoses:poses,s.pose))s.pose=base.pose
   if(!['nocturne','sand','daylight','graphite','softbox'].includes(s.look.light))s.look.light='nocturne'
   checkPipelines(s.look)
-  for(const key of ['animeFace','calibrateDrawings','sideArmPose']){
+  for(const key of ['animeFace','drawingFit','calibrateDrawings','sideArmPose']){
     if(typeof s.look[key]!=='boolean')delete s.look[key]
   }
   if(source.clothing!==undefined)s.look.clothing=source.clothing!==false

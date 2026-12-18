@@ -1,3 +1,4 @@
+import {materialVariants} from '../studio/material-variants.js'
 import * as T from 'three'
 import {N,stride} from './curves.js'
 import {densityGrid} from './locks/optics.js'
@@ -196,23 +197,17 @@ const lights=T.ShaderChunk.lights_fragment_begin.replace(directional,`${directio
   #endif
 `)
 
-function shadowMaterial(source,uniforms,inactive){
-  const material=source.clone()
-  material.customProgramCacheKey=()=>source.customProgramCacheKey()+'-strand-shadow'+inactive
-  material.onBeforeCompile=(shader,renderer)=>{
-    source.onBeforeCompile(shader,renderer)
-    if(inactive==='layers')shader.fragmentShader=shader.fragmentShader.replace('uniform float customBlend;','const float customBlend=0.;')
-    if(inactive==='makeup')shader.fragmentShader=shader.fragmentShader.replace('uniform bool makeupOn;','const bool makeupOn=false;')
-    Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=vertex+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
-      vStrandLight=strandVisibility(mvPosition.xyz,transformedNormal);`)
-    shader.fragmentShader=visibility+shader.fragmentShader
-      .replace('#include <lights_fragment_begin>',lights)
-      .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
-        reflectedLight.indirectDiffuse*=vStrandLight.z;
-        reflectedLight.indirectSpecular*=vStrandLight.z;`)
-  }
-  return material
+function shadowShader(shader,uniforms,inactive){
+  if(inactive==='strand-shadow-layers')shader.fragmentShader=shader.fragmentShader.replace('uniform float customBlend;','const float customBlend=0.;')
+  if(inactive==='strand-shadow-makeup')shader.fragmentShader=shader.fragmentShader.replace('uniform bool makeupOn;','const bool makeupOn=false;')
+  Object.assign(shader.uniforms,uniforms)
+  shader.vertexShader=vertex+shader.vertexShader.replace('#include <project_vertex>',`#include <project_vertex>
+    vStrandLight=strandVisibility(mvPosition.xyz,transformedNormal);`)
+  shader.fragmentShader=visibility+shader.fragmentShader
+    .replace('#include <lights_fragment_begin>',lights)
+    .replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+      reflectedLight.indirectDiffuse*=vStrandLight.z;
+      reflectedLight.indirectSpecular*=vStrandLight.z;`)
 }
 
 // Use private draw materials for this figure. The originals can be shared by
@@ -224,8 +219,8 @@ export function createStrandShadows(group,studio,surface){
     strandGrid:{value:new T.Vector4()},
     strandDensity:{value:null}
   }
-  const originals=new Map(),receivers=new Map()
-  let frame=0,moving,lastFit,lastVersion,lastOffsets,offsetVersion,lastSlots,textureLimit
+  const variants=materialVariants((shader,key)=>shadowShader(shader,uniforms,key))
+  let moving,lastFit,lastVersion,lastOffsets,offsetVersion,lastSlots,textureLimit
   function density(view){
     const {mesh,motion}=view,u=mesh.material.uniforms
     const mode=u.offsetMode.value
@@ -251,56 +246,28 @@ export function createStrandShadows(group,studio,surface){
     }
   }
   function receiver(source){
-    if(!source?.isMeshStandardMaterial||!source.visible)return source
     // Studio skin uses 15 texture units. A jewelry mask can take the last
     // one. Compile out a disabled feature or preserve a fully occupied skin.
     let inactive=''
     if(textureLimit<=16&&source.defines?.JEWELRY_SLOTS){
-      if(source!==surface?.material)return source
-      if(!surface.uniforms.customBlend.value)inactive='layers'
-      else if(!surface.uniforms.makeupOn.value)inactive='makeup'
-      else return source
+      if(source!==surface?.material)return null
+      if(!surface.uniforms.customBlend.value)inactive='-layers'
+      else if(!surface.uniforms.makeupOn.value)inactive='-makeup'
+      else return null
     }
-    let entry=receivers.get(source)
-    if(entry?.inactive!==inactive){
-      entry?.material.dispose()
-      entry={material:shadowMaterial(source,uniforms,inactive),inactive}
-      receivers.set(source,entry)
-    }
-    if(entry.frame===frame)return entry.material
-    const material=entry.material
-    material.copy(source)
-    // MeshStandardMaterial.copy resets defines and omits custom attributes.
-    material.defines=source.defines
-    material.defaultAttributeValues=source.defaultAttributeValues
-    material.onBeforeRender=source.onBeforeRender
-    if(entry.version!==source.version)material.needsUpdate=true
-    entry.version=source.version
-    entry.frame=frame
-    return material
+    return 'strand-shadow'+inactive
   }
   function bind(mesh){
-    if(!mesh.isMesh||!mesh.receiveShadow)return
-    const source=mesh.material
-    const material=Array.isArray(source)?source.map(receiver):receiver(source)
-    if(material===source)return
-    originals.set(mesh,source)
-    mesh.material=material
-  }
-  function restore(){
-    for(const [mesh,source] of originals)mesh.material=source
-    originals.clear()
+    if(mesh.isMesh&&mesh.receiveShadow)variants.bind(mesh,receiver)
   }
   function dispose(){
-    restore()
-    for(const {material} of receivers.values())material.dispose()
-    receivers.clear()
+    variants.dispose()
     uniforms.strandDensity.value=null
     moving?.texture.dispose()
     moving=lastFit=lastOffsets=lastSlots=null
   }
   function prepare(renderer,camera){
-    if(originals.size)restore()
+    variants.begin()
     const view=studio.view,mesh=view?.mesh
     if(!renderer.shadowMap.enabled||!mesh?.material.defines?.FINE_STRANDS||view.suspended||!group.visible||
        !mesh.material.visible||!camera.layers.test(mesh.layers))return dispose()
@@ -310,12 +277,8 @@ export function createStrandShadows(group,studio,surface){
     textureLimit=renderer.capabilities.maxTextures
     uniforms.viewToStrand.value.copy(mesh.matrixWorld).invert().multiply(camera.matrixWorld)
     density(view)
-    frame++
     group.traverseVisible(bind)
-    for(const [source,entry] of receivers)if(entry.frame!==frame){
-      entry.material.dispose()
-      receivers.delete(source)
-    }
+    variants.sweep()
   }
-  return {prepare,restore,dispose}
+  return {prepare,restore:variants.restore,dispose}
 }

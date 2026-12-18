@@ -114,7 +114,7 @@ export function referenceOutline(ctx,pairs,inspect){
     panel.hidden=false;pressed(toggle,true)
     update()
   }
-  const styleKey=()=>[ctx.s.look.renderStyle,ctx.s.look.animeFace,ctx.s.look.shade].join('/')
+  const styleKey=()=>[ctx.s.look.renderStyle,ctx.s.look.animeFace,ctx.s.look.shade,ctx.s.look.drawingFit].join('/')
   // A disabled but available pose can still be compared in Fit details.
   const sidePose=()=>sideArmPoseAvailable(ctx)?!!referenceArmPose(ctx.s):null
   function update(){

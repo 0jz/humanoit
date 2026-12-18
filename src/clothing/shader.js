@@ -1,3 +1,4 @@
+import {materialSource} from '../studio/material-variants.js'
 import {packImage} from '../platform/pack-reader.js'
 import {nightDesigns} from './night.js'
 import {surfaceProfile} from './night-surface.js'
@@ -22,7 +23,7 @@ const stockingFolds='/stockings/stocking-folds.png'
 const allFields=new Map(shaderOptions.flatMap(([id])=>materialFields(id,2)).map(f=>[f.key,f]))
 const diagnostics=['none','strain','contact','damage']
 
-export function garmentUniforms(material){return owners.get(material)?.uniforms}
+export function garmentUniforms(material){return owners.get(materialSource(material))?.uniforms}
 
 // Fitted preview only. Keep the two lightweight packing variants between
 // grabs. Neither draws while settled and neither is part of the export.

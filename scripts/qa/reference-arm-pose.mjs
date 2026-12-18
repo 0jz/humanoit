@@ -1,6 +1,7 @@
 // New browser profile, synthetic reference, and a sparse arm/finger override.
 import {chromium} from 'playwright-core'
 import assert from 'node:assert/strict'
+import {viewportControls} from './material-mode.mjs'
 
 const browser=await chromium.launch({channel:'chrome'})
 try{
@@ -94,10 +95,22 @@ try{
     if(!humanoit.stage.figure.mesh.geometry.attributes.uv)throw Error('Expected UV seams')
   })
   await check(true)
-  for(const mode of ['rig','wire','clay','anime-studio','studio','anime-studio']){
-    await page.locator('.material button[data-id='+mode+']').click()
-    await check(mode!=='studio')
+  const {selectMode,selectFill}=viewportControls(page)
+  for(const mode of ['Rig','Wireframe','Clay','Full']){
+    await selectMode(mode)
+    await check(true)
   }
+  const type=page.getByLabel('Reference type',{exact:true})
+  const calibration=page.getByRole('button',{name:'Calibrate drawing views',exact:true})
+  assert.equal(await type.inputValue(),'drawings')
+  await selectFill('Realistic');await check(true)
+  await type.selectOption('photos');await check(false)
+  assert(await calibration.isHidden())
+  await type.selectOption('drawings');await check(true)
+  await calibration.click()
+  assert.equal(await page.evaluate(()=>humanoit.s.look.calibrateDrawings),false)
+  await calibration.click()
+  await selectFill('Anime');await check(true)
   await page.setViewportSize({width:320,height:640})
   await toggle.click();await check(false)
   await toggle.click();await check(true)

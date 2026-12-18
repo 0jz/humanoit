@@ -193,5 +193,5 @@ export function createAnimeEyes(depth){
     group.clear()
   }
   update()
-  return {group,update,dispose}
+  return {group,update,dispose,level}
 }

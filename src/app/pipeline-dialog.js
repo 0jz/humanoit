@@ -1,38 +1,51 @@
-import {activePipeline,pipelineValues,setPipelineValues} from '../studio/preview-pipelines.js'
-import {previewStyle,previewStyles,setPreviewStyle} from './preview-styles.js'
+import {activePipeline,fillPipeline,previewMode,selectFillPipeline,pipelineValues,setPipelineValues} from '../studio/preview-pipelines.js'
+import {previewStyle,fillChoices,setPreviewStyle} from './preview-styles.js'
 import {$,attr,button,div,h,icon,info,row,select,slider,span,titleRow,toggle} from './ui.js'
 
-export function changePipeline(ctx,value){
+export function changePreviewMode(ctx,value){
   if(previewStyle(ctx.s.look)===value)return
   ctx.edit(s=>setPreviewStyle(s.look,value),'commit',{panel:true})
 }
 
-// Mount the same project picker in Viewport and Scene. Keep application
-// preference edits separate from the project's immediate preview choice.
-export function pipelinePicker(ctx,watch){
-  const list=select('Render pipeline',previewStyles,previewStyle(ctx.s.look),id=>changePipeline(ctx,id))
-  const buttonEl=button('Settings',()=>pipelineDialog(ctx),'SlidersHorizontal','secondary')
+// Both viewport surfaces use the same renderer picker. In the application
+// dialog the draft belongs to the surrounding Save / Cancel transaction.
+export function pipelinePicker(ctx,watch,session){
+  const read=()=>session?.draft.fill??ctx.s.look
+  function edit(write){
+    if(!session)return ctx.edit(s=>write(s.look),'commit',{panel:true})
+    const next=structuredClone(read())
+    write(next)
+    session.change('fill',next)
+    sync()
+  }
+  const label='Fill render pipeline'
+  const list=select(label,fillChoices,fillPipeline(read()).id,id=>edit(look=>selectFillPipeline(look,id)))
+  const buttonEl=button('Settings',()=>pipelineDialog(ctx,session?{read,edit}:null),'SlidersHorizontal','secondary')
   buttonEl.setAttribute('aria-haspopup','dialog')
+  const face=toggle('Anime face rig',read().animeFace===true,v=>edit(look=>{look.animeFace=v}))
+  const hint=info('Switch to Full to preview this renderer and adjust its settings.')
   const field=$('select',list)
   function sync(){
-    const p=activePipeline(ctx.s.look)
-    if(field.value!==p.value)field.value=p.value
-    const label=p.label+' settings'
-    if(buttonEl.title!==label){
-      buttonEl.title=label
-      buttonEl.setAttribute('aria-label',label)
-    }
+    const look=read(),p=fillPipeline(look)
+    if(field.value!==p.id)field.value=p.id
+    const title=p.label+' settings'
+    if(buttonEl.title!==title)attr(buttonEl,{title,'aria-label':title})
+    face.hidden=p.id!=='anime'||!ctx.body.head
+    $('input',face).checked=!!look.animeFace
+    buttonEl.disabled=!session&&previewMode(look).id!=='studio'
+    hint.hidden=!buttonEl.disabled
   }
   watch(sync)
-  return div('pipeline-picker',titleRow('Render pipeline'),div('split',list,buttonEl))
+  return div('pipeline-picker',titleRow(label),div('split',list,buttonEl),face,hint)
 }
 
-export function pipelineDialog(ctx){
-  const p=activePipeline(ctx.s.look)
-  const values=pipelineValues(p,ctx.s.look),draft={...values}
-  const hasFace=ctx.stage.figure.animeFaceActive||ctx.stage.reference?.figure.animeFaceActive
+export function pipelineDialog(ctx,session){
+  const look=session?.read()??ctx.s.look
+  const p=session?fillPipeline(look):activePipeline(look)
+  const values=pipelineValues(p,look),draft={...values}
+  const hasFace=session?look.animeFace&&ctx.body.head:ctx.stage.figure.animeFaceActive||ctx.stage.reference?.figure.animeFaceActive
   const unavailable=f=>f.requiresAnimeFace&&!hasFace
-  const faceHint='Enable Anime face rig in Body → Params to adjust Face shading.'
+  const faceHint='Enable Anime face rig in Viewport settings → Advanced to adjust face shading.'
   const refresh=[]
   const controls={watch(fn){refresh.push(fn);fn()}}
   let live=false
@@ -49,6 +62,7 @@ export function pipelineDialog(ctx){
     ctx.guides?.paint()
   }
   function preview(){
+    if(session)return
     live=true
     ctx.stage.previewPipeline({id:p.id,settings:draft})
     ctx.guides?.paint()
@@ -83,7 +97,9 @@ export function pipelineDialog(ctx){
     const changed=p.fields.some(f=>draft[f.id]!==values[f.id])
     discard()
     close()
-    if(changed)ctx.edit(s=>setPipelineValues(s.look,p,draft))
+    if(!changed)return
+    if(session)session.edit(look=>setPipelineValues(look,p,draft))
+    else ctx.edit(s=>setPipelineValues(s.look,p,draft))
   }
   const description=p.fields.some(unavailable)?p.description+' '+faceHint:p.description
   main.append(info(description),div('pipeline-fields',p.fields.map(field)),

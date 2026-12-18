@@ -7,6 +7,7 @@ import {poseTorso} from '../epic/torso.js'
 import {normals} from '../math/mesh.js'
 import {animeGuidePass} from '../studio/anime-lighting.js'
 import {calculate} from './models.js'
+import {drawingReferences} from './reference-data.js'
 
 function standing(s){
   return s.pose==='relaxed'&&s.amount===100&&!s.poseOffsets&&s.poseGround==null&&
@@ -14,7 +15,7 @@ function standing(s){
 }
 
 export function referenceArmPose(s){
-  if(!standing(s)||s.look.renderStyle!=='anime'||s.look.sideArmPose===false)return null
+  if(!standing(s)||!drawingReferences(s)||s.look.sideArmPose===false)return null
   return s.attachments?.referenceSide?.armPose??null
 }
 
@@ -22,7 +23,7 @@ export function referenceArmPose(s){
 // the shared pose. Never display detached sleeves, jewelry or live handles.
 export function sideArmPoseAvailable(ctx){
   const {s,stage,model}=ctx
-  return s.engine==='epic'&&standing(s)&&!!model?.rest&&s.look.renderStyle==='anime'&&
+  return s.engine==='epic'&&standing(s)&&!!model?.rest&&drawingReferences(s)&&
     !!s.attachments.referenceSide?.armPose&&stage.model===model&&
     !ctx.motion?.active&&!ctx.motion?.dynamic&&!ctx.footLift?.active&&!ctx.bodyPreview&&
     ctx.tab!=='Pose'&&!(ctx.tab==='Hands'&&ctx.sub==='Pose')&&

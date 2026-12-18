@@ -1,4 +1,3 @@
-import {characterStyles} from './preview-styles.js'
 import {contourGroups} from '../epic/contour.js'
 import {proportions} from '../epic/proportions.js'
 import {sculptOffsets} from './sculpt-offsets.js'
@@ -71,37 +70,16 @@ function contourPanel(ctx){
     info('The surface curves between sections on both sides of the body. Positive values extend the chosen edge.')])
 }
 
-function characterStyle(ctx){
-  const anime=ctx.s.look.renderStyle==='anime'
-  const style=choose('Character style',characterStyles,anime?'anime':'realistic',
-    value=>ctx.edit(s=>{
-      s.look.renderStyle=value
-      s.look.shade='studio'
-    },'commit',{panel:true}))
-  const panel=div('pad',style)
-  if(anime&&ctx.body.head)panel.append(toggle('Anime face rig',ctx.s.look.animeFace===true,v=>ctx.edit(s=>{
-    s.look.animeFace=v
-    s.look.shade='studio'
-  },'commit',{panel:true})))
-  if(anime&&ctx.s.look.animeFace)panel.append(
-    info('Anime preview uses the fitted face rig. Realistic, Clay, Wire, Rig and native GLB or OBJ export use the Creator head.'),
-    button('Pose face',()=>ctx.switchTab('Face',false,'Expression'),'','secondary fill'))
-  if(ctx.fixed)return panel
-  if(anime)panel.append(
-    toggle('Calibrate drawing views',ctx.s.look.calibrateDrawings!==false,v=>ctx.edit(s=>{
-      s.look.calibrateDrawings=v
-    },'commit',{scene:false})),
-    info('References → Auto Align fits the body. Calibration also estimates cameras and can match a different arm pose in Side. Turn it off to keep the current views.'))
-  if(anime||ctx.s.detail.proportions||ctx.s.detail.localContours){
-    const controls=proportions.map(field=>{
-      const read=s=>s.detail.proportions?.[field.id]??0
-      return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
-        (s.detail.proportions??={})[field.id]=value
-      },phase),{saved:read,aria:'Proportions '+field.label})
-    })
-    controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions;delete s.detail.localContours},'commit',{panel:true}),'RotateCcw','secondary fill'))
-    panel.append(section(ctx,'Proportions',controls),contourPanel(ctx))
-  }
+function shapeControls(ctx){
+  const panel=div('pad')
+  const controls=proportions.map(field=>{
+    const read=s=>s.detail.proportions?.[field.id]??0
+    return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+      (s.detail.proportions??={})[field.id]=value
+    },phase),{saved:read,aria:'Proportions '+field.label})
+  })
+  controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions;delete s.detail.localContours},'commit',{panel:true}),'RotateCcw','secondary fill'))
+  panel.append(section(ctx,'Proportions',controls),contourPanel(ctx))
   return panel
 }
 
@@ -214,7 +192,8 @@ export function bodyParams(ctx){
       count.textContent=n+' pinned'+(ids.length>n?' · '+(ids.length-n)+' auto':'')
       clear.disabled=n===0
     })
-    panel.append(characterStyle(ctx),div('section-tools',count,clear,gear))
+    if(!ctx.fixed)panel.append(shapeControls(ctx))
+    panel.append(div('section-tools',count,clear,gear))
     if(!ctx.fixed)panel.append(ctx.runtime.athletic?muscleControl(ctx):section(ctx,'Definition',[
       info('Muscle definition needs the optional Athletic shape package.'),
       button('Open Packages',()=>ctx.preferences('packages'),'Package','secondary fill')

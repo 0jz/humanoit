@@ -1,4 +1,3 @@
-import {pipelinePicker} from './pipeline-dialog.js'
 import {hasClothing} from '../clothing/visibility.js'
 import {toeOutline} from './toe-outline.js'
 import {liftButtons,footStudies,restPanel} from './foot-identity.js'
@@ -118,7 +117,6 @@ export function stylePanel(ctx){
     return panel
   }
   if(ctx.sub==='Scene'){
-    panel.append(div('pad',pipelinePicker(ctx,fn=>ctx.watch(fn))))
     const options=Object.entries(moods).map(([id,m])=>{
       const chip=h('button','mood',span('lamp'),span('',m.name))
       chip.firstChild.style.background=m.bg

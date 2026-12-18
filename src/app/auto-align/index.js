@@ -1,4 +1,5 @@
 import {drawingDisplay} from './drawing-display.js'
+import {drawingReferences} from '../reference-data.js'
 import {extent} from '../../math/mesh.js'
 import {readDrawing,drawingView} from './drawing.js'
 import {fitDrawing} from './fit-drawing.js'
@@ -69,7 +70,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
     window.addEventListener('keydown',escape,true)
     let touched=false
     try{
-      if(!face&&!locked&&!ctx.fixed&&ctx.body.engine==='epic'&&original.look.renderStyle==='anime'&&
+      if(!face&&!locked&&!ctx.fixed&&ctx.body.engine==='epic'&&drawingReferences(original)&&
         (inspect||scope==='both'||scope==='body')){
         const height=extent(ctx.model.positions)[1]
         const visible=display()

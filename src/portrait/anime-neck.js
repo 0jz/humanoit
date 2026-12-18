@@ -219,6 +219,7 @@ export function animeNeck(body,rig){
   geo.setAttribute('position',new BufferAttribute(pos,3).setUsage(DynamicDrawUsage))
   geo.setAttribute('normal',new BufferAttribute(normals,3).setUsage(DynamicDrawUsage))
   geo.setAttribute('neck',new BufferAttribute(weights,1))
+  geo.setAttribute('ear',new BufferAttribute(new Int8Array(pos.length),3))
   geo.setIndex(indices)
   const mesh=new Mesh(geo,rig.getObjectByName('Anime face').material)
   mesh.name='Anime neck'

@@ -39,7 +39,7 @@ export function viewportProperties(ctx){
           dirty=pages.some(page=>page.fields.some(session.dirty))
           actions.hidden=!dirty
         })
-        const fields=div('pad stack',picker,pages.flatMap(page=>[titleRow(page.title),page.content]))
+        const fields=div('pad stack',titleRow('Advanced'),picker,pages.flatMap(page=>[titleRow(page.title),page.content]))
         fields.oninput=e=>{
           if(e.target.type==='number'){dirty=true;actions.hidden=false}
         }

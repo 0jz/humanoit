@@ -1,23 +1,8 @@
 import * as T from 'three'
-import {templates} from '../clothing/definitions.js'
+import {garmentMeshes} from './garment-meshes.js'
 
-// Live layers are children of the figure. Decoded playback replaces them
-// with one group of meshes carrying their original garment IDs.
 export function footwear(group,preview){
-  const shoes=[]
-  for(const layer of group.children){
-    if(!layer.visible)continue
-    if(layer===preview?.group){
-      for(const mesh of layer.children){
-        if(!mesh.visible)continue
-        const item=preview.items.find(i=>i.id===mesh.userData.previewGarmentId)
-        if(templates[item?.type]?.slot==='feet')shoes.push(mesh.geometry)
-      }
-    }else if(templates[layer.userData.ultrahumanGarment?.type]?.slot==='feet'){
-      for(const mesh of layer.children)if(mesh.visible&&mesh.isMesh)shoes.push(mesh.geometry)
-    }
-  }
-  return shoes
+  return garmentMeshes(group,preview,'feet').map(mesh=>mesh.geometry)
 }
 
 // Orthographic silhouette with exponential height rejection. Short and long

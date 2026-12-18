@@ -1,9 +1,9 @@
-// A pipeline owns its saved key, picker entry, settings schema and how to
-// project the settings onto a frame. The display look is never serialized.
-// 'value' preserves the existing material picker identifiers and shortcuts.
-const percent=(id,label,initial=50,max=100,min=0)=>({id,label,type:'number',min,max,step:1,unit:'%',default:initial})
-const color=(id,label,value)=>({id,label,type:'color',default:value})
-const toggle=(id,label,value)=>({id,label,type:'boolean',default:value})
+import {animeFields,percent,toggle,color} from './preview-fields.js'
+import {animeMaterials} from './anime-materials.js'
+
+// The viewport remembers two independent choices. 'studio' is the saved
+// name of Full. Only Full consults the project's fill render pipeline.
+// Each renderer owns its settings schema and projects a temporary look.
 function lighting(look,p){
   // Scene remains the light rig for every pipeline. Gains are relative to
   // its authored levels, so a changed mood never compounds an adjustment.
@@ -16,18 +16,9 @@ function lighting(look,p){
   return settings
 }
 
-const angle=(id,label,initial,min,max)=>({id,label,type:'number',min,max,step:1,unit:'°',default:initial})
-export const animeFields=[
-  angle('azimuth','Light direction',-14,-180,180),angle('elevation','Light height',45,-30,90),
-  percent('shadow','Shadow strength'),percent('bands','Shadow bands'),percent('softness','Edge softness'),
-  percent('warmth','Shadow warmth'),{...percent('faceLight','Face shading'),requiresAnimeFace:true},
-  percent('relief','Back shading'),
-  percent('highlight','Highlights'),percent('ink','Line weight'),percent('detailInk','Inner lines')
-]
-
-export const pipelines=[
+export const fillPipelines=[
   {
-    id:'realistic',value:'studio',label:'Realistic',icon:'Sun',shade:'studio',style:'realistic',
+    id:'realistic',label:'Realistic',icon:'Sun',
     description:'Adjust the studio lighting for this preview. The light rig in Scene stays unchanged.',
     fields:[
       {id:'exposure',label:'Exposure offset',type:'number',min:-2,max:2,step:.05,default:0,unit:'EV'},
@@ -37,25 +28,30 @@ export const pipelines=[
     resolve:lighting,
     preview:({light},look)=>light.setMood(look.light,look)
   },{
-    id:'anime',value:'anime-studio',label:'Anime',icon:'Brush',shade:'studio',style:'anime',
-    description:'Rotate the light around the character. Outer contours and painted details have separate controls.',
-    fields:animeFields,
+    id:'anime',label:'Anime',icon:'Brush',
+    description:'Light the character, hair and clothing together. Adjust outlines and inner details separately.',
+    fields:animeFields,createPass:animeMaterials,
     resolve:(look,p)=>({...look,animeShading:p}),
     preview:({figure},look)=>figure.updateAnimeShading(look)
-  },{
-    id:'clay',value:'clay',label:'Clay',icon:'Box',shade:'clay',
+  }
+]
+
+const full={id:'studio',label:'Full',icon:'Sun'}
+export const previewModes=[
+  full,{
+    id:'clay',label:'Clay',icon:'Box',
     description:'Inspect the surface with a single material. Lower roughness gives a glossier finish.',
     fields:[percent('roughness','Roughness',72),color('tint','Clay color','#b8b8b9')],
     resolve:(look,p)=>({...look,clayShading:p}),
     preview:({figure},look)=>figure.updateClayShading(look)
   },{
-    id:'wire',value:'wire',label:'Wire',icon:'Grid3X3',shade:'wire',
+    id:'wire',label:'Wireframe',icon:'Grid3X3',
     description:'Inspect mesh edges and see how the surface is constructed.',
     fields:[percent('opacity','Line opacity',60),color('color','Line color','#26223f'),toggle('xray','Show hidden edges',false)],
     resolve:(look,p)=>({...look,wireShading:p}),
     preview:({wire},look)=>wire.update(true,look.wireShading)
   },{
-    id:'rig',value:'rig',label:'Rig',icon:'Bone',shade:'rig',
+    id:'rig',label:'Rig',icon:'Bone',
     description:'Adjust the skeleton overlay. Pose editing keeps its own handles.',
     fields:[percent('opacity','Overlay opacity',100),percent('joints','Joint size',100,200,25),
       percent('width','Bone width',100,200,25),toggle('fingers','Finger joints',true)],
@@ -63,17 +59,24 @@ export const pipelines=[
   }
 ]
 
+// Diagnostic modes can have settings of their own. They are never
+// candidates for the fill picker, or vice versa.
+const settingsOwners=[...fillPipelines,...previewModes.filter(mode=>mode!==full)]
+
+export const previewMode=look=>previewModes.find(m=>m.id===look.shade)??full
+export const fillPipeline=look=>fillPipelines.find(p=>p.id===look.renderStyle)??fillPipelines[0]
+
 export function activePipeline(look){
-  const shade=look.shade||'studio'
-  return pipelines.find(p=>p.shade===shade&&(!p.style||p.style===(look.renderStyle||'realistic')))??pipelines[0]
+  const mode=previewMode(look)
+  return mode===full?fillPipeline(look):mode
 }
 
-export function selectPipeline(look,value){
-  const p=pipelines.find(p=>p.value===value)
-  if(!p)return
-  look.shade=p.shade
-  // Diagnostics preserve the last character style and its face rig.
-  if(p.style)look.renderStyle=p.style
+export function selectPreviewMode(look,id){
+  if(previewModes.some(m=>m.id===id))look.shade=id
+}
+
+export function selectFillPipeline(look,id){
+  if(fillPipelines.some(p=>p.id===id))look.renderStyle=id
 }
 
 export function pipelineValues(p,look={}){
@@ -107,17 +110,17 @@ export function setPipelineValues(look,p,data){
 }
 
 export function checkPipelines(look){
-  if(!pipelines.some(p=>p.shade===look.shade))look.shade='studio'
-  if(look.renderStyle!==undefined&&!pipelines.some(p=>p.style===look.renderStyle))look.renderStyle='realistic'
+  look.shade=previewMode(look).id
+  if(look.renderStyle!==undefined)look.renderStyle=fillPipeline(look).id
   const data=look.pipelineSettings
   if(data!==undefined&&(!data||typeof data!=='object'||Array.isArray(data)))throw Error('Invalid render pipeline settings')
   delete look.pipelineSettings
   if(look.animeShading!==undefined){
-    setPipelineValues(look,pipelines.find(p=>p.id==='anime'),look.animeShading)
+    setPipelineValues(look,fillPipelines.find(p=>p.id==='anime'),look.animeShading)
     delete look.animeShading
   }
   for(const [id,values] of Object.entries(data??{})){
-    const p=pipelines.find(item=>item.id===id)
+    const p=settingsOwners.find(item=>item.id===id)
     if(!p)throw Error('Unknown render pipeline: '+id)
     setPipelineValues(look,p,values)
   }
@@ -128,5 +131,5 @@ export function checkPipelines(look){
 export function resolvePipeline(look,draft){
   const p=activePipeline(look)
   const settings=draft?.id===p.id?draft.settings:pipelineValues(p,look)
-  return {id:p.id,settings,look:p.resolve(look,settings),preview:p.preview}
+  return {id:p.id,settings,look:p.resolve(look,settings),preview:p.preview,createPass:p.createPass}
 }

@@ -2,14 +2,11 @@
 // pixel darkened by the ink control should be close to the outer contour.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
+import {shaderPage} from './shader-page.mjs'
 
 const browser=await chromium.launch({channel:'chrome'})
 try{
-  const page=await browser.newPage(),errors=[]
-  page.on('pageerror',error=>errors.push(error.message))
-  page.on('console',message=>{if(message.type()==='error')errors.push(message.text())})
-  await page.route('**/anime-angles.html',route=>route.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'}))
-  await page.goto(new URL('anime-angles.html',process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').href)
+  const {page,errors}=await shaderPage(browser)
   const results=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.module.js')
     const {createAnimeRig}=await import('/src/portrait/anime.js')

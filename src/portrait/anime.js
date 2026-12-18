@@ -191,9 +191,16 @@ export function createAnimeRig(){
         #include <colorspace_fragment>
       }`
   })
-  skin.defaultAttributeValues.neck=[-1]
-  skin.defaultAttributeValues.ear=[0,0,0]
   const surface=createAnimeSurface(skin)
+  // Missing vertex attributes use context-wide WebGL constants. A cloth
+  // draw can replace those values even when a cached head VAO is reused.
+  // Bind the classifier to the mesh so a garment cannot turn a face into
+  // a neck or erase ear folds on the following frame.
+  for(const {geometry} of surface.group.children){
+    const n=geometry.attributes.position.count
+    if(!geometry.attributes.neck)geometry.setAttribute('neck',new T.Int8BufferAttribute(new Int8Array(n).fill(-1),1))
+    if(!geometry.attributes.ear)geometry.setAttribute('ear',new T.Int8BufferAttribute(n*3,3))
+  }
   // Snapshot the closed shell indices before fitting the neck socket.
   // The three draws share the skin shader, but each needs a distinct
   // projection, even for two ears that share one mirrored geometry.
@@ -231,25 +238,29 @@ export function createAnimeRig(){
     uniforms.animeJawOpen.value=skin.uniforms.jawOpen.value
   }
   update({})
-  return {group,update,dispose,projectChin,shading:look=>updateAnimeUniforms(skin.uniforms,look)}
+  const bridge=eyes.level+.02
+  return {group,head:surface.head,update,dispose,projectChin,shading:look=>updateAnimeUniforms(skin.uniforms,look),
+    eyeSeat:new T.Vector3(0,bridge,surface.depth(0,bridge))}
 }
 
 export function animeAttachment(body){
   const rig=createAnimeRig(),id=body.jointNames.indexOf('head')
   const position=new T.Vector3(),q=new T.Quaternion()
   const neck=animeNeck(body,rig.group)
+  const restMatrix=new T.Matrix4(),offset=new T.Vector3(0,-.262,.054)
   let rest,height,eyes
   function update(m,look){
     if(m.restPositions!==rest){
       rest=m.restPositions
       const y=m.restJoints[3*id+1]
       height=(extent(rest)[1]-y)/.738
+      restMatrix.makeScale(height,height,height).setPosition(position.fromArray(m.restJoints,3*id).addScaledVector(offset,height))
     }
     position.fromArray(m.joints,3*id)
     q.fromArray(m.restRotations,4*id).normalize().invert()
     rig.group.quaternion.fromArray(m.rotations,4*id).normalize().multiply(q)
     rig.group.scale.setScalar(height)
-    rig.group.position.set(0,-.262,.054).multiplyScalar(height).applyQuaternion(rig.group.quaternion).add(position)
+    rig.group.position.copy(offset).multiplyScalar(height).applyQuaternion(rig.group.quaternion).add(position)
     eyes=null
     rig.update(animeChannels(body.head.rawControls,m.head.raw),look.skin)
     rig.shading(look)
@@ -266,6 +277,6 @@ export function animeAttachment(body){
     neck.update(m)
     return {positions:m.positions,normals:m.normals,triangles:neck.triangles}
   }
-  return {...rig,gaze,surface,update,removed:neck.removed,triangles:neck.triangles,
+  return {...rig,restMatrix,gaze,surface,update,removed:neck.removed,triangles:neck.triangles,
     dispose(){neck.dispose();rig.dispose()}}
 }

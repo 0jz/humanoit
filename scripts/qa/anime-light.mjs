@@ -2,14 +2,11 @@
 // same object-space point at the center of an odd viewport on every orbit.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
+import {shaderPage} from './shader-page.mjs'
 
 const browser=await chromium.launch({channel:'chrome'})
 try{
-  const page=await browser.newPage(),errors=[]
-  page.on('pageerror',e=>errors.push(e.message))
-  page.on('console',m=>{if(m.type()==='error')errors.push(m.text())})
-  await page.route('**/anime-light.html',route=>route.fulfill({contentType:'text/html',body:'<link rel="icon" href="data:,">'}))
-  await page.goto(new URL('anime-light.html',process.env.HUMANOIT_URL||'http://127.0.0.1:5848/').href)
+  const {page,errors}=await shaderPage(browser)
   const results=await page.evaluate(async()=>{
     const T=await import('/node_modules/three/build/three.module.js')
     const {createAnimeRig}=await import('/src/portrait/anime.js')

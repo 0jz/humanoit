@@ -188,5 +188,5 @@ export function createAnimeSurface(material){
     geometry.computeBoundingSphere()
   }
   update()
-  return {group,depth,update,dispose(){group.removeFromParent();geometry.dispose();ears.dispose()}}
+  return {group,head,depth,update,dispose(){group.removeFromParent();geometry.dispose();ears.dispose()}}
 }

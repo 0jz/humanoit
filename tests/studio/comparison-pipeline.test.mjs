@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {Mesh,PlaneGeometry} from 'three'
 import {comparisonLook,syncComparisonPipeline} from '../../src/studio/stage.js'
-import {activePipeline,pipelineValues,resolvePipeline,selectPipeline,setPipelineValues} from '../../src/studio/preview-pipelines.js'
+import {activePipeline,pipelineValues,resolvePipeline,selectFillPipeline,selectPreviewMode,setPipelineValues} from '../../src/studio/preview-pipelines.js'
 import {animeUniforms,updateAnimeUniforms} from '../../src/studio/anime-lighting.js'
 import {createWire} from '../../src/studio/wire.js'
 
@@ -38,11 +38,12 @@ test('comparison inherits the live viewport even when the preset loaded with a d
   assert.deepEqual(reference.look,expected)
   assert.equal(frames[0].quality,look.quality)
   assert.equal(frames[0].animeShading.shadow,71)
+  assert.equal(frames[0].animeFace,false)
   assert.equal(other.pipelineSettings.anime.shadow,22)
   look.skin='#369289'
   sync()
   assert.equal(frames.length,1)
-  selectPipeline(look,'studio')
+  selectFillPipeline(look,'realistic')
   sync()
   assert.equal(frames.length,2)
   assert.equal(frames[1].renderStyle,'realistic')
@@ -86,13 +87,13 @@ test('same-object drafts, cancel, apply and reset synchronize without rebuilding
 
 test('clay, wire and rig use current settings across pipeline changes and dialog dismissal',t=>{
   const {look,reference,frames,sync}=comparison(t)
-  selectPipeline(look,'clay')
+  selectPreviewMode(look,'clay')
   sync()
   sync({id:'clay',settings:{roughness:18,tint:'#ff8800'}})
   assert.deepEqual(reference.figure.clay,{roughness:18,tint:'#ff8800'})
   sync()
   assert.equal(reference.figure.clay.roughness,72)
-  selectPipeline(look,'wire')
+  selectPreviewMode(look,'wire')
   sync()
   const {lines}=reference.wire
   assert.equal(lines.visible,true)
@@ -103,7 +104,7 @@ test('clay, wire and rig use current settings across pipeline changes and dialog
   sync()
   assert.equal(lines.material.opacity,.6)
   assert.equal(lines.material.depthTest,true)
-  selectPipeline(look,'rig')
+  selectPreviewMode(look,'rig')
   sync()
   assert.equal(lines.visible,false)
   sync({id:'rig',settings:{...pipelineValues(activePipeline(look)),fingers:false}})
@@ -111,4 +112,31 @@ test('clay, wire and rig use current settings across pipeline changes and dialog
   sync()
   assert.equal(reference.pipeline.look.rigOverlay.fingers,true)
   assert.equal(frames.length,3)
+})
+
+test('changing the remembered fill in Wireframe keeps the overlay and restores that fill in Full',t=>{
+  const {look,other,reference,sync}=comparison(t)
+  look.pipelineSettings.wire={opacity:35}
+  look.pipelineSettings.realistic={exposure:1.5}
+  selectPreviewMode(look,'wire')
+  sync()
+  const {lines}=reference.wire
+  for(const id of ['realistic','anime']){
+    selectFillPipeline(look,id)
+    sync()
+    assert.equal(reference.pipeline.id,'wire')
+    assert.equal(reference.look.renderStyle,id)
+    assert.equal(lines.visible,true)
+    assert(Math.abs(lines.material.opacity-.35)<1e-9)
+    assert.equal(reference.pipeline.look.animeShading,undefined)
+    selectPreviewMode(look,'studio')
+    sync()
+    assert.equal(lines.visible,false)
+    assert.equal(reference.pipeline.id,id)
+    assert.deepEqual(reference.pipeline.settings,pipelineValues(activePipeline(look),look))
+    assert.equal(reference.pipeline.look.animeFace,other.animeFace)
+    assert.equal(reference.pipeline.look.skin,other.skin)
+    selectPreviewMode(look,'wire')
+    sync()
+  }
 })

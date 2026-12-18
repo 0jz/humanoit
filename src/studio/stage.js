@@ -1,4 +1,5 @@
 import {resolvePipeline} from './preview-pipelines.js'
+import {previewMaterials} from './preview-materials.js'
 import {tearDetail} from '../clothing/tear-render.js'
 import {previewGeometry} from '../clothing/preview-geometry.js'
 import * as T from 'three'
@@ -76,7 +77,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   renderer.setClearColor(0x000000,0)
-  const quality=qualityPipeline(renderer)
+  const materials=previewMaterials()
+  const quality=qualityPipeline(renderer,materials.restore)
   const detail=previewGeometry(()=>render())
   quality.stats.geometry=detail.stats
   host.appendChild(renderer.domElement)
@@ -114,13 +116,12 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   scene.onBeforeRender=(renderer,scene,camera)=>{
     quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
     detail.prepare(renderer,scene,camera)
-    figure.strandShadows?.prepare(renderer,camera)
-    reference?.figure.strandShadows?.prepare(renderer,camera)
+    if(scene.overrideMaterial)return
+    // Resolve at draw time. A fit worker, a playback frame or a new hair
+    // bake can insert meshes between two calls to figure.update().
+    materials.prepare({pipeline,figure,reference:reference?.figure,seat:seat.group,renderer,camera})
   }
-  scene.onAfterRender=()=>{
-    figure.strandShadows?.restore()
-    reference?.figure.strandShadows?.restore()
-  }
+  scene.onAfterRender=materials.restore
   let baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const screenX=new T.Vector3()
@@ -397,7 +398,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')
-      seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
+      materials.dispose();seat.dispose();cancelAnimationFrame(orbitFrame);detail.dispose();quality.dispose();clearComparison();wire.dispose();observer.disconnect();orbit.dispose();figure.dispose();floor.destroy();light.dispose();renderer.dispose();renderer.domElement.remove()}}
 }
 
 export function keepFrame(m){

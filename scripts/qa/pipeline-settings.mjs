@@ -1,12 +1,13 @@
 // Use a fresh browser profile. All edits and serialization checks stay in memory.
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright-core'
+import {viewportControls} from './material-mode.mjs'
 
 const cases=[
   ['Realistic','exposure','Exposure offset',0,.75],
   ['Anime','shadow','Shadow strength',50,83],
   ['Clay','roughness','Roughness',72,24,{tint:['Clay color','#316d95']}],
-  ['Wire','opacity','Line opacity',60,35,{color:['Line color','#e35241'],xray:['Show hidden edges',true]}],
+  ['Wireframe','opacity','Line opacity',60,35,{color:['Line color','#e35241'],xray:['Show hidden edges',true]}],
   ['Rig','opacity','Overlay opacity',100,44,{fingers:['Finger joints',false]}]
 ]
 const browser=await chromium.launch({channel:'chrome'})
@@ -20,8 +21,8 @@ try{
   await page.waitForFunction(()=>window.humanoit&&!humanoit.loading&&document.documentElement.dataset.ready==='true',null,{timeout:120000})
 
   const bar=page.locator('.stage-bottom')
-  const modes=bar.getByRole('group',{name:'Viewport material',exact:true})
-  const picker=modes.getByRole('combobox',{name:'Preview style'})
+  const {inspector,fill,selectMode,selectFill}=viewportControls(page)
+  const idOf=name=>name==='Wireframe'?'wire':name.toLowerCase()
   const button=(root,name)=>root.getByRole('button',{name,exact:true})
   const original=await page.evaluateHandle(()=>{
     const {s,model}=humanoit
@@ -55,9 +56,11 @@ try{
   }
   const saved={}
   async function select(name){
-    if(await picker.isVisible())await picker.selectOption({label:name})
-    else await button(modes,name).click()
-    assert.equal((await state()).id,name.toLowerCase())
+    if(name==='Realistic'||name==='Anime'){
+      await selectMode('Full')
+      await selectFill(name)
+    }else await selectMode(name)
+    assert.equal((await state()).id,idOf(name))
   }
   async function open(name){
     const label=name+' settings',trigger=button(bar,label)
@@ -73,7 +76,7 @@ try{
     await dialog.waitFor({state:'hidden'})
   }
   for(const [name,key,label,initial,value,extra={}] of cases){
-    const id=name.toLowerCase()
+    const id=idOf(name)
     if(id==='clay')await page.getByRole('checkbox',{name:'Show clothing',exact:true}).uncheck()
     await select(name)
     const before=await state()
@@ -154,22 +157,29 @@ try{
   })
   assert.deepEqual(roundtrip,saved)
 
-  // Scene and the inspector share the active pipeline with the viewport.
+  // Changing the saved Full renderer in the inspector leaves Rig active.
+  // Scene edits lighting, and never owns a second renderer picker.
   await page.evaluate(()=>humanoit.switchTab('Style',true,'Scene'))
   await button(page,'Viewport settings').click()
-  const panels=page.locator('.pipeline-picker:visible')
-  assert.equal(await panels.count(),2)
-  for(const [i,name] of ['Anime','Clay'].entries()){
-    await panels.nth(i).getByLabel('Render pipeline',{exact:true}).selectOption({label:name})
+  assert.equal(await page.locator('.pipeline-picker').count(),1)
+  assert.equal(await page.getByLabel('Fill render pipeline',{exact:true}).count(),1)
+  await selectFill('Realistic')
+  assert.equal((await state()).id,'rig')
+  assert(await button(bar,'Rig settings').isVisible())
+  assert(await button(inspector,'Realistic settings').isDisabled())
+  await selectMode('Full')
+  for(const name of ['Realistic','Anime']){
+    await selectFill(name)
     const current=await state()
-    assert.equal(current.id,name.toLowerCase())
+    assert.equal(current.id,idOf(name))
     assert.deepEqual(current.saved,saved)
     assert(await button(bar,name+' settings').isVisible())
-    assert.deepEqual(await panels.locator('option:checked').allTextContents(),[name,name])
-    await button(panels.nth(i),name+' settings').click()
+    assert.equal(await fill.inputValue(),idOf(name))
+    await button(inspector,name+' settings').click()
     await close(page.getByRole('dialog',{name:name+' settings',exact:true}),'Apply')
     assert.deepEqual(await state(),current,'Applying an unchanged draft should not create history')
   }
+  await selectMode('Clay')
   await page.evaluate(()=>humanoit.switchTab('Body',true,'Params'))
   for(const references of [false,true]){
     if(references)await button(bar,'References').click()
@@ -189,7 +199,7 @@ try{
     await button(dialog,'Reset').click()
     assert.equal(Number(await range.inputValue()),initial)
     await close(dialog,'Apply')
-    delete saved[name.toLowerCase()]
+    delete saved[idOf(name)]
     assert.deepEqual((await state()).saved,saved,'Reset erased another mode or kept explicit defaults')
     assert(await page.locator('.ref-grid').isVisible())
   }

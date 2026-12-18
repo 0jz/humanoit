@@ -9,7 +9,7 @@ import {Vector3,Vector4} from 'three'
 import {cameraForReference,cameraMatch} from './reference-camera.js'
 import {attr,button,choose,clamp,div,h,pressed,readFile,span,tool,$} from './ui.js'
 import {landmarks} from '../precision/balance/geometry.js'
-import {angles,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
+import {angles,drawingReferences,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
 import {stepper} from './nixie/stepper.js'
 import {readProject,projectTypes} from './storage.js'
 import {referenceImage,cropReference} from './reference-images.js'
@@ -95,6 +95,13 @@ export function referenceBoard(ctx,stage,viewport,mount){
   const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
   layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
   const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
+  const kind=attr(h('select','ref-scope'),{'aria-label':'Reference type',title:'Fit from photo landmarks or drawn silhouettes'})
+  kind.append(new Option('Photos','photos'),new Option('Drawings','drawings'))
+  kind.onchange=()=>ctx.edit(s=>{s.look.drawingFit=kind.value==='drawings'})
+  const calibrate=tool('ScanLine','Calibrate drawing views',()=>{
+    ctx.edit(s=>{s.look.calibrateDrawings=s.look.calibrateDrawings===false})
+  })
+  calibrate.setAttribute('aria-label','Calibrate drawing views')
   let scopeKey,showMatches=false
   const matches=tool('Waypoints','Show matches · orange rings are photo points, cyan dots are model points',()=>{
     showMatches=!showMatches
@@ -134,6 +141,12 @@ export function referenceBoard(ctx,stage,viewport,mount){
     matches.hidden=!!marks||!visiblePairs().some(p=>p.matches&&p.matches.id===p.item()?.id&&p.matches.flip===p.item()?.flip)
     auto.disabled=scope.disabled=empty||!!marks
     auto.hidden=scope.hidden=!!marks
+    const drawing=drawingReferences(ctx.s)
+    kind.hidden=face||locked||ctx.fixed||ctx.s.engine!=='epic'||!!marks
+    kind.value=drawing?'drawings':'photos'
+    calibrate.hidden=kind.hidden||!drawing
+    pressed(calibrate,ctx.s.look.calibrateDrawings!==false)
+    calibrate.title='Calibrate drawing views · '+(ctx.s.look.calibrateDrawings===false?'Off, keep current framing':'On, estimate framing and Side pose')
     appearance.hidden=!face||!!marks||align||matching||ctx.s.engine!=='epic'
     layer.hidden=appearance.hidden
     for(const option of layer.options)option.disabled=option.value!=='skin'&&(locked||!ctx.s.head)
@@ -164,7 +177,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   const facePairs=faceAngles.map(a=>makePair(a,true))
   const outline=referenceOutline(ctx,bodyPairs,()=>runFit(null,'outline'))
   const controls=div('ref-controls',match.panel,adjustments,outline.panel,
-    div('ref-row',load,layout,auto,scope,outline.toggle,appearance,layer,matches,blend,hint))
+    div('ref-row',load,layout,kind,calibrate,auto,scope,outline.toggle,appearance,layer,matches,blend,hint))
   function clearArmView(){
     for(const p of bodyPairs)if(p.armView){
       p.armView.dispose()
@@ -480,7 +493,7 @@ export function referenceBoard(ctx,stage,viewport,mount){
   function syncArmPose(p){
     const toggle=p.armToggle
     if(!toggle)return false
-    const visible=!!p.item()?.armPose&&ctx.s.look.renderStyle==='anime'&&!marks
+    const visible=!!p.item()?.armPose&&drawingReferences(ctx.s)&&!marks
     const available=visible&&sideArmPoseAvailable(ctx)
     const enabled=available&&!!referenceArmPose(ctx.s)
     toggle.hidden=!visible
