@@ -46,6 +46,7 @@ const item=id=>page.evaluate(id=>humanoit.s.wardrobe.items.find(i=>i.id===id),id
 const depth=()=>page.evaluate(()=>humanoit.undo.length)
 const errors=[]
 page.on('pageerror',error=>errors.push(error.message))
+page.on('dialog',dialog=>dialog.type()==='beforeunload'?dialog.accept():dialog.dismiss())
 
 // Test a bind without connecting to any unrelated process on this computer.
 async function pair(){
@@ -202,7 +203,7 @@ async function bake(id){
 
 try{
   const dir=await mkdtemp(join(tmpdir(),'humanoit-garment-qa-'))
-  let project,reads=0,solves=0
+  let project,revision=0,reads=0,solves=0
   await page.context().route('**/*',route=>{
     const req=route.request(),url=new URL(req.url()),path=url.pathname
     if(url.origin!==origin)return route.abort()
@@ -211,12 +212,14 @@ try{
       if(!url.search)return route.fulfill({json:{projects:[]}})
       if(url.searchParams.get('file')!==filename)return route.abort()
       if(req.method()==='POST'){
+        if(project&&req.headers()['x-project-version']!=='v'+revision)
+          return route.fulfill({status:409,json:{error:'Project changed'}})
         project=req.postDataBuffer()
-        return route.fulfill({json:{file:filename,version:'v1',updated:Date.now()}})
+        return route.fulfill({json:{file:filename,version:'v'+(++revision),updated:Date.now()}})
       }
       if(!project)return route.abort()
       reads++
-      return route.fulfill({body:project,contentType:'application/octet-stream',headers:{'X-Project-Version':'v1'}})
+      return route.fulfill({body:project,contentType:'application/octet-stream',headers:{'X-Project-Version':'v'+revision}})
     }
     if(path==='/api/clothing/nedo/garment'){
       solves++
@@ -238,6 +241,16 @@ try{
   await bake(apronId)
   assert.ok(solves>before)
   console.log('Simulated bake applied')
+  const drape=(await item(apronId)).drape
+  await page.reload()
+  await page.waitForFunction(()=>window.humanoit?.assistant.paired,null,{timeout:90000})
+  assert.ok((await call('inspect')).files)
+  assert.deepEqual((await item(apronId))?.drape,drape,'An applied bake must survive refresh before the first save')
+  assert.equal((await item(tunic)).id,tunic)
+  assert.equal((await item(block)).id,block)
+  assert.ok(await page.evaluate(()=>humanoit.files.dirty()))
+  assert.equal(project,undefined)
+  console.log('Recovered the unsaved draft, imported layers and baked drape without writing to Projects')
   const shoesId=await footwear()
   const badge=await prop()
   console.log('Synthetic footwear and joint-bound object passed')
@@ -268,6 +281,44 @@ try{
     assert.deepEqual(topology(await surface(id)),topology(shapes[i]))
   }
   await capture(dir,'reopened')
+  const baseline=await page.evaluate(()=>humanoit.s.look.browColor)
+  const id='appearance.browColor.b'
+  const blue=parseInt(baseline.slice(-2),16)^127
+  await call('set_controls',{changes:[{id,value:blue}]})
+  const recovered=await page.evaluate(()=>humanoit.s.look.browColor)
+  assert.notEqual(recovered,baseline)
+  const disk=project
+  await page.reload()
+  await page.waitForFunction(()=>window.humanoit?.assistant.paired,null,{timeout:90000})
+  assert.ok((await call('inspect')).files)
+  assert.equal((await call('list_controls',{ids:[id]})).controls[0].value,blue)
+  assert.deepEqual(await page.evaluate(()=>[humanoit.origin.state.look.browColor,humanoit.files.dirty()]),[baseline,true])
+  await assert.rejects(call('save_project',{expectedFile:'Other.humanoit'}),/Nothing was saved/)
+  assert.equal(project,disk)
+  await call('save_project',{expectedFile:filename})
+  assert.notEqual(project,disk)
+  assert.equal(await page.evaluate(()=>humanoit.files.dirty()),false)
+  await page.reload()
+  await page.waitForFunction(()=>window.humanoit?.assistant.paired,null,{timeout:90000})
+  assert.ok((await call('inspect')).files)
+  assert.deepEqual(await page.evaluate(()=>[humanoit.s.look.browColor,humanoit.files.dirty()]),[recovered,false])
+  console.log('Recovered an unsaved brow edit, kept the saved reset point, guarded the filename and reopened the saved file cleanly')
+  await call('set_controls',{changes:[{id,value:blue^15}]})
+  const pendingColor=await page.evaluate(()=>humanoit.s.look.browColor)
+  const latest=project
+  revision++
+  await assert.rejects(call('save_project',{expectedFile:filename}),/changed on disk/)
+  await page.reload()
+  await page.waitForFunction(file=>window.humanoit?.origin?.file===file&&!humanoit.loading,filename,{timeout:90000})
+  assert.deepEqual(await page.evaluate(()=>[humanoit.s.look.browColor,humanoit.files.dirty()]),[recovered,false])
+  assert.equal(await page.evaluate(()=>humanoit.files.recovery.copy?.look.browColor),pendingColor)
+  await page.getByRole('button',{name:'Project menu'}).click()
+  await page.getByRole('menuitem',{name:'Download recovered copy'}).click()
+  // The existing download flow packs the copy before showing the terms.
+  // Only a user can accept. Exercise the cancel path in this fresh profile.
+  await page.getByRole('dialog',{name:'Character package terms'}).getByRole('button',{name:'Cancel'}).click()
+  assert.equal(project,latest)
+  console.log('Conflicting version preserved. Verified the recovered copy and cancelled at the download terms.')
   assert.deepEqual(errors,[])
   console.log('Garment project save and reload passed. Private synthetic captures in '+dir)
 }finally{

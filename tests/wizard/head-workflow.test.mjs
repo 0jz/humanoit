@@ -102,6 +102,7 @@ test('next step follows the current grants and the handoff leads with the surfac
   send({nodeId:'head',type:'pause'})
   assert.equal((await read(true)).nextStep,undefined)
   const text=await wizardInstructions(current().id,'https://editor.test',{enabled:false})
+  assert.match(text,/autosave my work.*one verified working copy.*humanoit_save_project immediately.*expectedFile/)
   assert.match(text,/Tripo.*head scan/i)
   assert.match(text,/guardMotion and refine/)
   assert.match(text,/fitPortrait/)

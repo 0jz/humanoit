@@ -339,7 +339,7 @@ export function normalizeProject(input,library){
   return s
 }
 export function legacyDraft(){return json(current)||json('forma.preview.3')||json('forma.preview.2')||json('forma.live')}
-// Only remember the library selection. Edits stay in the open tab until Save.
+// Only remember the library selection here. Assistant recovery is tab-specific.
 const selection='forma.savedProjectId'
 export function lastSavedProject(records){
   const id=json(selection)??legacyDraft()?.resetPoint?.id

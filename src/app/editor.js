@@ -80,7 +80,7 @@ const ctx={
     return s
   },
   rememberSelection(){
-    ctx.files.remember()
+    return ctx.files.remember()
   },
   async recoverDraft(){
     return ctx.task('Opening prior draft…',async()=>{
@@ -145,6 +145,7 @@ const ctx={
     ctx.undo.push(snapshot)
     if(ctx.undo.length>90)ctx.undo.shift()
     ctx.redo.length=0
+    ctx.files.recovery.changed()
   },
   checkpoint(){return {s:ctx.snapshot(),origin:ctx.origin}},
   editPolish(write,phase){
@@ -372,6 +373,7 @@ const ctx={
         await ctx.setup(clone(next.s),{fit,origin:next.origin,restore:true})
         to.push(last);from.pop()
         if(last.origin!==ctx.origin)ctx.rememberSelection()
+        ctx.files.recovery.changed()
         ctx.repaint()
         ctx.dom.toast.classList.remove('show')
       }catch(e){
@@ -426,17 +428,19 @@ const ctx={
         catch{recentError=true}
         if(ctx.tab==='Clothing'&&ctx.sub==='Library')ctx.panel(true)
       }
-      const point=resetPoint(snapshot,{id:savedId,updated:Date.now()})
+      ctx.saved=await listProjects()
+      // Use the exact revision that IndexedDB committed. A second Date.now()
+      // differs from the version read back on reload.
+      const point=resetPoint(snapshot,ctx.saved.find(row=>row.id===savedId))
       Object.assign(ctx.origin,point,{file:undefined,version:undefined})
       ctx.files.mark()
       if(ctx.motion.dynamic)ctx.motion.rememberRoutine()
       for(const entry of [...ctx.undo,...ctx.redo]){
         if(entry.origin.id===savedId)Object.assign(entry.origin,point)
       }
-      ctx.saved=await listProjects()
       ctx.repaint()
       if(asNew){ctx.collection='saved';ctx.query=''}
-      ctx.dom.library();ctx.rememberSelection();ctx.notify(recentError?'Project saved. Could not update recent outfits.':'Saved locally · Reset now returns to this save',recentError)
+      ctx.dom.library();await ctx.rememberSelection();ctx.notify(recentError?'Project saved. Could not update recent outfits.':'Saved locally · Reset now returns to this save',recentError)
     })
   },
   deleteSaved(item){
@@ -779,6 +783,7 @@ export async function start(choice){
   // The wizard is a view in this history entry, independent of the selected
   // project. Launcher choices and explicit editor links own their startup.
   const restoreWizard=!choice&&!query.size&&history.state?.wizardOpen
+  const recover=!choice&&!requestedFile&&!query.has('preset')&&!query.has('engine')&&!query.has('source')&&history.state?.assistantRecovery
   const loading=$('#loading')
   const progress=$('progress',loading)
   const hint=$('[role="status"]',loading)
@@ -888,7 +893,25 @@ export async function start(choice){
     const oldClothing=params.get('tab')==='Style'&&params.get('tool')==='Clothing'
     const page=oldHair?{tab:'Hair'}:oldEyes?{tab:'Eyes',sub:'Iris'}:
       oldClothing?{tab:'Clothing'}:{tab:params.get('tab')||(study?'Hands':null),sub:params.get('tool')}
-    try{await ctx.setup(state,{origin,fresh,...page})}
+    let recovered,copy,notice
+    if(recover&&!warning){
+      try{
+        const row=await ctx.files.recovery.read(origin,state)
+        const edits=normalizeProject(row.state,data.library)
+        if(row.conflict){
+          copy=edits
+          notice='The saved project changed. Choose Download recovered copy in the project menu to keep your earlier edits.'
+        }else{
+          const base=origin??resetPoint(normalizeProject(row.base,data.library))
+          await ctx.setup(edits,{origin:base,fresh,...page})
+          recovered=row.key
+          notice='Restored your unsaved changes. Save to keep them in the project file.'
+        }
+      }catch{
+        notice='Could not restore the unsaved changes for this project version. Check the last save before continuing.'
+      }
+    }
+    try{if(!recovered)await ctx.setup(state,{origin,fresh,...page})}
     catch(e){
       console.error(e)
       warning='Project unavailable. Open a saved project or import a bundled copy.'
@@ -935,12 +958,16 @@ export async function start(choice){
     const linkedPreset={key,engine,fitMode,skin:state.look.skinLibrary}
     if(tryOn)linkedPreset.garment=garment
     if(study)linkedPreset.study='crossed-hands'
-    history.replaceState(linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null,'',location.pathname+(params.size?'?'+params:'')+location.hash)
-    ctx.files.mark()
+    const entry=linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null
+    history.replaceState(recovered||copy?{...entry,assistantRecovery:recover}:entry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
+    ctx.files.mark(recovered?ctx.origin.state:ctx.s)
+    if(recovered)ctx.files.recovery.resume(recovered)
+    if(copy)ctx.files.recovery.keepCopy(recover,{...copy,name:copy.name+' recovered'})
     if(!warning&&(choice||requestedFile))ctx.files.remember()
     ctx.events()
     if(warning&&(choice||requestedFile)&&!custom)ctx.files.show(true)
     if(warning)ctx.notify(warning,true)
+    else if(notice)ctx.notify(notice,!recovered)
     else if(presetWarning)ctx.notify(presetWarning,true)
     if(import.meta.env.MODE!=='web'&&(import.meta.env.DEV||params.has('qa')))window.humanoit=window.ultrahuman=window.forma=ctx
     ctx.dom.root.inert=false

@@ -87,9 +87,10 @@ export async function headFit(ctx,name,args,options,store,process=solve,encode=p
       cleanup(ctx)
       ctx.edit(s=>s.head=item.head,'commit',{panel:true})
       if(ctx.s.head!==item.head)throw new CommandError('The editor rejected this head fit.')
+      return ctx.files?.recovery?.flush()
     }
     if(item.workflow)await item.workflow.applied(applyEdit)
-    else applyEdit()
+    else await applyEdit()
     return {fitId:item.fitId,applied:true}
   }
   if(!overview&&item.overviewId!==args.overviewId)throw new CommandError('Use the latest head overview.')

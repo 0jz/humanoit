@@ -93,6 +93,18 @@ test('a pending pattern bake is pollable, applies once to the requested layer an
   assert.equal((await status()).status,'idle')
 })
 
+test('the agent sees a bake finish only after the applied edit reaches recovery storage',async t=>{
+  const {ctx,start,status,finish}=editor(t)
+  const saved=Promise.withResolvers()
+  ctx.files={recovery:{flush:()=>saved.promise}}
+  const {job}=await start()
+  await finish()
+  assert.equal((await status(job)).status,'baking')
+  saved.resolve()
+  await setImmediate()
+  assert.equal((await status(job)).status,'baked')
+})
+
 test('hiding the garment and manual rebakes do not report a previous job as applied',async t=>{
   const {item,start,status,finish}=editor(t)
   const {job}=await start()

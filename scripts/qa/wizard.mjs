@@ -328,6 +328,18 @@ try{
   const edited=await call('groom_hair',{expected:applied.revision,changes:{gloss:46}})
   assert.equal(edited.settings.gloss,46)
   const working=await poll()
+  // Wizard revisions and the character are stored independently. Reload
+  // with a live MCP link before saving any project or submitting the fit.
+  page.once('dialog',dialog=>dialog.accept())
+  await page.reload()
+  assert.ok((await call('inspect',{})).capture)
+  assert.deepEqual(await poll(),working)
+  await page.locator('.hw-root').waitFor()
+  assert.deepEqual(await page.evaluate(id=>[
+    humanoit.s.look.groom?.gloss,humanoit.s.wardrobe?.items.some(layer=>layer.id===id),humanoit.files.dirty()
+  ],outfit.added),[46,true,true])
+  assert.equal(project,undefined)
+  console.log('Recovered in-progress hair and clothing with the same wizard revision and MCP link.')
   assert.deepEqual(working.nodes.head.referenceViews,{front:previews.outputs['face-front'],side:previews.outputs['face-side']})
   const previewHead=()=>wizard('publish',{nodeId:'head',slot:'fit-preview',revision:working.revision,capture:{}})
   // Fail the profile after the front was rendered. No half-comparison,

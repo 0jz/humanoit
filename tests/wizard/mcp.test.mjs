@@ -29,8 +29,13 @@ test('the stdio service advertises the complete wizard schema and process guide'
   assert.match(contents[0].text,/"nodeId":"apparel-23","status":"review","agents":\[\]/)
   assert.match(contents[0].text,/specialist owns fitting, corrections, matched captures and delivery/)
   const guide=await client.readResource({uri:'humanoit://guide'})
-  for(const text of [contents[0].text,guide.contents[0].text])
+  assert.ok(tools.find(tool=>tool.name==='humanoit_save_project').inputSchema.properties.expectedFile)
+  for(const text of [contents[0].text,guide.contents[0].text]){
     assert.match(text,/Reserve `done` for Assembly only/)
+    assert.match(text,/Save each applied change/)
+    assert.match(text,/humanoit_save_project/)
+    assert.match(text,/expectedFile/)
+  }
   const {resources}=await client.listResources()
   for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait']){
     const uri='humanoit://'+name

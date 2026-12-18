@@ -302,6 +302,7 @@ async function runJob(start,event,job,ctx){
       signal.throwIfAborted()
       if(ctx.origin!==origin||ctx.s!==s)throw Error('Project changed. Check the active editor before fitting.')
       summary=await fit({...options,ctx,onProgress})
+      await ctx.files?.recovery?.flush()
     }else if(event.type==='scan'){
       const folderId=projectStore.id
       file=await scan({...options,scanId,onProgress})
@@ -381,7 +382,7 @@ export function trackHead(wizardId,file){
     applied:applyEdit=>enqueue(async()=>{
       check()
       const next=reduceWizard(state,{type:'surfaceApplied',nodeId:'head'})
-      applyEdit()
+      await applyEdit()
       try{await commit(next)}
       catch{throw new CommandError('The head fit was applied but wizard progress could not be saved. Inspect before continuing.')}
     })

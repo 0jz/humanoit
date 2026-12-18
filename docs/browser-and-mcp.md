@@ -40,7 +40,15 @@ If the first connection fails, check that the assistant called `humanoit_pair` w
 2. Choose **MCP**. Allow editor control and viewport captures to share the wizard conversation and images with the paired assistant. Project files are needed for scans and saves. Close Settings after pairing.
 3. Choose **Copy LLM instructions** and paste them into your trusted local assistant. If you already copied **Copy pairing and wizard instructions** in Settings, that message includes the build request. The [wizard guide](../skills/humanoit-wizard/SKILL.md) explains how the assistant reads the workflow and reports progress.
 4. Review the portrait, then the ten fitting views. Enabling Nano Banana allows paid image requests. If Tripo is enabled and the assistant has all three permissions, approving the ten views starts a paid head scan. Both choices persist for this wizard.
-5. Review each finished fit as it arrives. Compare the approved front and profile with the matching fitted views. Each garment has its own **Approve** and **Reject** buttons. Review the complete outfit under **Clothing** after approving its pieces. Final fitting waits for Body, Head, Hair and Clothing. The graph and attachments stay in this browser. Save the character separately to keep a project file.
+5. Review each finished fit as it arrives. Compare the approved front and profile with the matching fitted views. Each garment has its own **Approve** and **Reject** buttons. Review the complete outfit under **Clothing** after approving its pieces. Final fitting waits for Body, Head, Hair and Clothing. The graph and attachments stay in this browser. With project file access, the copied instructions ask the assistant to keep one working copy and save each applied change. If file access is off, use **Save As** to keep a project file.
+
+### Recover an interrupted edit
+
+While a paired assistant has editor control, the editor keeps the latest committed character changes for the current tab in browser storage. This includes corrections and Undo, imported layers, completed fits and applied clothing bakes. A refresh in that tab restores the changes against the same saved version. The character stays marked as modified. Reset still uses the last explicit save. A preview, a job still running and the Undo history itself are outside this recovery.
+
+If the file changed elsewhere, the editor opens the newer save. Use **Project menu → Download recovered copy** to keep the earlier edits separately. If browser storage fails, save before refreshing. Closing the browser tab or clearing site data can make the recovery unavailable. The editor cleans up recovery records older than 14 days when writing a new backup.
+
+The wizard uses a single writer for project saves. Hardware and browser restarts can interrupt a command. After a reconnect, check the working filename, controls and worn layers against the last applied changes before continuing. Keep original files and approved checkpoints separate from the working copy.
 
 ### Clients with a fixed server configuration
 
@@ -100,6 +108,7 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_set_hair_color | Control the applied hairstyle tint |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
 | humanoit_smooth_face | Smooth or restore a local patch of facial skin with editor control. Image points also require viewport capture access. |
+| humanoit_save_project | With project access, save a new copy by name or update the current file. Pass `expectedFile` with the exact working filename including extension to stop if the user switched projects. |
 
 The [assistant guide](../mcp/SKILL.md) is available as `humanoit://guide` and an MCP prompt.
 

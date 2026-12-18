@@ -106,6 +106,7 @@ export function bindDialogs(ctx){
     ['Save project','Save',()=>ctx.files.save(),'⌘S'],
     ['Save as…','Copy',()=>ctx.files.save(true),'⇧⌘S'],
     ['Download project','FileDown',()=>ctx.downloadProject()],
+    ...(ctx.files.recovery.copy?[['Download recovered copy','History',()=>ctx.downloadProject(ctx.files.recovery.copy)]]:[]),
     ['Close project','X',()=>ctx.files.close()],
     ...(legacyDraft()?[['Open old draft as copy','History',()=>ctx.recoverDraft()]]:[]),
     null,

@@ -84,7 +84,7 @@ export function editorSession(ctx){
   }
   function rememberProject(){
     if(active?.paired&&active.key&&active.origin===ctx.origin)
-      rememberKey(ctx,active,active.key,active.previous)
+      return rememberKey(ctx,active,active.key,active.previous)
   }
   async function dispatch(session,socket,{id,name,args,api}){
     const send=fields=>{
@@ -119,13 +119,14 @@ export function editorSession(ctx){
         timer=setInterval(progress,5000)
       }
       const result=await runEditorCommand(ctx,session.access,name,args,{files:session.files,capture:session.capture,signal,progress,transfer:session.wizard.signal})
+      await ctx.files.recovery?.flush()
       signal.throwIfAborted()
       if(name==='humanoit_inspect'||poll)session.recheck=false
       if(poll)session.pollRequired=false
       if(openingProject(signal)){
         clearPendingFit(ctx)
         session.origin=ctx.origin
-        rememberProject()
+        await rememberProject()
       }
       // Preserve the original snapshot shape for older Companion builds.
       if(!api){

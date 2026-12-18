@@ -17,5 +17,6 @@ export async function bakeProjectDrape(ctx,item,instance,{signal,solve,valid,pro
   instance.reset()
   ctx.edit(()=>{item.drape=drape},'commit')
   if(ctx.s!==project||item.drape!==drape)throw Error('The editor rejected the garment bake.')
+  await ctx.files?.recovery?.flush()
   return {status:'baked',stats}
 }

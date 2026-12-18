@@ -10,6 +10,7 @@ async function fixture(t){
   const bundle=await build({
     stdin:{contents:`
       export * from './src/wizard/controller.js'
+      export {assistantRecovery} from './src/app/assistant-recovery.js'
       export {headFit} from './src/automation/headfit.js'
       export {loadWizard,saveWizard} from './src/wizard/storage.js'
     `,resolveDir:process.cwd()},
@@ -75,6 +76,61 @@ async function prepareViews({saved,dispatch},slots=previewSlots){
 }
 
 if(process.env.WIZARD_BROWSER==='1'){
+  test('editor recovery follows one tab, checks revisions, and survives a failed write and a disconnect',async t=>{
+    const {page}=await fixture(t)
+    const other=await page.context().newPage()
+    await other.goto(page.url())
+    const key=await page.evaluate(async()=>{
+      const {assistantRecovery}=await import('/controller.js')
+      const origin={id:'saved-browser-project',updated:42}
+      const ctx={origin,assistant:{control:false,linked:true},s:{engine:'epic',preset:'neutral',change:0},
+        snapshot(){return structuredClone(this.s)},warnings:[],notify(message){this.warnings.push(message)}}
+      const recovery=assistantRecovery(ctx,()=>({id:origin.id}),()=>ctx.s.change!==0)
+      history.replaceState({wizardOpen:true},'')
+      ctx.s.change=1
+      recovery.changed()
+      if(history.state.assistantRecovery)throw Error('Inspection alone should never back up edits')
+      ctx.assistant.control=true
+      for(let i=2;i<=6;i++){
+        ctx.s.change=i
+        recovery.changed()
+      }
+      ctx.s.change=7
+      await recovery.flush()
+      if((await recovery.read(origin,ctx.s)).state.change!==6)throw Error('A pending edit leaked into the backup')
+      const put=IDBObjectStore.prototype.put
+      IDBObjectStore.prototype.put=function(...args){
+        if(this.name==='edits')this.transaction.abort()
+        return put.apply(this,args)
+      }
+      try{recovery.changed();await recovery.flush()}finally{IDBObjectStore.prototype.put=put}
+      if(!ctx.warnings.at(-1)?.includes('Save the project'))throw Error('Missing write warning')
+      if((await recovery.read(origin,ctx.s)).state.change!==6)throw Error('Prior recovery was lost')
+      ctx.assistant.linked=false
+      recovery.changed()
+      await recovery.flush()
+      if(!history.state.wizardOpen||JSON.stringify(localStorage).includes(recovery.key))throw Error('Recovery escaped this tab')
+      return recovery.key
+    })
+    assert.ok(key)
+    assert.equal(await other.evaluate(()=>history.state?.assistantRecovery),undefined)
+    await page.reload()
+    const result=await page.evaluate(async key=>{
+      const {assistantRecovery}=await import('/controller.js')
+      const origin={id:'saved-browser-project',updated:42}
+      const ctx={origin,assistant:{linked:false}}
+      const recovery=assistantRecovery(ctx,()=>({id:origin.id}),()=>false)
+      const row=await recovery.read(origin)
+      const changed=await recovery.read({...origin,updated:43})
+      let refused=false
+      try{await recovery.read({...origin,id:'unrelated'})}catch{refused=true}
+      recovery.resume(key)
+      recovery.changed()
+      return [row.state.change,row.conflict,changed.conflict,refused,!!history.state.assistantRecovery,history.state.wizardOpen]
+    },key)
+    assert.deepEqual(result,[7,false,true,true,false,true])
+  })
+
   test('a wizard poll restores progress for updates before the dialog reopens',async t=>{
     const {page,requests,dispatch,wrong,poll,update,command,wizardId}=await fixture(t)
     const copied=await dispatch({type:'instructionsCopied',wizardId})
