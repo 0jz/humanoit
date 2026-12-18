@@ -6,12 +6,17 @@ import {nightPresets} from './night.js'
 import {builtInBodies} from './body-presets.js'
 export {petite} from './body-presets.js'
 
+export const footsiePreset={
+  id:'footsie2',name:'Footsie 2',packages:['footsie2','footsie2-profile'],
+  description:'Fitted feet with pressure pads and spring response'
+}
+
 export const starter={
-  id:'humanoit-starter',revision:5,title:'Humanoit Starter',publisher:'Humanoit',
+  id:'humanoit-starter',revision:6,title:'Humanoit Starter',publisher:'Humanoit',
   dependencies:['character'],
   bodies:builtInBodies,
   hands:builtInHands,
-  feet:builtInFeet,
+  feet:[...builtInFeet,footsiePreset],
   faces:[
     {id:'neutral',label:'Neutral',recommendedFill:'realistic'},
     {id:'anime',label:'Anime',base:'neutral',animeFace:true,recommendedFill:'anime'}

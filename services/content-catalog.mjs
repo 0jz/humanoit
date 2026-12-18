@@ -7,7 +7,24 @@ export const libraryProtocol=1
 export const libraryRoute='/api/humanoit/packages/library'
 export const libraryStatusRoute=libraryRoute+'/status'
 export const contentOrigin='https://humanoit.dev/library/'
-export const contentItems=[{
+// Publish only the pins. Both private packages use the same immutable
+// manifest format as public content so existing Companions can read them.
+const footPackages=[{
+  id:'footsie2',title:'Footsie 2 · Standing study',
+  revision:'1364-780080f470f904bf0156b16cf62b3a446bd91c81e4a144ec5053b63f4aa2e582',
+  source:'Local Footsie 2 runtime, fitted Tripo reconstruction, BodyParts3D 20130619 adaptation and HappyWan motion',
+  use:'Optional anatomy, skin maps and standing motion. Use only an authorized copy of the private study.'
+},{
+  id:'footsie2-profile',title:'Footsie 2 · Fitted identity',
+  revision:'355-7955d663916e209bb8a0ae364e7b0ad2cb330c7bae7e90b0c4e5631ee7608aef',
+  source:'Local Humanoit fit to the private Footsie 2 study',
+  use:'Optional identity and surface fit. Use only an authorized copy of the private fit.'
+}].map(item=>({...item,version:1,kind:'feet',publisher:'Humanoit · private authoring',
+  starter:false,distributable:false,dependencies:['character'],
+  license:'Authorized local use only',terms:'./licenses/index.html#footsie2',
+  keys:Object.keys(files).filter(key=>files[key].group===item.id).sort()
+}))
+export const contentItems=[...footPackages,{
   id:'porcelain',version:1,kind:'skin',title:'Soft Porcelain',publisher:'Humanoit',
   revision:'352-b6ee93e729b81ed55b88fc9f5599908c621bd523b036131b0ee9b46eaa04cfa6',
   dependencies:['character'],starter:true,distributable:true,

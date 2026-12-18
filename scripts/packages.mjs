@@ -2,6 +2,8 @@
 // download a restricted package, or replace an existing user's files.
 import {lstat,mkdir,realpath,rename,rm,writeFile,mkdtemp} from 'node:fs/promises'
 import {dirname,join,resolve} from 'node:path'
+import {contentItems} from '../services/content-catalog.mjs'
+import {importContent} from '../services/content-store.mjs'
 import {companionPaths} from '../services/humanoit-home.mjs'
 import {epicRoot} from '../services/epic-paths.mjs'
 import {availableFiles,availableMountedFiles,readPackFile,readMountedFile,readModel,readVerified} from '../services/package-store.mjs'
@@ -106,7 +108,10 @@ async function importAddon(source,root,group,keys){
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
   const [action,dir,target]=process.argv.slice(2)
   if(['import-footsie2','import-footsie2-profile'].includes(action)&&dir){
-    console.log('Verified local Footsie 2 files at',await importFootsie(dir,epicRoot,action==='import-footsie2-profile'))
+    const item=contentItems.find(item=>item.id===action.slice('import-'.length))
+    await importFootsie(dir,epicRoot,item.id==='footsie2-profile')
+    await importContent(item,companionPaths().root,key=>readPackFile(key,epicRoot))
+    console.log('Installed verified local library package',item.title)
   }else if(action==='import-textiles'&&dir){
     console.log('Verified local textile maps at',await importTextiles(dir))
   }else if(['import','import-parts'].includes(action)&&dir){

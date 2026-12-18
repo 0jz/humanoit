@@ -9,7 +9,7 @@ import {join} from 'node:path'
 import {packageBase,supportsPackageRoute} from '../../services/package-catalog.mjs'
 import {libraryStore} from '../../services/content-store.mjs'
 import {packageHandler} from '../../services/package-service.mjs'
-import {libraryProtocol,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
+import {libraryProtocol,contentItems,libraryItems,contentManifest,contentOrigin,manifestRecord,libraryObjects,objectName,
   libraryRoute,libraryStatusRoute} from '../../services/content-catalog.mjs'
 import {hostedObjects} from '../../deploy/bucket.mjs'
 import {webServer} from '../../deploy/web.mjs'
@@ -42,10 +42,10 @@ test('starter IDs and the independently versioned Humanoit library stay consiste
   assert.equal(names.asian,'Petite')
   assert.equal(names.anime,'Anime')
   assert.equal(presets.neutral.label,'Neutral')
-  assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
+  assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact','footsie2'])
   assert.deepEqual(starter.hands.map(h=>h.id),['tapered-almond'])
   assert.ok(starter.hands.every(h=>h.name&&h.identity.version===1))
-  assert.ok(starter.feet.every(f=>f.name&&f.identity.version===1))
+  assert.ok(starter.feet.slice(0,3).every(f=>f.name&&f.identity.version===1))
   const ids=new Set(starter.garments.map(g=>g.id))
   assert.ok(ids.has('motoJacket'))
   assert.equal(ids.size,starter.garments.length)
@@ -203,4 +203,50 @@ test('local faces use a pinned private portrait and cannot be downloaded or publ
   await assert.rejects(verifiedFile(item.keys[0],bytes(portrait)),/verification/)
   assert.throws(()=>faceRecipe(item,bytes('https://example.invalid/preview.jpg')),/portrait/)
   assert.equal(faceRecipe(item,bytes(portrait)).thumb,portrait)
+})
+
+test('fourth foot preset resolves through private manifests on a Companion with an older inventory',async t=>{
+  const {syncLibrary}=await import('../../src/platform/library-sync.js')
+  const preset=starter.feet[3]
+  assert.equal(preset.identity,undefined)
+  const items=contentItems.filter(item=>item.kind==='feet')
+  assert.deepEqual(items.map(item=>item.id),preset.packages)
+  const root=await mkdtemp(join(tmpdir(),'humanoit-private-feet-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const store=libraryStore({root,pack:root,download:()=>assert.fail('unexpected network request')})
+  for(const item of items){
+    const doc=Buffer.from(contentManifest(item))
+    assert.deepEqual(manifestRecord(item.revision),pin(doc))
+    for(const record of [pin(doc),...JSON.parse(doc).files])assert.ok(!libraryObjects.has(objectName(record)))
+    await assert.rejects(store.install(item.revision,()=>{},new AbortController().signal),/Local import only/)
+  }
+  const options={items,install:()=>assert.fail('private transfer'),status:async()=> 'installed'}
+  assert.deepEqual(await syncLibrary(['core'],options),['core',...items.flatMap(item=>item.keys)])
+  options.status=async()=> 'missing'
+  assert.deepEqual(await syncLibrary(['core',...items[0].keys],options),['core'])
+})
+
+test('only verified older first-party packages with unchanged terms update on workspace open',async()=>{
+  const {releases,syncLibrary}=await import('../../src/platform/library-sync.js')
+  for(const item of libraryItems.filter(item=>item.publisher==='Humanoit'&&item.source===contentOrigin)){
+    const recorded=releases.find(r=>r.id===item.id&&r.version===item.version)
+    assert.ok(recorded,'Record the release pins for '+item.id)
+    for(const [key,value] of Object.entries(recorded))assert.equal(item[key],value)
+  }
+  const v1=libraryItems.find(item=>item.id==='porcelain')
+  const v2={...v1,version:2,revision:'123-'+'1'.repeat(64)}
+  const installed=new Set(),calls=[]
+  const options={items:[v2],status:async item=>installed.has(item.revision)?'installed':'missing',
+    install:async item=>{calls.push(item.id);installed.add(item.revision)}}
+  assert.deepEqual(await syncLibrary([],options),[])
+  installed.add(v1.revision)
+  for(const change of [{version:1},{distributable:false},{publisher:'Other'},{terms:'new'},{license:'changed'},{source:'other'}]){
+    assert.deepEqual(await syncLibrary([],{...options,items:[{...v2,...change}]}),[])
+  }
+  assert.deepEqual(calls,[])
+  assert.deepEqual(await syncLibrary([],options),v2.keys)
+  assert.deepEqual(await syncLibrary([],options),v2.keys)
+  assert.deepEqual(calls,[v2.id])
+  installed.delete(v2.revision)
+  assert.deepEqual(await syncLibrary(['core'],{...options,install:async()=>{}}),['core'])
 })

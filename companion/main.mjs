@@ -55,18 +55,20 @@ export async function capabilities(key){
   return key?native:{...services,...native}
 }
 
-export function companionServer({origins:allowed=origins(),port=5868}={}){
+export function companionServer({origins:allowed=origins(),port=5868,grants,updates}={}){
   const handlers=[]
   const grantFile=humanoitPaths().connections
-  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile})
+  const server=createCompanion({origins:allowed,port,capabilities,services,grantFile,grants,updates})
   // Adapt only the mount-prefix convention used by our local middleware.
   // The companion validates the exact route and origin before dispatch.
   const middlewares={use(prefix,handler){
     if(typeof prefix==='function')handlers.push({prefix:'',handler:prefix})
     else handlers.push({prefix,handler})
   }}
+  const background=[]
+  server.backgroundBusy=()=>background.some(busy=>busy())
   for(const service of [apiKeys,wizardService,hairService,lipService,voiceService,clothService])
-    service.configureServer({middlewares,httpServer:server})
+    service.configureServer({middlewares,httpServer:server,trackBackgroundJob:busy=>background.push(busy)})
   const packages=packageHandler(companionPaths())
   function services(req,res){
     if(packageRoutes.has(req.url))return packages(req,res)
@@ -77,8 +79,8 @@ export function companionServer({origins:allowed=origins(),port=5868}={}){
   return server
 }
 
-export function startCompanion(){
-  const server=companionServer()
+export async function startCompanion(release){
+  const server=release?await (await import('./update.mjs')).managedServer(release,companionServer):companionServer()
   server.on('error',error=>{
     console.error(error.code==='EADDRINUSE'?'Port 5868 is in use. Check whether Humanoit Companion is already running.':'Could not start Humanoit Companion.')
     process.exitCode=1

@@ -1,3 +1,4 @@
+import {footsiePreset} from '../content/starter.js'
 import {fillPipelines,setPipelineValues} from '../studio/preview-pipelines.js'
 import {applyFeet,validateFeet} from '../extremities/foot-presets.js'
 import {installFootResidual} from '../extremities/foot-residual.js'
@@ -36,7 +37,7 @@ async function read(){
       veins:39,toeOcclusion:34,nailOcclusion:12
     })
   }
-  return {id:'footsie2',name:'Footsie 2',identity,description:'Fitted feet with pressure pads and spring response'}
+  return {...footsiePreset,identity}
 }
 
 // Only a new study owns the lighting and complexion. Applying the library

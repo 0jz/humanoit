@@ -65,7 +65,7 @@ The [catalog](../services/package-catalog.mjs) describes groups and managed sour
 
 ### Footsie 2
 
-In **Settings → Integrations → Packages → External packages**, expand **Footsie 2 · Standing study** or **Footsie 2 · Fitted identity** to see the status and [local use notice](../public/licenses/index.html#footsie2). Keep the original notices with your authorized copy. These optional packages have no public download. Keep inputs, converted data, projects containing that data and comparison images outside the source tree and distributable builds.
+In **Settings → Integrations → Packages → Humanoit Content Library**, find **Footsie 2 · Standing study** or **Footsie 2 · Fitted identity** to see the status and [local use notice](../public/licenses/index.html#footsie2). Keep the original notices with your authorized copy. These optional packages have no public download. Keep inputs, converted data, projects containing that data and comparison images outside the source tree and distributable builds.
 
 From the editor source directory, import either or both authorized sets with the corresponding command.
 
@@ -76,7 +76,7 @@ node scripts/packages.mjs import-footsie2-profile "/path/to/private/fit"
 
 The first checks the fitted anatomy, response data, skin maps and barefoot loop files. The second checks the Humanoit identity, surface displacements and complexion map. Import checks every listed filename, byte count and SHA-256 against [the inventory](../services/pack-files.json) before creating the corresponding `Addons/footsie2` or `Addons/footsie2-profile` folder under the local private pack (normally `~/Humanoit/PrivateAssets/Epic`). Extra files are ignored. Existing sets are never replaced. For a separate pack mount use the same relative folder layout.
 
-Save and reopen the workspace after import. Update Companion if it does not recognize the package revision. A missing or incompatible file only affects the feature using that file. Use `npm run packages:check` to verify the installed files. If a set is damaged, preserve it outside the pack before importing a fresh authorized set.
+Both commands also index the verified files in Companion’s private Library. For existing private packs, `npm run dev` indexes complete local sets before serving the editor. You can also run `npm run library:import -- footsie2` and `npm run library:import -- footsie2-profile` without replacing the originals. Save and reopen the workspace after import. A missing or incompatible file only affects the feature using that file. Use `npm run packages:check` to verify the installed files. If a set is damaged, preserve it outside the pack before importing a fresh authorized set.
 
 To regenerate the private profile, use a trusted local copy of Footsie 2. These commands run the study’s own code. They require the installed Humanoit character package and a Python environment with NumPy, Pillow and OpenCV. Set `STUDY` to the study root and `FIT` to a new private folder outside this checkout.
 
@@ -89,7 +89,7 @@ node scripts/packages.mjs import-footsie2-profile "$FIT"
 
 ### Using the foot study
 
-**Feet → Shape → Foot identity → Footsie 2** applies the local profile to either side or both. Disable **Include toe pose** to keep authored bends. **Open Footsie 2 study** creates a separate draft with the lighting, matched close-up and the first frame of the barefoot loop. Save the project to retain edits. Other machines need the same local packages to reproduce the fitted surface.
+The fourth preset, **Feet → Shape → Foot identity → Footsie 2**, applies the local profile to either side or both. Disable **Include toe pose** to keep authored bends. **Open Footsie 2 study** creates a separate draft with the lighting, matched close-up and the first frame of the barefoot loop. Save the project to retain edits. Other machines need the same local packages to reproduce the fitted surface.
 
 - **Proportions** adjusts fat distribution and padding. **Toe gaps** multiplies the resting gaps. Contact can change the visible spacing.
 - **Plantar response** controls how tissue compresses and recovers. **Toe springs** controls unloaded bend, stiffness and damping. Both effects default to zero on older characters. Explicit bend keys take precedence.
@@ -141,6 +141,8 @@ In **Feet → Shape → Foot identity**, choose a side or both feet and apply De
 
 **Save current** stores the selected foot or the asymmetric pair in this browser for reuse across projects on the same site. The editor generates thumbnails locally using the installed character. Applying a preset copies its settings into the character, so renaming or deleting the library entry leaves existing projects unchanged.
 
+On workspace open the editor checks each library revision against Companion’s verified files. Installed first-party packages can update automatically when a newer version has the same publisher, source and terms. New downloads, changed terms and external assets still require review. Private entries use authorized local files only. Unavailable revisions can be retried in Packages. Older files remain in the private store.
+
 **Soft Porcelain v1** is the first independent download. Setup shows the extra size and terms before Download. You can also install it individually. A missing skin leaves procedural skin available. Folder users can provide the three matching files under `Addons/skin/porcelain/`. Existing users with a complete character installation skip startup setup. The project bar offers **New content** once per catalog in this browser. Opening Packages dismisses the offer without downloading anything. If **Update Companion** appears, expand **How to update Companion** for the verified installer command. Previously installed files stay in place. The editor checks library support before requesting any new files.
 
 If a project uses a missing skin, **Style → Skin → Open Packages** takes you to the download. The preview uses procedural skin in the meantime. Finishing the download reapplies the saved selection automatically. A material bake requires the selected maps or an explicit switch to Procedural. Retry a cancelled download to reuse already verified maps.
@@ -172,7 +174,7 @@ Check **Settings → Integrations → Packages** for verification, then open **F
 ### Maintaining a release
 
 1. Confirm redistribution rights and update notices. Keep source images outside Git, the website build and installer. For Porcelain place only `color.png`, `gray.png` and `normal.png` in `~/Humanoit/PrivateAssets/Epic/Addons/skin/porcelain/`.
-2. Pin sizes and SHA-256 in [pack-files.json](../services/pack-files.json). Register a stable ID, version, ordered keys, publisher, terms, dependencies and manifest revision in [content-catalog.mjs](../services/content-catalog.mjs). The revision is the UTF-8 length and SHA-256 of `contentManifest(item)`, joined with a hyphen. Keep old IDs, pins and object keys for existing projects. Mark only cleared entries distributable. A `skin` item with three 2048 × 2048 PNGs ordered color, grayscale, normal automatically supplies the two relief options in the skin selector. Reserve its ID and the same ID with the `-gray` suffix.
+2. Pin sizes and SHA-256 in [pack-files.json](../services/pack-files.json). Register a stable ID, version, ordered keys, publisher, terms, dependencies and manifest revision in [content-catalog.mjs](../services/content-catalog.mjs). The revision is the UTF-8 length and SHA-256 of `contentManifest(item)`, joined with a hyphen. Keep old IDs, pins and object keys for existing projects. For a public Humanoit release increase the version and append its pins and terms to [the release history](../src/platform/library-sync.js). Mark only cleared entries distributable. A `skin` item with three 2048 × 2048 PNGs ordered color, grayscale, normal automatically supplies the two relief options in the skin selector. Reserve its ID and the same ID with the `-gray` suffix.
 3. Run `npm run library:import -- porcelain` for local Companion. Run `npm run library:publish -- porcelain --dry-run` to verify the complete package offline. Neither command publishes anything.
 4. For an approved release, `npm run library:publish -- porcelain` uploads only pinned files to the private Railway companion bucket under `library/`, verifies each by reading it back, then publishes the manifest. Release the site with its matching allowlist, and the updated Companion for the initial rollout. The server streams only listed objects from `https://humanoit.dev/library/<sha256>`. Each new catalog still needs a site release. Compatible data additions reuse the same Companion.
 5. Companion verifies files on download and on read under its private Packages/Library directory. Downloads are data only. New procedural behavior belongs in the editor. Never add a private reference or third-party model to a Humanoit package.

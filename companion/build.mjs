@@ -22,7 +22,7 @@ const read=async name=>readFile(await checkedSource(name),'utf8')
 // Do not copy the checkout recursively. A developer machine can contain
 // credentials, private character packs, exports and local Python environments.
 const sources=[
-  'companion/main.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
+  'companion/main.mjs','companion/update.mjs','companion/ports.mjs','companion/native.mjs','companion/server.mjs','companion/pairing.mjs',
   'services/humanoit-home.mjs','services/character-catalog.mjs','services/character-pins.json','services/character-download.mjs','services/character-install.mjs',
   'services/character-maps/index.mjs','services/character-maps/bake.mjs','services/character-maps/recipe.json',
   'services/managed-python.mjs',
@@ -52,7 +52,7 @@ const sources=[
 
 // Use the actual bundle graph, including transitive packages the browser
 // build does not use. Never ship all of node_modules or host-native addons.
-const entries=['mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
+const entries=['companion/unpack.mjs','mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
   'services/character-tools/archive.mjs']
 const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','src/automation/protocol.js',
   'src/clothing/shader-settings.js','src/automation/garment-maps-protocol.js','src/automation/sewing-protocol.js',

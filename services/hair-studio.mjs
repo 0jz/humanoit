@@ -160,6 +160,7 @@ function setup(server){
   const safe=safeHairService()
   // A closed panel can resume its job. A stopped Companion releases its workers.
   server.httpServer?.once('close',safe.close)
+  server.trackBackgroundJob?.(()=>safe.busy)
   server.middlewares.use('/api/forma-hair',async(req,res)=>{
     res.setHeader('Cache-Control','no-store')
     res.setHeader('Content-Type','application/json')

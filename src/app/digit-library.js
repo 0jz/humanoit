@@ -132,13 +132,15 @@ export function digitLibrary(ctx,part,{items,optional,capture,same,apply,thumbna
   const include=toggle(feet?'Include toe pose':'Include finger pose',pose().pose,on=>{ctx[poseKey]=on;refresh()})
   include.title=feet?'Turn off to keep the current toe bends and spread when applying a preset.':
     'Turn on to apply finger bends and spread. The wrist keeps its current pose.'
-  grid.append(...items.map(item=>tile(item,false)))
-  if(optional){
-    const note=info('Loading Footsie 2…')
+  for(const entry of items){
+    if(!entry.packages){
+      grid.append(tile(entry,false))
+      continue
+    }
+    const note=info('Checking local files…')
     const retry=button('Retry',()=>load(),'RefreshCw','link')
-    const status=div('split',note,retry)
-    status.style.gridColumn='1/-1'
-    grid.prepend(status)
+    const status=div(cls('-card')+' digit-library-setup',span('',entry.name),note,retry)
+    grid.append(status)
     async function load(){
       retry.hidden=true
       try{
@@ -147,7 +149,7 @@ export function digitLibrary(ctx,part,{items,optional,capture,same,apply,thumbna
         status.replaceWith(tile(item,false))
         refresh()
       }catch{
-        note.textContent='Footsie 2 needs the local foot profile in Settings → Integrations → Packages.'
+        note.textContent='Local files required. See Settings → Integrations → Packages.'
         retry.hidden=false
       }
     }

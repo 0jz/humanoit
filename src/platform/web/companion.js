@@ -40,7 +40,12 @@ async function installer(){
   const platform=/mac/i.test(os)?'macos':/win/i.test(os)?'windows':/linux/i.test(os)?'linux':'unknown'
   try{
     const response=await fetch('/companion/manifest.json',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(5000)})
-    if(response.ok)return {platform,install:companionCommand(await response.json(),location.origin,platform)}
+    if(response.ok){
+      const manifest=await response.json()
+      const install=companionCommand(manifest,location.origin,platform)
+      const item=manifest.downloads.find(row=>row?.platform==='cli'&&row.arch==='any')
+      return {platform,install,sha256:item.sha256}
+    }
   }catch{} // A running service can still be connected when the manifest is unavailable.
   return {platform}
 }
@@ -275,6 +280,36 @@ export function createConnection(){
     if(!pending)pending=prompt(key,signal,startup).finally(()=>{pending=null})
     return await pending&&enabled(key)&&!signal?.aborted
   }
+  // Run before mounting any files. Refresh the authenticated capabilities
+  // after a service reload, including when the POST response was lost.
+  async function update(report){
+    const {install,sha256}=await installer()
+    const current=services.packages
+    if(!install||!current||current.updates==='standalone'||current.release===sha256.slice(0,16))return
+    const channel=location.protocol==='http:'?'local':location.origin
+    let reason='This version needs a one-time manual update to enable automatic updates.'
+    if(current.updates===channel&&grant){
+      report('Updating Humanoit Companion…')
+      const before=grant
+      try{
+        const result=await send('/v1/update',before.token,{method:'POST',headers:{'X-Humanoit':sha256},
+          signal:AbortSignal.any([session.signal,AbortSignal.timeout(65000)])})
+        if(result.status===409){
+          report('Companion is busy. The update will retry next time.')
+          return
+        }
+      }catch{/* A reconnect below determines which version is active. */}
+      if(grant!==before)return
+      report('Reconnecting to Humanoit Companion…')
+      services={}
+      checked.clear()
+      const connected=await status('packages',new AbortController().signal)
+      if(connected.release===sha256.slice(0,16))return
+      reason='Companion could not complete its automatic update. You can retry or use the verified installer.'
+    }
+    const {showUpdate}=await import('../../app/companion-dialog.js')
+    return showUpdate(install,reason)
+  }
   async function request(key,url,options={}){
     let path=url.replace(/^\.\//,'/')
     if(path==='/api/clothing/nedo/metal')path='/api/clothing/nedo/garment'
@@ -348,7 +383,7 @@ export function createConnection(){
     schedule(12000)
     signal.addEventListener('abort',()=>{clearTimeout(timer);banner?.remove()},{once:true})
   }
-  return {enabled,ensure,request,disconnect,checkNative,setRemember,monitor,installer,backend:key=>services[key]?.backend??lastBackend(key),
+  return {enabled,ensure,update,request,disconnect,checkNative,setRemember,monitor,installer,backend:key=>services[key]?.backend??lastBackend(key),
     get remember(){return remember},get supportsRemember(){return supportsRemember},get services(){return services},get connected(){return enabled('connection')}}
 }
 

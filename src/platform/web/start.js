@@ -53,8 +53,8 @@ function showFrame(entry){
   }
 }
 
-async function characterFiles(){
-  let present=await nativeFiles()
+async function characterFiles(report){
+  let present=await nativeFiles(report)
   if(!present)return
   if(missingCharacter(present).length){
     const {characterSetup}=await import('../../app/character-setup.js')
@@ -106,7 +106,7 @@ function activate(view){
     navigator.locks.request(workspaceLock,{ifAvailable:true},async lock=>{
       if(!lock)throw Error('Another Humanoit tab is using the editor. Close it and try again.')
       const sw=await controlPack()
-      const present=await characterFiles()
+      const present=await characterFiles(view.status)
       if(!present)return resolve(false)
       view.status('Loading character files…')
       const release=await mount(present,sw)

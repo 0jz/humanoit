@@ -106,6 +106,6 @@ async function start(){
   console.log('Keep this window open. Return to the editor and click Connect if prompted. Press Ctrl+C to stop.')
   console.log('To restart later, run '+restartCommand(release,installerHash))
   const {startCompanion}=await import(pathToFileURL(join(release,'companion/main.mjs')))
-  startCompanion()
+  await startCompanion(release)
 }
 start().catch(error=>{console.error('Companion setup failed. '+error.message);process.exitCode=1})
