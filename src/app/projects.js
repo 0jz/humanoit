@@ -19,7 +19,9 @@ function select(value){
     if(value)localStorage.setItem(selection,JSON.stringify(value))
     else localStorage.removeItem(selection)
   }catch{}
-  history.replaceState(value?{workspace:value}:null,'')
+  const entry=value?{workspace:value}:null
+  if(entry&&!value.closed&&history.state?.wizardOpen)entry.wizardOpen=true
+  history.replaceState(entry,'')
 }
 
 export async function readWorkspaceProject(file,library,folderId=projectStore.id){
@@ -42,6 +44,7 @@ export function projectWorkspace(ctx){
   const dirty=()=>clean.has(ctx.origin)&&fingerprint(ctx.s)!==clean.get(ctx.origin)
   function remember(){
     recordVisit(ctx.origin)
+    ctx.assistant?.rememberProject?.()
     const {file,version,updated,folderId,fresh=false}=ctx.origin
     const {engine,preset}=ctx.s
     // Only restore the generated title. A rename is an unsaved edit, and an
@@ -229,6 +232,7 @@ export function projectWorkspace(ctx){
       const placeholder=active
       const opened=await open(row)
       if(opened&&closed&&active!==placeholder)await close(placeholder)
+      if(opened&&row.wizard)ctx.newHuman()
       return opened
     }})
   }
@@ -262,5 +266,5 @@ export function projectWorkspace(ctx){
     const renaming=input?.matches('.project-name')&&input.value.trim()&&input.value.trim()!==ctx.s.name
     if(dirty()||renaming||ctx.hairPreview||ctx.clothing.hasDraft()||sessions.some(s=>s.parked?.modified)){e.preventDefault();e.returnValue=true}
   })
-  return {show,close,save,saveProject,guard,fresh,mark,remember,dirty,projects,switchTo,open,activate,forget}
+  return {get folderId(){return projectStore.id},show,close,save,saveProject,guard,fresh,mark,remember,dirty,projects,switchTo,open,activate,forget}
 }

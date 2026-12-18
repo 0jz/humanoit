@@ -91,7 +91,7 @@ function refine(look,goal,m,gain,keepLips){
     skinEye:set(look.skinEye,((m.under[1]-m.cheek[1])-(goal.under[1]-goal.cheek[1]))*2),
     ...(keepLips?{}:{lipColor:adjusted(look.lipColor,goal.lip,m.lip,1.48*gain)})}
 }
-async function fitColors(ctx,state,pair,data,step,skinOnly){
+export async function fitColors(ctx,state,pair,data,step,skinOnly){
   const model=ctx.fitIdentity(false,state)
   let test
   try{

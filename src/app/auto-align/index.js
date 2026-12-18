@@ -15,7 +15,7 @@ import {solve} from './solve.js'
 import {isRigged} from '../../rig/schema.js'
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
-export async function autoAlign(ctx,pairs,face,scope,onOutline){
+export async function autoAlign(ctx,pairs,face,scope,onOutline,options={}){
   let visible
   // The outline, when shown, owns the measuring rig until it closes.
   // Failed and cancelled fits have no subsequent consumer.
@@ -28,17 +28,19 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
     onOutline(views,results,skip,visible?.dispose)
     visible=null
   }
-  try{return await align(ctx,pairs,face,scope,show,display)}
+  try{return await align(ctx,pairs,face,scope,show,display,options)}
   finally{visible?.dispose()}
 }
 
-async function align(ctx,pairs,face,scope,onOutline,display){
+async function align(ctx,pairs,face,scope,onOutline,display,{temporaryPhotos,guard,beforeCommit,onProgress}){
   if(ctx.loading||ctx.pending)return
   if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
   if(!pairs.length)return ctx.notify('Add a reference first.')
   const original=ctx.s
   const inspect=scope==='outline'
-  const drawing=drawingBoard(original,face,ctx.fixed)
+  // Wizard previews exist only for this fit. Keep the artist's board,
+  // camera settings and attachments independent of these measurements.
+  const drawing=!temporaryPhotos&&drawingBoard(original,face,ctx.fixed)
   if(drawing&&!inspect&&!drawingScopes.some(([id])=>id===scope))
     return ctx.notify('Drawings support Body + pose and Body only. Switch Reference type to Photos for landmark fitting.',true)
   if(inspect)scope='glutes'
@@ -50,7 +52,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
   async function refine(state,placements,info,valid){
     if(!irises)return state
     const front=views.find(v=>v.angle==='Front')
-    const camera=placements.find(([key])=>key===front.key)?.[1].camera??state.attachments[front.key].camera
+    const camera=placements.find(([key])=>key===front.key)?.[1].camera??(temporaryPhotos?undefined:state.attachments[front.key].camera)
     const fit=await fitIris(ctx,state,irises,camera,valid,progress,original.head)
     if(!fit)return state
     if(fit.result){info.iris=fit.result;info.changed++}
@@ -64,7 +66,9 @@ async function align(ctx,pairs,face,scope,onOutline,display){
     if(e.key==='Escape'){e.stopImmediatePropagation();cancel=true}
   }
   async function progress(text,force=false){
+    guard?.()
     if(force||performance.now()-last>75){
+      if(onProgress)await onProgress(text)
       ctx.dom.busy.textContent=text+' · Esc to cancel'
       await pause()
       last=performance.now()
@@ -117,6 +121,8 @@ async function align(ctx,pairs,face,scope,onOutline,display){
           irises=irisPositions(data)
         views.push(view)
       }
+      if(temporaryPhotos&&!views.some(view=>view.angle==='Front'))
+        return {error:'No reliable front landmarks. Check the crop and visibility of the subject.'}
       if(!views.length)return {error:(skip.join(' · ')||'Choose a front or profile photo')+'. Try a clearer crop.'}
       if(inspect){
         for(const v of views)v.calibrate(ctx.model)
@@ -175,6 +181,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
     }
   })
   if(!outcome||original!==ctx.s)return
+  if(temporaryPhotos&&outcome.error)throw Error(outcome.error)
   if(outcome.unchanged){ctx.notify(outcome.unchanged);return}
   if(outcome.error){ctx.notify(outcome.error,true);return}
   if(outcome.inspect){
@@ -183,10 +190,13 @@ async function align(ctx,pairs,face,scope,onOutline,display){
   }
   const changed=results.filter(r=>r.changed)
   const body=changed.some(r=>r.mode==='body')
-  const {state,placements}=outcome
+  const {state}=outcome
+  const placements=temporaryPhotos?[]:outcome.placements
   const placementChanged=outcome.info?.clearArm||placements.some(([key,placement])=>
     Object.entries(placement).some(([field,value])=>original.attachments[key][field]!==value))
   let applied=false
+  if(temporaryPhotos&&!changed.length)return {message:'No reliable change found. Check the pose and landmarks. '+skip.join(' · '),results}
+  beforeCommit?.()
   ctx.edit(s=>{
     for(const [key,placement] of placements){
       const ref=s.attachments[key]
@@ -251,5 +261,5 @@ async function align(ctx,pairs,face,scope,onOutline,display){
   ctx.notify(message)
   if(!face&&['body','both','glutes','pose'].includes(scope)&&ctx.body.engine==='epic'&&!locked&&!ctx.fixed)
     onOutline?.(views,results,skip)
-  return {views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
+  return {...(temporaryPhotos&&{message}),views:views.map(v=>({angle:v.angle,marks:v.marks.length,sections:v.spans.length,contour:v.outline?.samples.length})),results}
 }

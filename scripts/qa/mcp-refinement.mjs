@@ -1,5 +1,8 @@
 // Run against the local development editor with a verified character pack.
 import assert from 'node:assert/strict'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright-core'
 import {Client} from '@modelcontextprotocol/sdk/client/index.js'
@@ -8,6 +11,7 @@ import {StdioClientTransport} from '@modelcontextprotocol/sdk/client/stdio.js'
 const url=new URL('?qa=1&preset=asian&motion=off',process.env.HUMANOIT_URL||'http://127.0.0.1:5848/editor')
 assert(['127.0.0.1','localhost','[::1]'].includes(url.hostname),'Use a loopback development editor')
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']})
+const home=await mkdtemp(join(tmpdir(),'humanoit-mcp-test-'))
 const client=new Client({name:'refinement-qa',version:'1.0.0'})
 const page=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'})
 const call=(name,args={})=>client.callTool({name:'humanoit_'+name,arguments:args})
@@ -48,10 +52,11 @@ try{
   await page.waitForFunction(()=>window.humanoit&&!humanoit.loading,null,{timeout:90000})
   assert.equal(new URL(page.url()).origin,url.origin)
   const script=fileURLToPath(new URL('../../mcp/server.mjs',import.meta.url))
-  await client.connect(new StdioClientTransport({command:process.execPath,args:[script,url.origin]}))
-  const code=await page.evaluate(()=>{
+  await client.connect(new StdioClientTransport({command:process.execPath,args:[script,url.origin],
+    env:{HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home}}))
+  const code=await page.evaluate(async ()=>{
     humanoit.assistant.enable(true)
-    return humanoit.assistant.pairingLine().match(/with code ([a-f0-9-]+)/)[1]
+    return (await humanoit.assistant.pairingLine()).match(/with code ([a-f0-9-]+)/)[1]
   })
   await run('pair',{code})
   assert.equal((await run('inspect')).access,'control')
@@ -125,4 +130,5 @@ try{
 }finally{
   await client.close()
   await browser.close()
+  await rm(home,{recursive:true,force:true})
 }

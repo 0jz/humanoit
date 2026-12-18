@@ -12,6 +12,7 @@ import {libraryProtocol} from '../services/content-catalog.mjs'
 import {packageRoutes} from '../services/package-catalog.mjs'
 import {companionPaths} from '../services/companion-install.mjs'
 import {packageHandler} from '../services/package-service.mjs'
+import {wizardService} from '../services/wizard.mjs'
 import {apiKeys} from '../services/api-keys.mjs'
 import {hairService} from '../services/hair-studio.mjs'
 import {lipService} from '../services/lips.mjs'
@@ -42,7 +43,7 @@ export async function chooseBridgePort(candidates=mcpPorts){
 }
 
 export async function capabilities(key){
-  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},hair:{available:true},lips:{available:true}}
+  const services={packages:{available:true,tools:true,library:libraryProtocol},connection:{available:true},keys:{available:true},wizard:{available:true},hair:{available:true},lips:{available:true}}
   if(!key||key==='mcp'){
     const port=await chooseBridgePort()
     services.mcp=port?{available:true,backend:'stdio',port,command:process.execPath,
@@ -65,7 +66,7 @@ export function companionServer({origins:allowed=origins(),port=5868}={}){
     if(typeof prefix==='function')handlers.push({prefix:'',handler:prefix})
     else handlers.push({prefix,handler})
   }}
-  for(const service of [apiKeys,hairService,lipService,voiceService,clothService])
+  for(const service of [apiKeys,wizardService,hairService,lipService,voiceService,clothService])
     service.configureServer({middlewares,httpServer:server})
   const packages=packageHandler(companionPaths())
   function services(req,res){

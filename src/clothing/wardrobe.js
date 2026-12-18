@@ -1,13 +1,14 @@
 // Serializable design state includes explicit bakes. Live test pins and damage belong
 // to the preview. A missing wardrobe keeps the original Style project intact.
 import {nightDesigns} from './night.js'
+import {meshRegions,readProjectGeometry} from './project-geometry.js'
 import {normalizeDrape} from './drape.js'
 import {createPattern,normalizePattern} from './pattern.js'
 import {normalizeMaterial,shaderDefaults} from './shader-settings.js'
 import {normalizeZfab} from './wardrobe-zfab.js'
 import {fingers,toes} from '../extremities/controls.js'
 import {isBandStack,blankAccessory,readAccessory} from '../content/accessories.js'
-import {damageHold,damageRegions,templates,includedAccessories,jewelry} from './definitions.js'
+import {damageHold,damageRegions,templates,includedAccessories,jewelry,conflicts} from './definitions.js'
 import {normalizeDamageBake,wardrobeVersion} from './damage-record.js'
 
 export {templates}
@@ -72,6 +73,19 @@ function region(name,fabric,{color,opacity,fit={},contact={},damage={}}={}){
 }
 function baseRegions(type,design){
   const {fabric,color}=templates[type]
+  if(templates[type].geometry){
+    const fit=type==='projectShoes'?{scale:100,ease:0,length:100}:{scale:100,turn:0}
+    const whole=region('Whole',fabric,{fit,color:'#3c3230'})
+    const regions={whole}
+    for(const id of meshRegions(design)){
+      const name=id[0].toUpperCase()+id.slice(1)
+      const lining=id==='lining',sole=['sole','heel'].includes(id)
+      const part=region(name,fabric,{color:lining?'#967b62':sole?'#2b2524':whole.material.color})
+      part.material.roughness=sole?.72:lining?.61:.39
+      regions[id]=part
+    }
+    return regions
+  }
   if(templates[type].surface==='jewelry'){
     const metal=region('Metal',fabric,{fit:{...design.fit}})
     if(design.digit)metal.fit.inclination??=0
@@ -240,12 +254,14 @@ function buildGarment(type,options,maps){
       packageId:includedAccessories.id,version:includedAccessories.version,design:legacy
     }))
   }
+  const geometry=template.geometry?readProjectGeometry(type,options.geometry):null
   const defaults=accessory?.design??template
   const item={
     id:safeId(options.id)?options.id:newId(),type,name:safeName(options.name,defaults.name),
     visible:options.visible!==false,side:sides.includes(options.side)?options.side:defaults.side||'both',
-    region:template.surface==='fitted'?'band':'whole',regions:baseRegions(type,accessory?.design)
+    region:template.surface==='fitted'?'band':'whole',regions:baseRegions(type,geometry??accessory?.design)
   }
+  if(geometry)item.geometry=geometry
   if(accessory)item.accessory=accessory
   if(defaults.digit)item.digit=fingers.includes(options.digit)||toes.includes(options.digit)?options.digit:defaults.digit
   if(safeId(options.preset))item.preset=options.preset
@@ -303,7 +319,11 @@ function insert(wardrobe,item,index){
 }
 // Items are stored from outermost to innermost, as shown in the inspector.
 export function addGarment(wardrobe,type,options={}){
-  return insert(wardrobe,createGarment(type,options),0)
+  const added=insert(wardrobe,createGarment(type,options),0)
+  if(added.geometry&&added.visible){
+    for(const other of wardrobe.items)if(other!==added&&conflicts(added.type,other.type))other.visible=false
+  }
+  return added
 }
 function indexOf(wardrobe,id){
   const i=wardrobe.items.findIndex(item=>item.id===id)
@@ -330,11 +350,11 @@ export function duplicateGarment(wardrobe,id=wardrobe.selected){
   return insert(wardrobe,item,i)
 }
 export function resetGarment(wardrobe,id=wardrobe.selected){
-  const i=indexOf(wardrobe,id),{type,name,side,digit,visible,accessory}=wardrobe.items[i]
-  return wardrobe.items[i]=createGarment(type,{id,name,side,digit,visible,accessory})
+  const i=indexOf(wardrobe,id),{type,name,side,digit,visible,accessory,geometry}=wardrobe.items[i]
+  return wardrobe.items[i]=createGarment(type,{id,name,side,digit,visible,accessory,geometry})
 }
 function defaultRegions(item){
-  const defaults=baseRegions(item.type,item.accessory?.design)
+  const defaults=baseRegions(item.type,item.geometry??item.accessory?.design)
   // A legacy stocking can be upgraded even if it predates named presets.
   for(const [key,region] of Object.entries(defaults)){
     const knitVersion=item.regions[key]?.material.knitVersion

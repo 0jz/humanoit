@@ -14,7 +14,9 @@ import {checkSmoothing} from '../head/smoothing.js'
 import {outfitName} from '../clothing/outfits.js'
 import {samePose} from '../clothing/rest-fit.js'
 import {captureFace} from './face-recipe.js'
-import {normalizeWardrobe,packWardrobe} from '../clothing/wardrobe.js'
+import {normalizeWardrobe} from '../clothing/wardrobe.js'
+import {checkWardrobeSize,wardrobeBudget} from '../clothing/wardrobe-size.js'
+export {checkWardrobeSize}
 import {checkFaceSteps} from '../head/operations.js'
 import {detachRig,rigSlots,validateRig} from '../rig/schema.js'
 import {checkedSides} from '../portrait/eye-settings.js'
@@ -362,15 +364,6 @@ export function forkProjectHistory(from,id){
   return tx('assets','readwrite',assets=>copyRecent(assets,from,id))
 }
 
-// Measure the actual serialized wardrobe, including shared images only once.
-// The editor checks the proposed replacement here before committing a bake.
-const wardrobeBudget=32e6
-export function checkWardrobeSize(wardrobe){
-  const data=packWardrobe(wardrobe)
-  const bytes=strToU8(JSON.stringify(data))
-  if(bytes.length>wardrobeBudget)throw Error('Reduce garment textures or layers to keep the wardrobe under 32 MB.')
-  return {data,bytes}
-}
 export async function saveProject(state,thumb,id=crypto.randomUUID(),copyHistory=false,cloth=[]){
   // Use the same wardrobe version locally as in the portable project.
   if(state.wardrobe)state={...state,wardrobe:checkWardrobeSize(state.wardrobe).data}

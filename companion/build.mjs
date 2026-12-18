@@ -33,7 +33,7 @@ const sources=[
   'src/math/mesh.js','src/platform/portrait-pigment.js','services/package-download.mjs','services/safe-hair-package.mjs',
   'services/content-catalog.mjs','services/accessory-catalog.json','services/content-store.mjs','services/package-catalog.mjs','services/anatomy-source.mjs','services/package-service.mjs','services/package-store.mjs','services/pack-files.json',
   'services/epic-paths.mjs','services/epic-runtime.json','services/epic-tables.json',
-  'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/hair-studio.mjs','services/lips.mjs',
+  'services/cloth-bake.mjs','services/speech.mjs','services/api-keys.mjs','services/wizard.mjs','services/hair-studio.mjs','services/lips.mjs',
   'scripts/hair-studio/turnaround.mjs','services/safe-hair.mjs','scripts/hair-studio/safe-hair.py',
   'services/safe-hair-setup.mjs','services/safe-hair-assets.mjs','services/safe-hair-python.mjs',
   'scripts/hair-studio/build-safe-template.py','public/licenses/SAFE-Hair.txt',
@@ -42,7 +42,8 @@ const sources=[
   ...['solve.py','body.py','body.cpp','fold.py','knit_motion.py','pullover.py','apple_optimizer.py','garment.py','garment_portable.py','setup.sh']
     .map(file=>'scripts/cloth-bake/'+file),
   ...['lime','magenta'].flatMap(key=>['front','back','wearerLeft','wearerRight'].map(view=>'public/hair-bust/'+key+'-'+view+'.png')),
-  'skills/humanoit-hair/references/photo.md','mcp/SKILL.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
+  'skills/humanoit-hair/references/photo.md','mcp/SKILL.md',...['wizard','fitting','face','tripo','smoothing'].map(name=>'skills/humanoit-'+name+'/SKILL.md'),
+  'skills/humanoit-fitting/references/first-pass.md','skills/humanoit-face/references/style.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
   'public/hair-solver/NOTICE.txt','public/hair-solver/LICENSE',
   ...['index.html','Humanoit.txt','Unreal-Engine.txt','OpenRigLogic.txt','NixieFX.txt','BodyParts3D.txt',
     'MediaPipe.txt','Native-Web.txt','SeparableSSS.txt','Dependencies.txt'].map(file=>'public/licenses/'+file)
@@ -52,9 +53,11 @@ const sources=[
 // build does not use. Never ship all of node_modules or host-native addons.
 const entries=['mcp/server.mjs','services/package-convert.mjs','services/character-body/index.mjs','services/character-head/archive.mjs',
   'services/character-tools/archive.mjs']
-const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','src/automation/protocol.js',
+const bundledSources=new Set([...entries,'services/anatomy-source.mjs','companion/ports.mjs','mcp/bridge.mjs','mcp/paired-editor.mjs','src/automation/protocol.js',
+  'src/automation/garment-import-protocol.js','src/automation/garment-bake-protocol.js',
+  'src/automation/wizard-protocol.js','src/automation/groom-protocol.js','src/automation/outfit-protocol.js',
   'src/automation/hair-guidance.js','src/automation/design-protocol.js','src/hair-studio/design/schema.js',
-  'src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/platform/project-file.js',
+  'src/automation/controls-protocol.js','src/automation/files-protocol.js','src/automation/fit-protocol.js','src/automation/headfit-protocol.js','src/platform/project-file.js',
   ...['dna','geometry','rig','archive'].map(name=>'services/character-body/'+name+'.mjs')])
 
 async function bundleMcp(stage){

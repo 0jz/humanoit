@@ -38,7 +38,7 @@ const facePoint=z.strictObject({
 })
 export const commands={
   humanoit_list_controls:{
-    description:'Search character sliders by ID, label or group. Returns current values, ranges and units. For exact reads pass ids. Requires control.',
+    description:'Search sliders and color channels by ID, label or group. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. For exact reads pass ids. Requires control.',
     inputSchema:z.strictObject({
       query:z.string().max(100).optional(),ids:z.array(id).min(1).max(128).optional(),
       offset:int.default(0),limit:int.min(1).max(128).default(50)
@@ -46,7 +46,7 @@ export const commands={
     outputSchema:z.strictObject({total:int,offset:int,controls:z.array(control).max(128)}),readOnly:true
   },
   humanoit_set_controls:{
-    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Hand and foot surface edits enable detail on that side. View in Studio shading. Requires control.',
+    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Hand and foot surface edits enable detail on that side. Color channels use whole sRGB bytes (0–255). Color edits select Studio shading and preserve the active eye material. Use innerMix, lipTint and lipLowerMix for pigment strength. Requires control.',
     inputSchema:z.strictObject({changes:z.array(change.extend({expected:z.number().optional()})).min(1).max(128)}),
     outputSchema:z.strictObject({applied:z.array(change).max(128)})
   },

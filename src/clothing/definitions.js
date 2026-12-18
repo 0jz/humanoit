@@ -21,6 +21,9 @@ const nightTemplates=nightPresets.filter(({id,type})=>id===type).map(({type,name
 })
 export const templates={
   ...Object.fromEntries(nightTemplates),
+  // Project geometry is loaded from wardrobe data, never a library card.
+  projectShoes:{name:'Project footwear',slot:'feet',surface:'tailored',stretchFit:true,fabric:'leather',geometry:true},
+  projectProp:{name:'Project object',slot:'object',surface:'tailored',stretchFit:true,fabric:'woven',geometry:true},
   accessory:{name:'Accessory',surface:'jewelry',fabric:'woven'},
   ...Object.fromEntries(Object.entries(jewelry).map(([key,design])=>[key,{...design,surface:'jewelry',fabric:'woven'}])),
   sandTop:{name:'Sand crop top',fabric:'jersey',surface:'tailored',stretchFit:true,coverage:'meshTop'},
@@ -64,7 +67,7 @@ export function underLayer(look,items){
   const flags={meshTop:false,meshShorts:false,fittedStockings:false}
   for(const item of items){
     if(!item.visible)continue
-    if(closedShoes.has(item.type)&&item.regions?.whole&&
+    if((closedShoes.has(item.type)||item.type==='projectShoes'&&item.geometry?.closed)&&item.regions?.whole&&
        Object.values(item.regions).every(r=>r.material?.opacity===1))flags.closedFootwear=true
     if(item.type==='beanie')flags.hairCover=item.regions?.whole?.fit
     const key=definition(item)?.coverage
@@ -112,7 +115,7 @@ export const isTop=item=>['top','base'].includes(garmentSlot(item.type))
 export function conflicts(a,b){
   if(!templates[a]?.slot&&!templates[b]?.slot)return false
   const x=garmentSlot(a),y=garmentSlot(b)
-  if(!x||!y)return false
+  if(!x||!y||x==='object'||y==='object')return false
   if(x===y)return true
   if(x==='dress'||y==='dress'){
     const other=x==='dress'?y:x

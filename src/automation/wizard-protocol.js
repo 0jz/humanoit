@@ -1,0 +1,91 @@
+import {z} from 'zod'
+import {commands as controls} from './controls-protocol.js'
+import {validAsset} from '../platform/project-file.js'
+
+const session={wizardId:z.uuid()}
+const revision=z.int().nonnegative()
+const edit={...session,revision}
+const receipt=z.strictObject({id:z.uuid(),revision})
+const nodeId=z.string().regex(/^(ideation|previews|head|body|hair|clothing|assembly|result|apparel-\d+)$/)
+const slot=z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/).refine(key=>!['template','review-sheet','__proto__','prototype','constructor'].includes(key))
+const title=z.string().trim().min(1).max(100)
+const summary=z.string().max(500)
+const agent=z.strictObject({
+  id:z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/),name:z.string().min(1).max(80),
+  tokens:z.int().nonnegative().nullable(),summary
+})
+const text=z.string().max(16000)
+const imageId=z.uuid()
+const mimeType=z.enum(['image/png','image/jpeg','image/webp'])
+const event=z.discriminatedUnion('type',[
+  z.strictObject({
+    type:z.literal('progress'),nodeId,summary:summary.optional(),agents:z.array(agent).max(32).optional(),
+    status:z.enum(['working','review','error','done']).optional()
+  }),
+  z.strictObject({type:z.literal('reply'),nodeId,text,images:z.array(imageId).max(100).optional()}),
+  z.strictObject({type:z.literal('output'),nodeId,slot:slot.refine(key=>key!=='fit-preview'),images:z.array(imageId).length(1)}),
+  z.strictObject({type:z.literal('add'),title}),
+  z.strictObject({type:z.literal('remove'),nodeId}),
+  z.strictObject({type:z.literal('restart'),nodeId}),
+  z.strictObject({
+    type:z.literal('generate'),nodeId:z.enum(['ideation','previews']),
+    job:z.enum(['master','body-front','body-back','dressed-front','dressed-back','face','hair']),
+    prompt:text.optional(),imageIds:z.array(imageId).max(14).optional()
+  }),
+  z.strictObject({type:z.literal('scan'),nodeId:z.enum(['body','head'])}),
+  z.strictObject({type:z.literal('fitPhotos'),nodeId:z.enum(['body','head'])}),
+  z.strictObject({type:z.literal('fitPortrait'),nodeId:z.literal('head'),
+    stage:z.enum(['skin','complexion','brows','eyes','lighting','lips']),imageId:imageId.optional()}),
+  z.strictObject({type:z.literal('retainHead'),nodeId:z.literal('head'),reason:z.string().trim().min(1).max(500)}),
+  z.strictObject({type:z.literal('fitHair'),nodeId:z.literal('hair')})
+])
+
+// Strip all browser-only details (storage handles, job objects, etc.) before
+// crossing the bridge. Never include the image data in a poll response.
+const node=z.object({
+  id:nodeId,title,status:z.enum(['locked','ready','working','error','paused','review','approved','done']),
+  summary,agents:z.array(agent),outputs:z.record(z.string(),imageId),
+  messages:z.array(z.object({
+    id:z.string(),role:z.string(),text,images:z.array(imageId),time:z.number()
+  })),
+  decision:z.literal('rejected').optional(),legacyReview:z.boolean().optional(),
+  referenceViews:z.strictObject({front:imageId,side:imageId}).optional(),
+  nextStep:z.object({label:z.string(),action:z.string()}).optional(),
+  portraitStages:z.array(z.string()).optional(),
+  surface:z.object({decision:z.enum(['preview','applied','retained']),reason:summary.optional(),
+    samples:z.int(),alignmentRmsMm:z.number(),meanMm:z.number().optional(),p90Mm:z.number().optional(),
+    addedPoints:z.int(),blinkSteps:z.int(),motionFlags:z.int(),safetyFlags:z.array(z.string())}).optional(),
+  job:z.string().optional(),scanId:z.uuid().optional(),scanFile:z.string().refine(validAsset).optional()
+})
+const snapshot=z.object({
+  id:z.uuid(),revision,started:z.boolean(),paused:z.boolean(),tripo:z.boolean(),allowGeneration:z.boolean(),allowHair:z.boolean(),
+  nodes:z.record(nodeId,node),images:z.record(imageId,z.object({id:imageId,name:z.string(),mimeType}))
+})
+
+export const maxEncoded=16*1024*1024 // 12 MiB binary
+const chunk=z.strictObject({
+  mimeType,offset:z.int().min(0).max(maxEncoded),
+  data:z.string().min(1).max(48*1024).regex(/^[a-zA-Z0-9+/]+={0,2}$/),final:z.boolean()
+})
+export const commands={
+  humanoit_wizard_poll:{
+    description:'Read New Human workflow, feedback and image IDs. During review keep polling with since (last revision) and waitMs:25000. After approval read head.nextStep. Start or recover the enabled Tripo Head scan first, in parallel with Body, Hair and Clothing. Requires the wizard ID from Copy LLM instructions, control and capture. Read humanoit://wizard.',
+    inputSchema:z.strictObject({...session,since:revision.optional(),waitMs:z.int().min(0).max(30000).optional()}),
+    outputSchema:receipt.extend({state:snapshot.optional()}),readOnly:true
+  },
+  humanoit_wizard_image:{
+    description:'Read one private image from the selected New Human workflow. Requires control and capture.',
+    inputSchema:z.strictObject({...session,imageId}),
+    outputSchema:z.strictObject({imageId,image:z.strictObject({mimeType,data:z.string().min(1).max(maxEncoded)})}),readOnly:true
+  },
+  humanoit_wizard_update:{
+    description:'Write progress, chat, output slots or apparel changes, restart a branch, fitPhotos for body or a photo-only head, fitPortrait for a frontal skin, complexion, brows, eyes, lighting or lips pass, retainHead to decline a measured mesh fit with a reason, fitHair for opted-in local SAFE-Hair research, or request an authorized paid generation or scan. The tenth preview triggers user review. Send review for Body, Head, Hair and Clothing with the fitted character visible. The editor captures the front and left beside their references. Only the artist approves. A rejected decision means revise from the latest feedback and request review again. Never send done for ideation, previews or result. Use the latest revision. Poll on conflict. Requires control and capture. Scan also requires project files.',
+    inputSchema:z.strictObject({...edit,event}),outputSchema:receipt
+  },
+  humanoit_wizard_publish:{
+    description:'For a fitting comparison use slot "fit-preview" and capture:{} on Body, Head, Hair or Clothing. The editor pairs the approved Preview assets with fresh front and left captures, keeping the node in progress. For Head use face-front and face-side, never an original photo. Publish the separate three-angle Head render as "triptych". Other slots accept capture (humanoit_capture settings) or an external image chunk (max 49152 base64 characters, offset starts at 0, continue at nextOffset until final). Requires control and capture.',
+    inputSchema:z.strictObject({...edit,nodeId,slot,capture:controls.humanoit_capture.inputSchema.optional(),chunk:chunk.optional()})
+      .refine(args=>!!args.capture!==!!args.chunk,'Choose one capture or chunk.'),
+    outputSchema:receipt.extend({nextOffset:z.int().positive().optional()})
+  }
+}

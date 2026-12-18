@@ -234,6 +234,17 @@ export function bindDialogs(ctx){
   ctx.events=()=>{
     window.addEventListener('pointerdown',e=>{if(popup&&!popup.contains(e.target))dismiss()},true)
     window.addEventListener('resize',dismiss)
+    // Graph controls and dialogs handle their own keys first. Keep them out
+    // of the viewport, clothing and other workspace shortcuts on window.
+    document.addEventListener('keydown',e=>{
+      if(!ctx.closeWizard)return
+      e.stopPropagation()
+      if((e.ctrlKey||e.metaKey)&&['s','o'].includes(e.key.toLowerCase()))e.preventDefault()
+      if(e.key!=='Escape'||e.defaultPrevented||e.isComposing||e.repeat||ctx.loading)return
+      if($('dialog[open],.pg-floating-panel:popover-open'))return
+      if(popup)dismiss()
+      else ctx.closeWizard()
+    })
     window.addEventListener('keydown',e=>{
       const cmd=e.ctrlKey||e.metaKey,k=e.key.toLowerCase()
       if(ctx.loading||$('dialog[open],.pg-floating-panel:popover-open')){
@@ -267,7 +278,7 @@ export function bindDialogs(ctx){
     window.addEventListener('drop',e=>{
       if(!e.dataTransfer.files.length)return
       e.preventDefault()
-      if(!$('dialog[open]'))ctx.importAny(e.dataTransfer.files[0])
+      if(!ctx.closeWizard&&!$('dialog[open]'))ctx.importAny(e.dataTransfer.files[0])
     })
   }
 }

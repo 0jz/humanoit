@@ -1,6 +1,6 @@
 # Browser hosting and local MCP
 
-This is a working architecture preview. The browser can load a separately installed character pack, open and save projects, and pair with a local assistant. A [shared Mac and Windows companion](companion.md) provides optional native services and a bundled MCP server. Procedural grooming and garment construction through MCP remain future work. Publication is still pending the review described in [LICENSES.md](../LICENSES.md).
+The browser can load a separately installed character pack, open and save projects, and pair with a local assistant. A [shared Mac and Windows companion](companion.md) provides native services and a bundled MCP server. With permission, an assistant can fit a character, design editable hair and create garments in the active project. See [license notices](../LICENSES.md) for asset and redistribution limits.
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,21 @@ flowchart LR
 2. Choose **Copy AI instructions** for an assistant that can run commands on this computer, or copy the command into Terminal or PowerShell. Keep Companion running. Connect, approve the exact origin, then [set up editor files](packages.md). Choose a writable Projects folder in **Open** or **Save As**.
 3. Open a project. In **Settings → Integrations → AI assistant (MCP)**, optionally check **Allow editor control**. Click **Enable MCP**. If prompted, click **Connect** and approve the editor address. Select **Copy instructions**. Paste the line into a trusted, local MCP-capable assistant. If prompted by the browser, allow local network access for the editor. Close Settings before requesting an edit.
 4. If the status says **Connected · Inspect only**, check **Allow editor control** and confirm the prompt to grant control without pairing again. Uncheck it to revoke control immediately. While Settings is open, inspection works and reports the editor as busy. Close Settings to allow edits. Neither Save nor Cancel changes the session permissions.
-5. Ask the assistant to inspect the outfit, open Clothing and dye a specific garment. Check the viewport and use Undo as needed. The user decides what to save. Click **MCP** in the top bar or **Disable MCP** in Settings to disconnect. Each new session starts with inspect-only access unless you choose control.
+5. Ask the assistant to inspect the outfit, open Clothing and dye a specific garment. Check the viewport and use Undo as needed. The user decides what to save. Click **MCP** in the top bar to open Settings. Your permission choices are saved immediately in this browser, even before you enable MCP. **Disable MCP** revokes the connection and turns off automatic reconnection.
 
-If the bridge is unreachable, check that the assistant called `humanoit_pair` with the current code and the port shown in Settings. Allow local network access in the browser. The editor retries until pairing succeeds, the code expires or you disable MCP.
+After pairing, reopen the same project. The editor reconnects when the assistant starts one server with the same script path, editor URL and `--profile` argument. **Copy reconnect instructions** provides this configuration. Older configurations without a profile need the original client name.
+
+If the assistant reports **No saved MCP pairing** with the correct configuration, the browser may still remember its part of the link. In **AI assistant (MCP)**, select **Renew pairing and copy**, close Settings and paste the new instructions into the same assistant. This replaces the old profile and keeps your permissions, wizard progress and approval decisions. Use **Pair another assistant** to switch away from a connected assistant.
+
+If the first connection fails, check that the assistant called `humanoit_pair` with the current code and the port shown in Settings. Allow local network access in the browser. The editor retries until pairing succeeds, the code expires or you disable MCP.
+
+### Build a character with the wizard
+
+1. Choose **Open wizard**. Drop your reference images into **Ideation**, type or dictate a brief, then press **Start**. You can also drop a pose and outfit guide into **Fitting template** on **Preview assets**.
+2. Choose **MCP**. Allow editor control and viewport captures to share the wizard conversation and images with the paired assistant. Project files are needed for scans and saves. Close Settings after pairing.
+3. Choose **Copy LLM instructions** and paste them into your trusted local assistant. If you already copied **Copy pairing and wizard instructions** in Settings, that message includes the build request. The [wizard guide](../skills/humanoit-wizard/SKILL.md) explains how the assistant reads the workflow and reports progress.
+4. Review the portrait, then the ten fitting views. Enabling Nano Banana allows paid image requests. If Tripo is enabled and the assistant has all three permissions, approving the ten views starts a paid head scan. Both choices persist for this wizard.
+5. Compare the approved views with the fitted front and profile for each of Body, Head, Hair and Clothing. Comment or reject a fit to request a revision. Final fitting waits for all four approvals. The graph and attachments stay in this browser. Save the character separately to keep a project file.
 
 ### Clients with a fixed server configuration
 
@@ -76,7 +88,7 @@ The [worker](../src/platform/web/worker.js) handles exact pack routes for the pa
 
 A standard web page cannot bind an inbound TCP server. Chrome exposes [Direct Sockets](https://developer.chrome.com/docs/iwa/direct-sockets) to isolated web apps. A local [MCP stdio server](https://ts.sdk.modelcontextprotocol.io/server) fits existing desktop clients without a cloud relay or a custom browser installation. The browser opens an outbound WebSocket. Browser policy can require [local network permission](https://developer.chrome.com/blog/local-network-access). The MCP process and native companion have distinct permissions and ports.
 
-The tab generates a five-minute random code in memory. Copying starts connection attempts. The stdio client calls `humanoit_pair`, which opens a temporary listener on loopback. The default port is 5867. If busy, Companion can select 15867 or 25867 and include the port in the one-time instructions. The listener checks the exact Origin, Host and path, and accepts one socket. Each side proves knowledge of the code with a fresh challenge and role-specific HMAC. Both discard the code after pairing. Disconnect, project switch, navigation, client exit and protocol failure end the session. A new session needs a fresh code. If the port is busy, disconnect the other session first.
+The tab generates a five-minute random code in memory. Copying starts connection attempts. The stdio client calls `humanoit_pair`, which opens a temporary listener on loopback. The default port is 5867. If busy, Companion can select 15867 or 25867 and include the port in the one-time instructions. The listener checks the exact Origin, Host and path, and accepts one socket. Each side proves knowledge of the code with a fresh challenge and role-specific HMAC. Both discard the code after pairing. The browser keeps a non-exportable signing key in IndexedDB. The local server stores the next challenge key in per-user application data for this configuration. Each successful reconnection rotates the key. Closing the tab or restarting the client suspends access. The same editor origin and project can reconnect. Inspect again and poll the wizard before continuing after any interruption. Commands in flight are never replayed automatically. If the port is busy, disconnect the other session first.
 
 [Shared schemas](../src/automation/protocol.js) define the allowed commands. The [editor dispatcher](../src/automation/editor.js) enforces the session scope, refuses control during dialogs or an active edit, and uses the same panel and undo operations as the UI. The bridge permits one request at a time and drops the connection on an uncertain timeout. It never retries an edit. `HUMANOIT_MCP_DEBUG=1` prints tool names only to stderr. The local client and its process still need to be trusted with the user's OS privileges.
 
@@ -125,7 +137,25 @@ For editable bodies search `proportion.` and `contour.`. New fits separate the h
 
 The `digits.left.fingerPlates` and `digits.left.toePlates` switches and their right-side equivalents take 0 or 100. An edit to a disabled plate is rejected unless the same batch enables it. Turning a plate off retains the settings.
 
-For `humanoit_fit_mesh`, see [scan registration](../skills/humanoit-tripo/SKILL.md) for optional inline landmarks, units and the sampled reverse distance. For an isolated portrait use [Fit sliders](../skills/humanoit-face/SKILL.md). Its report now tracks regional changes in mean and 90th percentile, plus counts within 0.5, 1 and 2 mm on reserved samples.
+For `humanoit_fit_mesh`, see [scan registration](../skills/humanoit-tripo/SKILL.md) for optional inline landmarks, units and the sampled reverse distance. For an isolated portrait use [Face Precision](../skills/humanoit-face/SKILL.md). Its report tracks regional changes in mean and 90th percentile, plus counts within 0.5, 1 and 2 mm on reserved samples.
+
+### Submit a fit for approval
+
+After preview approval, Body, Head, Hair and Clothing can work in parallel. Each one needs its own approval. Finish individual garments before submitting Clothing. Show the relevant part in the editor, stop motion and send a progress event with `status` set to `review`. A legacy `done` event on one of these four branches also requests review.
+
+For a comparison during fitting, call `humanoit_wizard_publish` with `wizardId`, `revision`, the branch `nodeId`, `slot:"fit-preview"` and `capture:{}`. The editor uses the approved front and left Preview assets listed in the branch’s `referenceViews`. Head uses the bald face pair and temporarily hides the groom. Hair uses the styled pair. Body and Clothing use the fitted base and dressed pairs respectively. Read `outputs["fit-preview"]` with `humanoit_wizard_image`. The preview leaves the current work and approval state intact. The source photos guide fine details.
+
+On review, the editor captures the current character from the front and left. It pairs these captures with the matching approved references in one image, available in `outputs["review-sheet"]`. This slot is reserved for local captures. It requires no provider calls. A failed capture leaves the fit open. The artist can zoom the comparison and approve or reject it. Older completed passes have a **Compare current fit** action. Check the active project before using it.
+
+A rejection leaves the branch ready with `decision` set to `rejected`. Read the existing feedback and messages, revise that fit and submit it again. The other approvals, project, scans and previews stay available. **Request changes** on an approved branch also reopens that fit. Final fitting waits for all four user approvals.
+
+### Fit a wizard head
+
+Open the wizard and read `humanoit://wizard`, `humanoit://fitting`, `humanoit://face` and `humanoit://tripo`. These guides travel with the editor's local MCP server. The companion also includes `humanoit://first-pass`, `humanoit://portrait` and `humanoit://smoothing`.
+
+When Tripo is enabled, approving ten views starts a paid detailed head scan if a paired assistant has control, captures and project files. It sends the approved bald front and profile. Opening, reloading, reconnecting and polling never start a scan. Inspect `nodes.head.nextStep`, `job`, `summary` and `scanFile` before acting. To resume an interrupted download, send the same `scan` event for Head and the same views. The local receipt identifies the existing task. Leave completed scans in place.
+
+With a stable, unrigged character, pass `wizardId` and the Projects filename to `humanoit_head_overview`. This posts the mesh preview to Head. Mark seven pixels on the frontal image and run `humanoit_fit_head` with `guardMotion` and `refine` enabled. Inspect the fixed sample distances, regional regressions and 101 blink samples plus the other expressions. Apply only a reviewed fit with a valid token. Use `retainHead` with a reason if the measured original is better. Use `fitPortrait` for appearance on the accepted shape. Verify the neck join and expressions on the assembled character. Publish supporting captures in `triptych`, `eyes` and `lips` before completing Head. The [wizard guide](../skills/humanoit-wizard/SKILL.md#lead-with-head-after-approval) covers the sequence and photo-only alternative.
 
 ### Smooth a spot on the face
 

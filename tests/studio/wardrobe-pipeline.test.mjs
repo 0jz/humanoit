@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {registerHooks} from 'node:module'
 import test from 'node:test'
+import {templateOptions} from '../clothing/project-geometry-fixture.mjs'
 import {BufferGeometry,Group,Mesh,ShaderLib} from 'three'
 import {resolvePipeline} from '../../src/studio/preview-pipelines.js'
 import {previewMaterials} from '../../src/studio/preview-materials.js'
@@ -23,7 +24,7 @@ test('the Anime pass preserves every garment region and its physical shader',t=>
     geometry.dispose()
   })
   for(const type of Object.keys(templates)){
-    const materials=Object.entries(createGarment(type).regions).map(([region,r])=>
+    const materials=Object.entries(createGarment(type,templateOptions(type)).regions).map(([region,r])=>
       createGarmentMaterial(r.material,{type,region,precompile:true}))
     const mesh=new Mesh(geometry,materials)
     mesh.name=type

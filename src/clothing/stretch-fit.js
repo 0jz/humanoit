@@ -2,17 +2,19 @@ import {jacketBuilder} from './jacket-builder.js'
 import {foldClearance,foldDepth} from './fold-clearance.js'
 import {bodyColliders} from './cloth-contact.js'
 import {nightDesigns} from './night.js'
+import {cutProjectGeometry} from './project-geometry.js'
 import {sandTop} from './sand-top.js'
 import {sandShorts} from './sand-shorts.js'
 
 export const stretchCuts={
+  projectShoes:[cutProjectGeometry],projectProp:[cutProjectGeometry],
   sandTop:[sandTop],sandShorts:[sandShorts],
   ...Object.fromEntries(Object.entries(nightDesigns).map(([type,design])=>[type,[design.cut]]))
 }
 
 export function cutPanels(body,ref,item,parts=stretchCuts[item.type]){
   const builder=jacketBuilder(ref)
-  if(Object.hasOwn(nightDesigns,item.type))builder.occlusion=[]
+  if(item.geometry||Object.hasOwn(nightDesigns,item.type))builder.occlusion=[]
   for(const part of parts)part(builder,body,ref,item)
   const cut=builder.finish()
   if(builder.occlusion){

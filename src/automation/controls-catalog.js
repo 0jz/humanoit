@@ -13,7 +13,10 @@ import {smoothRegions} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {allPresets} from '../head/catalog.js'
 import {crownControls,smileControls} from '../head/dental-identity.js'
+import {Color} from 'three'
 import {appearanceControls} from '../portrait/complexion.js'
+import {creatorEyesOn,editedPair,eyeLimits,eyeSide} from '../portrait/creator-eyes.js'
+import {eyeFields,eyeLook,paintEye} from '../portrait/eye-settings.js'
 import {skinGroups} from '../skin/parameters.js'
 import {isRigged} from '../rig/modes.js'
 import {CommandError} from './errors.js'
@@ -27,6 +30,68 @@ const headFields=[
   ['scale','Head scale',.8,1.3],['detailScale','Global delta',0,1],
   ['neckInfluence','Face influence on neck',0,1],['globalDelta','Identity strength',0,2]
 ].map(([id,label,min,max])=>({id,label,min,max,step:.01,default:1}))
+
+// Use the same sRGB values as the color pickers. The temporary hex string
+// belongs to this batch so one channel cannot overwrite an earlier edit.
+function materialColors(add,look,face){
+  function rgb(prefix,group,label,hex,paint){
+    if(!/^#[0-9a-f]{6}$/i.test(hex))return
+    for(const [index,name] of ['red','green','blue'].entries()){
+      const start=1+2*index
+      const field={id:name[0],label:label+' · '+name,min:0,max:255,unit:'sRGB'}
+      add(prefix,group,field,parseInt(hex.slice(start,start+2),16),value=>{
+        hex=hex.slice(0,start)+value.toString(16).padStart(2,'0')+hex.slice(start+2)
+        paint(hex,index)
+        look.shade='studio'
+      },false)
+    }
+  }
+  rgb('skin.baseColor','Skin','Base color',look.skin,hex=>look.skin=hex)
+  if(!face)return
+  for(const {id,label,group,type,default:initial} of appearanceControls){
+    if(type==='color'&&(group==='Brows'||group==='Lips'))
+      rgb('appearance.'+id,group,label,look[id]??initial,hex=>look[id]=hex)
+  }
+  for(const side of sides){
+    const prefix='iris.'+side
+    if(!creatorEyesOn(look)){
+      const group='Procedural iris · '+side,eye=eyeLook(look,side)
+      for(const [id,key] of [['color','eyeColor'],['innerColor','eyeInnerColor']]){
+        const field=eyeFields[key]
+        rgb(prefix+'.'+id,group,field.label,eye[key]??field.default,hex=>paintEye(look,side,key,hex))
+      }
+      const mix=eyeFields.eyeInnerMix
+      add(prefix,group,{...mix,id:'innerMix',unit:'%'},eye.eyeInnerMix??mix.default,value=>{
+        paintEye(look,side,'eyeInnerMix',value)
+        look.shade='studio'
+      },false)
+      continue
+    }
+
+    // Creator colors live in its existing palette and linear tint vectors.
+    // Keep the active pattern, independent eye settings and prepared maps.
+    const group='Creator iris · '+side
+    const iris=()=>look.creatorEyes[eyeSide(side)].Iris
+    function set(key,value){
+      look.creatorEyes=editedPair(look.creatorEyes,side,'Iris',{[key]:value})
+      look.shade='studio'
+    }
+    for(const id of ['PrimaryColorU','PrimaryColorV','SecondaryColorU','SecondaryColorV',
+      'ColorBlend','ColorBlendSoftness','GlobalSaturation']){
+      const [min,max]=eyeLimits.Iris[id]
+      const label=id.replace(/([a-z])([A-Z])/g,'$1 $2')
+      add(prefix,group,{id,label,min,max,step:.001},iris()[id],value=>set(id,value),false)
+    }
+    for(const [id,key,label] of [['tint','GlobalTint','Iris tint'],['ringColor','LimbalRingColor','Ring color']]){
+      const hex='#'+new Color().fromArray(iris()[key]).getHexString()
+      rgb(prefix+'.'+id,group,label,hex,(color,index)=>{
+        const vector=[...iris()[key]]
+        vector[index]=new Color(color).toArray()[index]
+        set(key,vector)
+      })
+    }
+  }
+}
 
 // Only editor-owned keys and writers enter this registry. The requested ID
 // is an opaque Map key, never a user-supplied path into a project.
@@ -164,6 +229,7 @@ export function controlCatalog(ctx,changes=[]){
   }
   for(const {name,controls} of skinGroups)fields('skin',name,controls,s.look,false)
   fields('appearance','',appearanceControls.filter(c=>c.type==='range'&&c.group!=='Skin'),s.look,false)
+  materialColors(add,s.look,s.engine==='epic'&&b.head)
   return entries
 }
 

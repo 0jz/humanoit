@@ -5,6 +5,8 @@ description: Use Tripo or another authorized 3D proxy to resolve ambiguous Human
 
 # Use a reconstruction as a depth reference
 
+**New Human wizard.** After approval of all ten views, follow [the wizard Head sequence](../humanoit-wizard/SKILL.md#lead-with-head-after-approval) or `humanoit://wizard`. When Tripo is enabled, lead with the approved head scan, recover the existing task or use the authorized mesh. Check `head.job` and `head.scanFile` before any submit. Finish the measured seven-landmark fit and the portrait, gaze, lip, motion and neck checks. With Tripo disabled, use authorized local evidence. The general choice of reconstruction below applies outside this explicit wizard workflow. For a wizard Head comparison use the approved `face-front` and `face-side` beside the fitted bald front and left profile via `fit-preview` or `review-sheet`. Reserve the scan for surface measurements and source photographs for appearance details.
+
 ## Decide whether a proxy helps
 
 Use original views directly when they already constrain the target. A 3D proxy helps when views leave a contour, skull depth, nape, heel or shoulder relationship ambiguous. Write down exactly which question it will answer. A generated head can seal nostrils and invent ear depth. A generated body can fuse fingers, merge fabric into skin and invent floor contact. Inspect the suspect geometry before trusting any measurement.

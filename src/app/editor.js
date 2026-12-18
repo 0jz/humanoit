@@ -261,7 +261,7 @@ const ctx={
     ctx.footCloseUp=null
     if(newProject){
       ctx.resumeDynamic=null
-      if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.disable('Project changed')
+      if(ctx.assistant.enabled&&!ctx.assistant.openingProject(assistantSignal))ctx.assistant.leaveProject()
     }
     if(newProject||ctx.s?.engine!==state.engine)ctx.inspector.select(null)
     const continuing=ctx.motion.dynamic&&!ctx.motion.clothing&&restore&&state.engine==='epic'&&(!tab||tab==='Body')
@@ -338,6 +338,7 @@ const ctx={
       else ctx.updateView()
     }
     if(resume!=null)await ctx.motion.startRoutine(resume)
+    if(newProject&&!assistantSignal)ctx.assistant.restore()
   },
   async replace(state,options={}){
     if(options.newProject)return ctx.files.activate({state,...options})
@@ -775,6 +776,9 @@ bindDialogs(ctx)
 ctx.files=projectWorkspace(ctx)
 ctx.assistant=editorSession(ctx)
 export async function start(choice){
+  // The wizard is a view in this history entry, independent of the selected
+  // project. Launcher choices and explicit editor links own their startup.
+  const restoreWizard=!choice&&!query.size&&history.state?.wizardOpen
   const loading=$('#loading')
   const progress=$('progress',loading)
   const hint=$('[role="status"]',loading)
@@ -873,6 +877,8 @@ export async function start(choice){
     advance(85,'Preparing viewport…')
     // Keep the loader mounted outside the shell while it replaces the preview.
     document.body.append(loading)
+    ctx.newHuman=()=>import('../wizard/Wizard.jsx').then(({showWizard})=>showWizard(ctx))
+      .catch(error=>ctx.notify(error.message,true))
     ctx.dom=shell(ctx)
     ctx.dom.root.inert=true
     // Legacy Studio links open the library without fitting a demo cut.
@@ -940,6 +946,8 @@ export async function start(choice){
     ctx.dom.root.inert=false
     loading.remove()
     document.documentElement.dataset.ready='true'
+    if(!warning)ctx.assistant.restore()
+    if((choice?.wizard||restoreWizard)&&!warning)ctx.newHuman()
     if(custom)ctx.customMesh(null,example).catch(e=>ctx.notify(e.message,true))
   }catch(err){
     console.error(err)

@@ -5,12 +5,13 @@ import {loadHead} from '../../head/index.js'
 import {previewBody} from '../preview-body.js'
 import {prepare,register,targetSurface} from './surface.js'
 import {fitSurface} from './fit.js'
+import {reviewHeadFit} from './head-review.js'
 import {overview} from './overview.js'
 import {fingerprint} from '../../state/source.js'
 
 let g,sha256
 const say=message=>postMessage({message})
-onmessage=async({data:{file,base,points,doc,turn,direct,fitBite}})=>{
+onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review}})=>{
   try{
     if(file){
       globalThis.conformRoot=base
@@ -40,7 +41,8 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite}})=>{
     catch(error){postMessage({markError:error.message});return}
     say('Indexing the aligned face…')
     const bvh=targetSurface(g,registration)
-    const fit=fitSurface({data,pose,head:doc.head,bvh,fitBite,rig:head,onStep:entry=>postMessage({entry})})
-    postMessage({fit,rms:registration.rms})
+    const args={data,pose,head:doc.head,bvh,fitBite,rig:head}
+    const fit=fitSurface({...args,onStep:entry=>postMessage({entry})})
+    postMessage({fit:review?reviewHeadFit(args,fit,review,say):fit,rms:registration.rms})
   }catch(e){postMessage({error:e.message})}
 }
