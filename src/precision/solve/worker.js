@@ -1,8 +1,6 @@
 import {readRuntime} from '../../epic/package-reader.js'
 import {readGLB,readOBJ} from '../../conform/geometry.js'
 import {readEpic} from '../../epic/archive.js'
-import {loadHead} from '../../head/index.js'
-import {previewBody} from '../preview-body.js'
 import {prepare,register,targetSurface} from './surface.js'
 import {fitSurface} from './fit.js'
 import {reviewHeadFit} from './head-review.js'
@@ -27,6 +25,10 @@ onmessage=async({data:{file,base,points,doc,turn,direct,fitBite,review}})=>{
       return
     }
     say('Loading the face rig…')
+    // The scan preview works before character packages are installed.
+    const [{loadHead},{previewBody}]=await Promise.all([
+      import('../../head/index.js'),import('../preview-body.js')
+    ])
     const data=await readEpic({bytes:await readRuntime('epic/form-v1.bin')})
     const head=await loadHead(data,{bytes:await readRuntime('head/model-v1.bin')})
     if(!head.hasIdentity(doc.head.preset))throw Error('Select a built-in identity before fitting.')
