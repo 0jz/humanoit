@@ -3,10 +3,11 @@ import {animeFields,realisticFields} from '../studio/preview-fields.js'
 
 // Keep the MCP limits and labels in sync with the viewport without bundling
 // the render passes into Companion.
-const sliders=fields=>Object.fromEntries(fields.map(f=>[f.id,
+const previewSettings=fields=>Object.fromEntries(fields.map(f=>[f.id,
+  f.type==='boolean'?z.boolean().describe(f.label+' (default '+f.default+')'):
   z.number().min(f.min).max(f.max).describe(f.label+' ('+f.unit+', step '+f.step+', default '+f.default+')')
 ]))
-const realistic=sliders(realisticFields),anime=sliders(animeFields)
+const realistic=previewSettings(realisticFields),anime=previewSettings(animeFields)
 const renderStyle=z.enum(['realistic','anime'])
 const mode=z.enum(['studio','clay','wire','rig'])
 const preview=z.strictObject({

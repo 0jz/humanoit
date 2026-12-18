@@ -37,7 +37,7 @@ export function detachRig(s){
   for(const key of rigSlots)delete s.attachments[key]
   return s
 }
-const poses=digitControls.filter(c=>c.kind==='pose').map(c=>c.id)
+const poses=digitControls.filter(c=>c.kind!=='shape').map(c=>c.id)
 function stripPose(d){
   if(!d)return
   delete d.relax
@@ -51,6 +51,7 @@ export function neutralState(s){
   delete out.poseGround
   delete out.fittedArms
   delete out.keepRootHeight
+  delete out.footContact
   out.head.expression={};out.head.rawExpression={}
   for(const d of [out.digits,out.digits?.left,out.digits?.right])stripPose(d)
   delete out.viewpoint

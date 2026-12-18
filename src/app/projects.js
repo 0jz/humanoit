@@ -54,7 +54,9 @@ export function projectWorkspace(ctx){
     // Only restore the generated title. A rename is an unsaved edit, and an
     // imported file's name must never be applied to a reconstructed preset.
     const name=fresh?ctx.origin.state.name:undefined
-    return file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:{draft:true,engine,preset,fresh,name}
+    const draft={draft:true,engine,preset,fresh,name}
+    if(ctx.origin.study==='footsie')draft.study='footsie'
+    return file?{file,version,updated,engine,folderId}:ctx.saveId?{id:ctx.saveId}:draft
   }
   function remember(){
     recordVisit(ctx.origin)

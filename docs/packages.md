@@ -55,12 +55,49 @@ The [publisher manifest](../services/character-pins.json) identifies 23 inputs f
 | Lip relief | The editor generates a 512 × 256 height field. A custom lip map takes precedence until you remove it. |
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
+| [Footsie 2](#footsie-2) | Optional private standing study, fitted identity and surface detail. Local import only. |
 | [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
 | Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |
 | Cloth, speech, optional motion | Cloth setup fetches pinned NeDO dependencies. Speech requires licensed local models and the matching mapping. Keep additional motion libraries and research rigs private. See [native setup](companion.md). |
 | Online generation | Google and Tripo requests send selected inputs to their services. Provider account and usage terms apply. These are separate from local package downloads. |
 
 The [catalog](../services/package-catalog.mjs) describes groups and managed sources. The [file inventory](../services/pack-files.json) pins every prepared path, byte count, group and digest. [Hair inputs](../services/safe-hair-assets.mjs) have their own manifest. The local services expose exact routes only. The browser never supplies a download URL, archive member, shell command or destination. The web worker forwards read requests to the active tab and verifies returned bytes. Its Companion grant stays in the tab. A paired editor is trusted with the listed files and other authorized Companion services. Only use a dedicated origin you trust.
+
+### Footsie 2
+
+In **Settings → Integrations → Packages → External packages**, expand **Footsie 2 · Standing study** or **Footsie 2 · Fitted identity** to see the status and [local use notice](../public/licenses/index.html#footsie2). Keep the original notices with your authorized copy. These optional packages have no public download. Keep inputs, converted data, projects containing that data and comparison images outside the source tree and distributable builds.
+
+From the editor source directory, import either or both authorized sets with the corresponding command.
+
+```sh
+node scripts/packages.mjs import-footsie2 "/path/to/private/runtime"
+node scripts/packages.mjs import-footsie2-profile "/path/to/private/fit"
+```
+
+The first checks the fitted anatomy, response data, skin maps and barefoot loop files. The second checks the Humanoit identity, surface displacements and complexion map. Import checks every listed filename, byte count and SHA-256 against [the inventory](../services/pack-files.json) before creating the corresponding `Addons/footsie2` or `Addons/footsie2-profile` folder under the local private pack (normally `~/Humanoit/PrivateAssets/Epic`). Extra files are ignored. Existing sets are never replaced. For a separate pack mount use the same relative folder layout.
+
+Save and reopen the workspace after import. Update Companion if it does not recognize the package revision. A missing or incompatible file only affects the feature using that file. Use `npm run packages:check` to verify the installed files. If a set is damaged, preserve it outside the pack before importing a fresh authorized set.
+
+To regenerate the private profile, use a trusted local copy of Footsie 2. These commands run the study’s own code. They require the installed Humanoit character package and a Python environment with NumPy, Pillow and OpenCV. Set `STUDY` to the study root and `FIT` to a new private folder outside this checkout.
+
+```sh
+node scripts/fit-footsie.mjs "$STUDY" "$FIT"
+node scripts/fit-foot-residual.mjs "$STUDY" "$FIT"
+python3 scripts/bake-foot-complexion.py "$STUDY" "$FIT"
+node scripts/packages.mjs import-footsie2-profile "$FIT"
+```
+
+### Using the foot study
+
+**Feet → Shape → Foot identity → Footsie 2** applies the local profile to either side or both. Disable **Include toe pose** to keep authored bends. **Open Footsie 2 study** creates a separate draft with the lighting, matched close-up and the first frame of the barefoot loop. Save the project to retain edits. Other machines need the same local packages to reproduce the fitted surface.
+
+- **Proportions** adjusts fat distribution and padding. **Toe gaps** multiplies the resting gaps. Contact can change the visible spacing.
+- **Plantar response** controls how tissue compresses and recovers. **Toe springs** controls unloaded bend, stiffness and damping. Both effects default to zero on older characters. Explicit bend keys take precedence.
+- **Test motion** includes five built-in tests and the **Footsie 2** loop. The extended study follows the original five seconds with Take 02. The original study still plays its five-second loop. Each version needs its matching toe support files. Scrub or pause to adjust the character. The check mark keeps a frame as an editable pose. The same capture is available under **Pose → Motion**.
+- **Anatomy** follows the displayed foot. Pick a structure, isolate it, cut a section or switch to the sole pressure view. The atlas is a fitted approximation. Pressure and activation indicate relative loading for animation.
+- The Realistic viewport settings include **Portrait study**, a general lighting and skin preset. The foot study uses its own side light. Screen-space diffusion needs a quality profile with subsurface scattering enabled.
+
+Keep `identity.json`, `residual.bin` and `complexion.bin` together. A different solver, input revision or numerical environment can produce a different digest. If verification fails, use a matching authorized revision. Do not disable the check.
 
 ### After Hours textile detail
 

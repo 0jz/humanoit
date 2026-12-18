@@ -12,6 +12,7 @@ export function setupSitting(s){
   delete s.poseGround
   delete s.fittedArms
   delete s.keepRootHeight
+  delete s.footContact
 }
 
 export function sittingView(camera,scale=1){

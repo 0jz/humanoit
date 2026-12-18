@@ -1,3 +1,4 @@
+import {screenDiffusion} from './screen-diffusion.js'
 import {glassesPass} from '../clothing/night/glasses-pass.js'
 import {frameBudget} from './frame-budget.js'
 import * as T from 'three'
@@ -55,7 +56,7 @@ export function qualityPipeline(renderer,restoreMaterials){
   let delayed=0,request=0,valid=false,refinements=0,live=false,active=false
   const stats={width:0,height:0,samples:0,hdr:float,processing:false}
   const budget=frameBudget(renderer,stats)
-  let evict
+  let evict,diffusion
   function trim(){
     clearTimeout(evict)
     evict=0
@@ -120,24 +121,31 @@ export function qualityPipeline(renderer,restoreMaterials){
     if(scale<1&&evict){clearTimeout(evict);evict=0}
     if(scale===1&&!evict&&(fast[0].width>1||display.width>1))evict=setTimeout(trim,12000)
     const [frame,temp,light]=scale<1?fast:full
-    if(output||!profile&&scale===1){
+    const settings=look?.realisticShading
+    const scatter=settings?.diffusion>0&&profile?.flags.bSubsurfaceScattering!==false
+    if(diffusion&&!scatter){diffusion.dispose();diffusion=null}
+    if(output||!profile&&scale===1&&!scatter){
       stats.width=canvas.width;stats.height=canvas.height;stats.samples=1;stats.processing=false
       glasses.render(scene,camera,!output&&!still);return
     }
+    if(scatter)diffusion??=screenDiffusion(renderer,target,shader,pass)
     if(!profile){
       const w=Math.max(1,Math.round(canvas.width*scale)),h=Math.max(1,Math.round(canvas.height*scale))
-      stats.width=w;stats.height=h;stats.samples=1;stats.processing=false
-      display.setSize(w,h)
+      stats.width=w;stats.height=h;stats.samples=1;stats.processing=!!diffusion
+      const surface=diffusion?.display??display
+      surface.setSize(w,h)
       try{
-        renderer.setRenderTarget(display)
+        renderer.setRenderTarget(surface)
         glasses.render(scene,camera,!output&&!still)
-        present.uniforms.image.value=display.texture
-        pass(present,output)
+        if(diffusion)diffusion.draw(scene,camera,surface,settings)
+        else{
+          present.uniforms.image.value=surface.texture
+          pass(present,output)
+        }
       }finally{renderer.setRenderTarget(output)}
       return
     }
     active=true
-    resolve.uniforms.incoming.value=frame.texture
     const {flags:f,post:p,optics:o}=profile
     const [w,h]=renderDimensions(canvas.width*scale,canvas.height*scale,profile,renderer.capabilities.maxTextureSize,still)
     const canAccumulate=f.bTemporalAA&&!camera.userData.dragging&&!pressure&&!still&&w*h<=6000000
@@ -194,7 +202,8 @@ export function qualityPipeline(renderer,restoreMaterials){
         }
         renderer.setRenderTarget(frame)
         glasses.render(scene,camera,!output&&!still)
-        let src=frame.texture
+        let src=diffusion?diffusion.draw(scene,camera,frame,settings):frame.texture
+        resolve.uniforms.incoming.value=src
         if(j){
           resolve.uniforms.history.value=buffer[1-(j&1)].texture
           resolve.uniforms.weight.value=1/(j+1)
@@ -244,8 +253,9 @@ export function qualityPipeline(renderer,restoreMaterials){
   function dispose(){
     cancel()
     clearTimeout(evict)
+    diffusion?.dispose()
     budget.dispose()
     for(const t of [...full,...fast,display,...buffer,geometry,filter,resolve,composite,present])t.dispose()
   }
-  return {draw,apply,stats,dispose,cancel}
+  return {draw,apply,stats,dispose,cancel,get capture(){return diffusion?.capture}}
 }

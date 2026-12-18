@@ -139,7 +139,7 @@ export function normalizeProject(input,library){
     s.lipLibrary=lipLibrary.map(checkedLipPreset)
     if(new Set(s.lipLibrary.map(row=>row.id)).size!==s.lipLibrary.length)throw Error('Duplicate lip preset identifier.')
   }
-  if(engine==='epic'&&source.startClip==='SunDance')s.startClip=source.startClip
+  if(engine==='epic'&&(source.startClip==='SunDance'||source.startClip==='Footsie'))s.startClip=source.startClip
   if(wardrobe!=null){
     if(engine!=='epic')throw Error('An editable wardrobe needs the MetaHuman body.')
     s.wardrobe=normalizeWardrobe(wardrobe)
@@ -266,6 +266,15 @@ export function normalizeProject(input,library){
   }
   if(engine==='epic'&&source.fittedArms===true)s.fittedArms=true
   if(source.keepRootHeight===true&&s.poseOffsets)s.keepRootHeight=true
+  if(engine==='epic'&&s.keepRootHeight&&source.footContact!=null){
+    const support={}
+    for(const [field,max] of [['compression',.01],['previousLoad',1]]){
+      const {left,right}=source.footContact[field]??{}
+      if(![left,right].every(x=>Number.isFinite(x)&&x>=0&&x<=max))throw Error('Invalid retained foot contact.')
+      support[field]={left,right}
+    }
+    s.footContact=support
+  }
   if(s.look.quality)s.look.quality=verifiedQuality(s.look.quality)
   normalizeCloseLights(s.look)
   if('footDetail' in s.look){

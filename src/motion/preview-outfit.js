@@ -2,7 +2,7 @@
 // wardrobe. Keep other streamed garments conservative, including their drapes.
 // The veil bakes dye into vertex colours and the ribbon bakes opacity into shadows.
 export function motionOutfit(items,template){
-  const streamed=template==='Sitting'||template==='Take'
+  const streamed=template==='Sitting'||template==='Take'||template==='Footsie'
   return items.map(item=>{
     const stocking=item.type==='stocking'
     if(!item.regions||item.type==='sunveil'||streamed&&!stocking)return item

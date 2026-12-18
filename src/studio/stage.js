@@ -63,7 +63,7 @@ export function syncComparisonPipeline(reference,appearance,pipeline){
   if(rebuild){
     figure.update(model,{...display.look,quality:appearance.quality})
     wire.update(display.look.shade==='wire',display.look.wireShading)
-  }else if(id!=='realistic'){
+  }else{
     // The main figure already applied the one shared scene light rig.
     display.preview?.({figure,wire},display.look)
   }
@@ -109,19 +109,35 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     if(!appearance)return
     pipeline=resolvePipeline(appearance,draft)
     pipeline.preview?.({light,figure,wire},pipeline.look)
+    if(pipeline.id==='realistic'){
+      renderer.shadowMap.needsUpdate=true
+      const diskScale=keyDiskScale(light.activeKey,pipeline.look.keyDiameter)
+      figure.surface.keyDisk.update(diskScale,light.activeKey)
+      reference?.figure.surface.keyDisk.update(diskScale,light.activeKey)
+    }
     if(reference)syncComparisonPipeline(reference,appearance,pipeline)
     render()
   }
   // Include each temporal quality sample, after camera and skull transforms.
   scene.onBeforeRender=(renderer,scene,camera)=>{
     quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
-    detail.prepare(renderer,scene,camera)
+    if(!quality.capture)detail.prepare(renderer,scene,camera)
     if(scene.overrideMaterial)return
+    const contactDetail=(pipeline?.look.realisticShading?.contactDetail??0)*.01
+    const matte=pipeline?.look.realisticShading?.matteFloor?1:0
+    floor.surface.uniforms.matteFloor.value=matte
+    if(reference)reference.floor.surface.uniforms.matteFloor.value=matte
+    floor.surface.uniforms.contactDetail.value=contactDetail
+    if(reference)reference.floor.surface.uniforms.contactDetail.value=contactDetail
     // Resolve at draw time. A fit worker, a playback frame or a new hair
     // bake can insert meshes between two calls to figure.update().
     materials.prepare({pipeline,figure,reference:reference?.figure,seat:seat.group,renderer,camera})
+    quality.capture?.prepare(scene,figure,reference?.figure)
   }
-  scene.onAfterRender=materials.restore
+  scene.onAfterRender=()=>{
+    quality.capture?.restore()
+    materials.restore()
+  }
   let baseDistance=5,cameraState,cropDepth=0,cropGate=0,lensFar=camera.far
   const viewport=host.classList.contains('canvas-host')?host.parentElement:null
   const screenX=new T.Vector3()
@@ -224,7 +240,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     lens.userData.studioViewport=!studioOnly
     try{
       if(preview&&!studioOnly){quality.cancel();preview()}
-      else quality.draw(scene,lens,orbit,appearance,studioOnly)
+      else quality.draw(scene,lens,orbit,pipeline.look,studioOnly)
     }finally{lens.userData.studioViewport=true}
     for(const fn of onRender)fn()
   }

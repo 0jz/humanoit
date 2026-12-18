@@ -1,11 +1,13 @@
 import {updateAnimeUniforms} from './anime-lighting.js'
+import {updateSkinHighlights} from '../skin/material.js'
+import {resolvePipeline} from './preview-pipelines.js'
 import {animeAttachment} from '../portrait/anime.js'
 import {animeHair} from '../portrait/anime-hair.js'
 import {eyeAccessories} from '../portrait/anime-accessories.js'
 import {garmentMeshes} from './garment-meshes.js'
 import {neckSurface} from '../portrait/anime-neck.js'
 import {createToeRefinement} from '../extremities/toe-refinement.js'
-import {createFootDetail} from '../extremities/foot-detail.js'
+import {createFootDetail,coveredFootDetail} from '../extremities/foot-detail.js'
 import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
 import {syncToePlates,disposeToePlates,recolorToePlates} from '../extremities/toe-plates.js'
 import {syncFingerNails,disposeFingerNails,recolorFingerNails} from '../extremities/finger-nails.js'
@@ -186,7 +188,8 @@ export async function createFigure(body) {
   let hands,handKey,handRest
   function update(m,look=studioLook,contactOnly=false){
     surface.uniforms.shinDefinition.value=m.shinDefinition??0
-    const settings=body.engine==='epic'&&look.footDetail
+    const settings=body.engine==='epic'&&coveredFootDetail(look.footDetail,m.digits)
+    if(settings&&settings!==look.footDetail)look={...look,footDetail:settings}
     const key=settings&&Object.keys(settings).length?JSON.stringify(settings):''
     if(key!==detailKey||key&&detailRest!==m.restPositions&&!detail.sameRest(m.restPositions)){
       detail?.dispose()
@@ -284,8 +287,16 @@ export async function createFigure(body) {
     updateAnimeUniforms(surface.uniforms,look)
     anime?.shading(look)
   }
-  function updatePolish(look){
+  function updateRealisticShading(look){
     const view=materialView(look)
+    updateSkinHighlights(surface.uniforms,view)
+    recolorToePlates(mesh,view)
+    recolorFingerNails(mesh,view)
+  }
+  function updatePolish(look){
+    // Inline polish edits arrive directly from the project without the
+    // stage projection. Retain the same exposure and catchlight as playback.
+    const view=materialView(resolvePipeline(look).look)
     surface.updatePolish(view)
     recolorToePlates(mesh,view)
     recolorFingerNails(mesh,view)
@@ -303,5 +314,5 @@ export async function createFigure(body) {
       if(anime?.group.visible)return eyewear(garmentMeshes(group,current.preview,'eyes'),current.restPositions)
     },
     get animeFaceActive(){return anime?.group.visible===true},
-    update,previewSurface,updatePolish,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
+    update,previewSurface,updatePolish,updateRealisticShading,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
 }

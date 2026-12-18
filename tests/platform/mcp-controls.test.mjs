@@ -330,6 +330,21 @@ test('preview edits enter Full, preserve both fills and keep the saved rig separ
   assert.equal(call('get_preview').mode,'wire')
 })
 
+test('Realistic preview toggles and diffusion round-trip through MCP as typed settings',()=>{
+  const {ctx,call}=editor()
+  ctx.stage={figure:{}}
+  const expected=call('get_preview')
+  const renderStyle='realistic'
+  const settings={portrait:true,deepDiffusion:true,matteFloor:true,diffusion:35}
+  const result=call('set_preview',{renderStyle,settings,expected})
+  assert.deepEqual(result.settings.realistic,{...expected.settings.realistic,...settings})
+  assert.deepEqual(call('get_preview'),result)
+  assert.throws(()=>call('set_preview',{renderStyle,settings:{portrait:1}}))
+  assert.throws(()=>call('set_preview',{renderStyle,settings:{diffusion:true}}))
+  assert.throws(()=>call('set_preview',{renderStyle,expected}),/Preview changed/)
+  assert.equal(ctx.undo.length,1)
+})
+
 test('invalid, stale and unavailable preview settings never partially switch the renderer',()=>{
   const {ctx,call}=editor()
   ctx.stage={figure:{}}

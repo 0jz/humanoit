@@ -28,6 +28,10 @@ export function setPreview(ctx,{mode,renderStyle,animeFace,settings={},expected}
     if(!field)throw new CommandError('Unknown '+pipeline.label+' setting: '+id)
     if(field.requiresAnimeFace&&!(face&&before.animeFaceAvailable))
       throw new CommandError('Enable the Anime face rig before adjusting face shading.')
+    if(field.type==='boolean'){
+      if(typeof value!=='boolean')throw new CommandError('Expected a boolean for '+id+'.')
+      continue
+    }
     const steps=(value-field.min)/field.step
     if(Math.abs(steps-Math.round(steps))>1e-7)
       throw new CommandError('Invalid step for '+id+'. Use increments of '+field.step+'.')

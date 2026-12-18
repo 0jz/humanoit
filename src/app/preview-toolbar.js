@@ -58,7 +58,7 @@ function studioPreview(ctx,host){
         ctx.view.orient(angles[e.code.at(-1)][Number(e.shiftKey)])
       }else if(e.key===' '&&!e.target.closest('button,summary,a')){
         e.preventDefault()
-        if(ctx.tab==='Animation'||ctx.tab==='Dynamics'&&ctx.motion.active||ctx.tab==='Pose'&&ctx.sub==='Motion')ctx.motion.play()
+        if(ctx.tab==='Animation'||ctx.tab==='Dynamics'&&ctx.motion.active||ctx.tab==='Feet'&&ctx.motion.feet&&ctx.motion.active||ctx.tab==='Pose'&&ctx.sub==='Motion')ctx.motion.play()
         else spin.click()
       }else return false
       return true

@@ -7,22 +7,35 @@ import {animeMaterials} from './anime-materials.js'
 function lighting(look,p){
   // Scene remains the light rig for every pipeline. Gains are relative to
   // its authored levels, so a changed mood never compounds an adjustment.
-  const settings={...look,exposure:(look.exposure??0)+p.exposure}
+  const settings={...look,realisticShading:p,exposure:(look.exposure??0)+p.exposure}
   for(const id of ['key','fill','ambient','edge']){
     const key=id+'Power'
     settings[key]=(look[key]??100)*p[id]/100
   }
   if(look.rimIndependent)settings.rimPower=(look.rimPower??100)*p.edge/100
+  if(p.portrait){
+    // Keep the backdrop and the user's gains. A broad directional key
+    // works at every body height, including a close crop near the floor.
+    settings.keySpot=settings.fillSpot=settings.rimIndependent=false
+    settings.keyColor=settings.fillColor=settings.ambientColor=undefined
+    settings.keyWarmth=0
+  }
   return settings
 }
 
 export const fillPipelines=[
   {
     id:'realistic',label:'Realistic',icon:'Sun',
-    description:'Adjust the studio lighting for this preview. The light rig in Scene stays unchanged.',
+    description:'Preview changes leave the Scene lights and skin settings intact.',
+    preset:{label:'Portrait study',settings:{
+      portrait:true,microrelief:85,reflections:125,nailWindow:52,contactDetail:80,diffusion:35,deepDiffusion:true
+    }},
     fields:realisticFields,
     resolve:lighting,
-    preview:({light},look)=>light.setMood(look.light,look)
+    preview:({light,figure},look)=>{
+      light?.setMood(look.light,look)
+      figure?.updateRealisticShading?.(look)
+    }
   },{
     id:'anime',label:'Anime',icon:'Brush',
     description:'Light the character, hair and clothing together. Adjust outlines and inner details separately.',

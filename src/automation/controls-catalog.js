@@ -166,15 +166,15 @@ export function controlCatalog(ctx,changes=[]){
         })
     }
     for(const side of sides){
-      const get=id=>s.digits[side][id]??s.digits[id]??0
+      const get=(id,initial=0)=>s.digits[side][id]??s.digits[id]??initial
       // Validate one atomic batch against its final switch, independent of
       // order. Keep the original values for stale-read checks and undo.
       const enabled=id=>changes.find(c=>c.id==='digits.'+side+'.'+id)?.value??get(id)
       const fingerPlates=enabled('fingerPlates'),toePlates=enabled('toePlates')
       for(const c of digitControls){
         const plateOff=(c.plate&&c.id!=='toePlates'&&!toePlates)||(c.fingerPlate&&c.id!=='fingerPlates'&&!fingerPlates)
-        add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id),v=>s.digits[side][c.id]=v,
-          !!((locked&&c.kind!=='pose')||plateOff))
+        add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id,c.default),v=>s.digits[side][c.id]=v,
+          !!((locked&&c.kind==='shape')||plateOff))
       }
       for(const [part,label,items,source] of surfaces){
         const key=part+'Detail'

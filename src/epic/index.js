@@ -5,6 +5,7 @@ import {updateHelpers} from './bind.js'
 import {fitSections} from '../survey/sections.js'
 import {applySurveyCorrection} from "../survey/correct.js"
 import {createExtremities} from '../extremities/index.js'
+import {footResidualRevision} from '../extremities/foot-residual.js'
 import {controlsFor} from '../extremities/controls.js'
 import {createRanges,bodyGroups} from './ranges.js'
 import {identityMixer} from './blend.js'
@@ -107,7 +108,8 @@ export async function loadEpic(options={}){
     // overrides of mirrored values. Gestures and raised nail plates use the
     // current settings below without invalidating the fitted skin.
     const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
-    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions,proportionVersion])
+    const residual=digitShape.some(c=>c?.footResidual)?footResidualRevision:0
+    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions,proportionVersion,residual])
     if(sculptKey!==digitKey){
       digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
       digitRest=shapeProportions(data,digitRest,proportions,proportionVersion)
@@ -127,7 +129,7 @@ export async function loadEpic(options={}){
     }
     const opts=options.digits?{...options,angles:digits.angles(options.digits,options.angles,poseId,options.amount)}:options
     if(preview?.skin)opts.previewSkin=preview.skin
-    const out=digits.finish(pose(rest,poseId,opts),options.digits,{rest,ground:options.ground!==false})
+    const out=digits.finish(pose(rest,poseId,opts),options.digits,{rest,ground:options.ground!==false,footContact:options.footContact})
     if(preview)preview.skin=out.skin
     poseTorso(data,rest,out,preview??options.posePreview)
     const n=normals(out.positions,data.triangles,normal)

@@ -95,7 +95,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     skinMatrices:null,localTRS:null,dynamics:{loads:[0,0]}}
   if(streamed||seated)frame.seated=!!seated
   const patch=createPatch(body)
-  let header,group,displayed
+  let header,group,displayed,footPressure
   function send(index,buffer,direction){
     // Visibility is only a hint. A seek, camera cut, shadow or layer-light
     // consumer can still obtain the exact normals of this sample.
@@ -138,6 +138,16 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     frame.joints.set(sample.joints)
     frame.rotations.set(sample.rotations)
     frame.dynamics.loads=loads
+    if(sample.feet){
+      const {contact,digits}=sample.feet
+      footPressure??=new Float32Array(body.anchor.length/3)
+      footPressure.fill(0)
+      for(let i=0;i<contact.length;i+=2)footPressure[contact[i]]=contact[i+1]
+      frame.footsie=frame.airToes=true
+      frame.digits=digits
+      frame.footLoads=loads
+      frame.footPressure=frame.dynamics.pressure=footPressure
+    }
     frame.preview.pupil=sample.pupil
     // Consumers retain these views across draws and buffer swaps.
     const preview=frame.preview
@@ -200,9 +210,13 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
   }
   // A streamed take may be paused or scrubbed across an uncached section.
   // Keep one request in flight. On seeks, discard stale replies before draw.
+  // Footsie keeps its closing key for exact scrubs and exports. During
+  // playback it aliases frame zero to avoid spending two ticks on one pose.
+  const period=info.footsie?count-1:count
   let requested=-1,buffering=false,sent=0,spareForSeek
   function stream(target,force,direction){
     const exact=force||!direction
+    if(!exact)target%=period
     const request=(index,buffer)=>{
       requested=index;sent=performance.now()
       send(index,buffer,direction)
@@ -225,7 +239,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     }
     const spare=apply(queued)
     shown=index;queued=null;requested=-1;buffering=false
-    if(direction)request((target+direction+count)%count,spare)
+    if(direction)request((target+direction+period)%period,spare)
     else if(!streamed&&!seated)spareForSeek=spare
     return frame
   }

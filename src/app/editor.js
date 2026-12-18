@@ -129,6 +129,7 @@ const ctx={
     const preview=dragging?{...look,bodyEditing:true,
       fixedGround:ctx.tab==='Face'||ctx.tab==='Eyes'||ctx.tab==='Hands'&&!ctx.bodyPreview.fit}:look
     if(ctx.motion.dynamic&&ctx.motion.active)return ctx.motion.refresh()
+    if(ctx.motion.feet&&ctx.motion.active)return ctx.motion.refresh(fit)
     if(dragging&&!ctx.footLift.active){
       const {base,delta}=ctx.bodyPreview
       for(let i=0;i<delta.length;i++)delta[i]=m.positions[i]-base[i]
@@ -259,6 +260,7 @@ const ctx={
   async setup(state,{fit=true,restore=false,id,origin,tab,sub,keep=false,newProject=false,fresh=false,assistantSignal}={}){
     ctx.bodyPreview=null;ctx.measurements.cancel()
     ctx.footLift.cancel(false)
+    ctx.beforeFootTests=null
     ctx.footCloseUp=null
     if(newProject){
       ctx.resumeDynamic=null
@@ -284,6 +286,10 @@ const ctx={
     if(state.engine==='epic')state.hairHistoryId??=id||crypto.randomUUID()
     if(origin?.state.hairHistoryId)state.hairHistoryId=origin.state.hairHistoryId
     if(isRigged(state))await checkRig(state,getAsset)
+    if(state.engine==='epic'){
+      const {usesFootProfile,loadFootProfile}=await import('./footsie-profile.js')
+      if(usesFootProfile(state))await loadFootProfile().catch(()=>ctx.notify('Fitted foot details unavailable. Check Settings → Integrations → Packages.'))
+    }
     await ctx.openIdentity(state)
     if(state.engine==='epic')ctx.measurements.warm()
     if(!restore&&(!keep||newProject))ctx.motion.projectClip(state.startClip)
@@ -563,7 +569,7 @@ const ctx={
     ctx.motion.stop(false)
     const reframePair=ctx.isolatedHands&&(id!==ctx.s.pose||ctx.s.poseOffsets||ctx.s.poseGround!=null)
     ctx.edit(s=>{
-      if(s.poseOffsets){s.angles={};s.translations={};s.poseOffsets=null;delete s.keepRootHeight}
+      if(s.poseOffsets){s.angles={};s.translations={};s.poseOffsets=null;delete s.keepRootHeight;delete s.footContact}
       delete s.poseGround
       s.pose=id
     },'commit',{panel:ctx.tab==='Pose'})
@@ -579,6 +585,7 @@ const ctx={
   },
   focus(id,animated=true,eyeSide=ctx.eyeSelection||'both'){
     ctx.crop=id
+    ctx.beforeFootTests=null
     ctx.footCloseUp=null
     const side=id==='eyes'?eyeSide:ctx.side
     if(ctx.dom.references.active){
@@ -629,7 +636,7 @@ const ctx={
     if(ctx.tab==='Animation'&&ctx.sub==='Voice'&&id!=='Animation')ctx.motion.stop()
     if(ctx.motion.dynamic){
       if(id!==(ctx.motion.clothing?'Clothing':'Body'))ctx.motion.stop()
-    }else if(!lab&&(id!=='Pose'||ctx.tab==='Body'&&ctx.motion.active||leaving))ctx.motion.stop()
+    }else if(!lab&&!(ctx.motion.feet&&id==='Feet'&&sub!=='Measure')&&(id!=='Pose'||ctx.tab==='Body'&&ctx.motion.active||leaving))ctx.motion.stop()
     ctx.dom.showTool()
     if(id!=='Face'&&ctx.tab==='Face'&&ctx.sub==='Features')ctx.teethVisible=true
     ctx.tabs[ctx.tab]=ctx.sub
@@ -651,7 +658,7 @@ const ctx={
     if(id==='Measure')ctx.footLift.cancel()
     ctx.balance?.cancel()
     ctx.dom.preview.toolChanged()
-    if(!ctx.motion.dynamic&&id!=='Motion'&&!isLab(ctx.tab))ctx.motion.stop()
+    if(!ctx.motion.dynamic&&id!=='Motion'&&!isLab(ctx.tab)&&!(ctx.motion.feet&&ctx.tab==='Feet'&&id!=='Measure'))ctx.motion.stop()
     if(ctx.tab==='Face'&&ctx.sub==='Features'&&id!=='Features')ctx.teethVisible=true
     ctx.sub=id;ctx.tabs[ctx.tab]=id;if(isLab(ctx.tab))ctx.dynamics.enter();ctx.adding=false;ctx.guides.hover(null)
     if(ctx.tab!=='Style'||ctx.sub!=='Textures')ctx.leaveTextureInspection()
@@ -819,7 +826,13 @@ export async function start(choice){
     // A try-on URL only dresses a fresh Starter preview. Never apply
     // a query-string garment to a restored draft, project or imported file.
     const garment=params.has('preset')?params.get('garment'):preview?.garment
-    const tryOn=!study&&!choice&&!requestedFile&&engine==='epic'&&
+    const footStudy=engine==='epic'&&state.preset==='neutral'&&!choice&&!requestedFile&&
+      (params.has('preset')?params.get('study'):preview?.study??draft?.study)==='footsie'
+    if(footStudy){
+      try{await (await import('./footsie-profile.js')).footsieStudy(state)}
+      catch{warning='Footsie 2 needs the local foot profile in Settings → Integrations → Packages.'}
+    }
+    const tryOn=!footStudy&&!study&&!choice&&!requestedFile&&engine==='epic'&&
       starter.bodies.some(body=>body.id===key)&&starter.garments.some(g=>g.id===garment)
     if(tryOn)addGarmentPreset(state,garment)
     params.delete('garment')
@@ -892,7 +905,7 @@ export async function start(choice){
     const oldEyes=engine==='epic'&&params.get('tab')==='Style'&&params.get('tool')==='Eyes'
     const oldClothing=params.get('tab')==='Style'&&params.get('tool')==='Clothing'
     const page=oldHair?{tab:'Hair'}:oldEyes?{tab:'Eyes',sub:'Iris'}:
-      oldClothing?{tab:'Clothing'}:{tab:params.get('tab')||(study?'Hands':null),sub:params.get('tool')}
+      oldClothing?{tab:'Clothing'}:{tab:params.get('tab')||(study?'Hands':footStudy?'Feet':null),sub:params.get('tool')}
     let recovered,copy,notice
     if(recover&&!warning){
       try{
@@ -917,6 +930,7 @@ export async function start(choice){
       warning='Project unavailable. Open a saved project or import a bundled copy.'
       await ctx.setup(stateFor(undefined,'epic'))
     }
+    if(footStudy&&!warning)ctx.origin.study='footsie'
     advance(95,'Finishing setup…')
     if(params.has('view'))ctx.view.orient(params.get('view'),false)
     const compare=params.get('compare')
@@ -944,9 +958,11 @@ export async function start(choice){
       ctx.eyes.set(params.get('motion'))
       if(params.has('clip')){
         const clip=params.get('clip')
-        if(!isLab(ctx.tab))ctx.switchTab(clip==='Dance'?'Animation':'Pose',true,clip==='Dance'?'Library':'Motion')
+        if(!isLab(ctx.tab)&&!(ctx.tab==='Feet'&&clip==='Footsie'))ctx.switchTab(clip==='Dance'?'Animation':'Pose',true,clip==='Dance'?'Library':'Motion')
         await ctx.motion.start(clip,params.has('time')?0:1,Number(params.get('time'))||0)
         params.delete('clip');params.delete('time')
+      }else if(footStudy&&!warning&&!params.has('motion')){
+        await ctx.motion.start('Footsie',0,0)
       }else if(params.get('dynamic')==='1')await ctx.motion.startRoutine(0,{automatic:true})
       else if(!warning&&!params.has('dynamic')&&!params.has('motion')&&!params.has('compare'))ctx.motion.restoreRoutine()
       params.delete('dynamic')
@@ -958,6 +974,7 @@ export async function start(choice){
     const linkedPreset={key,engine,fitMode,skin:state.look.skinLibrary}
     if(tryOn)linkedPreset.garment=garment
     if(study)linkedPreset.study='crossed-hands'
+    if(footStudy)linkedPreset.study='footsie'
     const entry=linked?{presetPreview:linkedPreset}:restoreWorkspace&&workspace&&!choice?{workspace}:null
     history.replaceState(recovered||copy?{...entry,assistantRecovery:recover}:entry,'',location.pathname+(params.size?'?'+params:'')+location.hash)
     ctx.files.mark(recovered?ctx.origin.state:ctx.s)

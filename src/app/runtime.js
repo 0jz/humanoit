@@ -275,7 +275,7 @@ export function bindRuntime(ctx){
   ctx.compareFrame=async id=>{
     const engine=ctx.runtime
     const other=stateFor(id===athleticKey?'neutral':id,ctx.s.engine,ctx.library,ctx.s)
-    Object.assign(other,{pose:ctx.s.pose,amount:ctx.s.amount,correctives:ctx.s.correctives,angles:ctx.s.angles,fittedArms:ctx.s.fittedArms,translations:ctx.s.translations,poseOffsets:ctx.s.poseOffsets,poseGround:ctx.s.poseGround,keepRootHeight:ctx.s.keepRootHeight})
+    Object.assign(other,{pose:ctx.s.pose,amount:ctx.s.amount,correctives:ctx.s.correctives,angles:ctx.s.angles,fittedArms:ctx.s.fittedArms,translations:ctx.s.translations,poseOffsets:ctx.s.poseOffsets,poseGround:ctx.s.poseGround,keepRootHeight:ctx.s.keepRootHeight,footContact:ctx.s.footContact})
     const file=id===athleticKey?await baseFile(id,engine):await identity(other,engine)
     await Promise.all([prepareLookEyes(other.look),prepareMakeup(other.look.creatorMakeup)])
     if(hasRegions(other.head)||creatorSource(file,other))await engine.root.head?.enableCreator()

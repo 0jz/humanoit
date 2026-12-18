@@ -1,5 +1,6 @@
 import {activePipeline,fillPipeline,previewMode,selectFillPipeline,pipelineValues,setPipelineValues} from '../studio/preview-pipelines.js'
 import {previewStyle,fillChoices,setPreviewStyle} from './preview-styles.js'
+import {currentQuality} from '../studio/quality.js'
 import {$,attr,button,div,h,icon,info,row,select,slider,span,titleRow,toggle} from './ui.js'
 
 export function changePreviewMode(ctx,value){
@@ -44,6 +45,7 @@ export function pipelineDialog(ctx,session){
   const p=session?fillPipeline(look):activePipeline(look)
   const values=pipelineValues(p,look),draft={...values}
   const hasFace=session?look.animeFace&&ctx.body.head:ctx.stage.figure.animeFaceActive||ctx.stage.reference?.figure.animeFaceActive
+  const scatterOff=p.id==='realistic'&&currentQuality(ctx.s.look.quality)?.flags.bSubsurfaceScattering===false
   const unavailable=f=>f.requiresAnimeFace&&!hasFace
   const faceHint='Enable Anime face rig in Viewport settings → Advanced to adjust face shading.'
   const refresh=[]
@@ -72,11 +74,16 @@ export function pipelineDialog(ctx,session){
     const write=value=>{
       if(read()===value)return
       draft[f.id]=value
+      if(p.fields.some(other=>other.requires===f.id))for(const update of refresh)update()
       preview()
     }
     if(f.type==='boolean'){
       const box=toggle(f.label,read(),write)
-      controls.watch(()=>$('input',box).checked=read())
+      controls.watch(()=>{
+        const input=$('input',box)
+        input.checked=read()
+        input.disabled=!!f.requires&&!draft[f.requires]
+      })
       return box
     }
     if(f.type==='color'){
@@ -88,11 +95,12 @@ export function pipelineDialog(ctx,session){
     }
     return slider(controls,f,read,write,unavailable(f)?{disabled:()=>true,title:()=>faceHint}:{})
   }
-  const reset=button('Reset',()=>{
-    Object.assign(draft,pipelineValues(p))
+  function loadSettings(values){
+    Object.assign(draft,values)
     for(const update of refresh)update()
     preview()
-  },'RotateCcw','link','Restore '+p.label+' defaults')
+  }
+  const reset=button('Reset',()=>loadSettings(pipelineValues(p)),'RotateCcw','link','Restore '+p.label+' defaults')
   function apply(){
     const changed=p.fields.some(f=>draft[f.id]!==values[f.id])
     discard()
@@ -102,6 +110,17 @@ export function pipelineDialog(ctx,session){
     else ctx.edit(s=>setPipelineValues(s.look,p,draft))
   }
   const description=p.fields.some(unavailable)?p.description+' '+faceHint:p.description
-  main.append(info(description),div('pipeline-fields',p.fields.map(field)),
+  const fields=[]
+  for(const f of p.fields){
+    if(f.group){
+      const preset=p.preset&&!fields.length
+        ?button(p.preset.label,()=>loadSettings(p.preset.settings),'Sun','link','Preview portrait lighting, surface detail and diffusion')
+        :null
+      fields.push(titleRow(f.group,preset))
+    }
+    if(f.id==='diffusion'&&scatterOff)fields.push(info('Enable Subsurface scattering in the active quality profile to preview diffusion.'))
+    fields.push(field(f))
+  }
+  main.append(info(description),div('pipeline-fields',fields),
     div('modal-bottom',reset,button('Cancel',close,'','secondary'),button('Apply',apply,'','primary')))
 }

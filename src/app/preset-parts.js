@@ -36,7 +36,7 @@ export function applyParts(current,source,part){
         if(from.relax)to.relax=copy(from.relax)
         else delete to.relax
       }
-      for(const c of digitControls)if(c.kind==='shape'){
+      for(const c of digitControls)if(c.kind!=='pose'){
         if(Object.hasOwn(from,c.id))to[c.id]=from[c.id]
         else delete to[c.id]
       }

@@ -6,6 +6,7 @@ import {receiveSoftbox} from './softbox.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {ankleGain,updateDorsal} from '../extremities/dorsal-contours.js'
 import {nailTransmission} from '../extremities/nail-contact.js'
+import {footComplexion} from '../extremities/foot-complexion.js'
 import {footSkinGLSL,updateFootFinish} from '../extremities/foot-skin.js'
 import {handSkinGLSL} from '../extremities/hand-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
@@ -223,6 +224,7 @@ export async function createSurface(body,{studio=false}={}){
     dorsalLeft:{value:new T.Vector4(0,0,0,0)},dorsalRight:{value:new T.Vector4(0,0,0,0)},
     crestLeft:{value:new T.Vector4(0,0,0,0)},crestRight:{value:new T.Vector4(0,0,0,0)},
     skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},toeMatte:{value:new T.Vector2()},
+    studySkin:{value:new T.Vector2()},
     toeJoints:{value:Array.from({length:5},()=>new T.Vector2())},
     tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
@@ -430,14 +432,20 @@ export async function createSurface(body,{studio=false}={}){
         // on both sides. Keep slightly more long-wavelength return.
         float openSky=1.-clamp(vShade.z,0.,1.);
         float enclosed=(1.-openSky*openSky)*skinExposure;
+        // A little red-weighted return between adjacent pads. Only
+        // relax the diffuse occlusion, leaving reflections blocked.
+        float tissueCover=(vForm.x>0.?studySkin.x:studySkin.y)*skinMask()
+          *(1.-smoothstep(.055,.10,vForm.y));
+        float softWeb=enclosed*(1.-.39*tissueCover);
         float fold=clamp(vShade.w,0.,1.)*skinExposure;
+        fold*=1.-.22*tissueCover;
         // The thin skin in a nail groove returns more red light. The
         // transfer remains absorptive in all three channels.
         float transfer=vForm.x>0.?nailTransmission.x:nailTransmission.y;
         vec3 absorption=vec3(1.30,1.36,1.37)-transfer*vec3(.72,-.072,-.23);
-        vec3 bounceLight=exp(-vec3(.47,.73,.78)*enclosed-absorption*fold);
-        reflectedLight.indirectDiffuse*=bounceLight*(1.-.86*enclosed);
-        reflectedLight.directDiffuse*=bounceLight*(1.-.57*enclosed);
+        vec3 bounceLight=exp(-vec3(.47,.73,.78)*softWeb-absorption*fold);
+        reflectedLight.indirectDiffuse*=bounceLight*(1.-.86*softWeb);
+        reflectedLight.directDiffuse*=bounceLight*(1.-.57*softWeb);
         reflectedLight.indirectSpecular*=(1.-.96*enclosed)*exp(-1.68*fold);
         reflectedLight.directSpecular*=(1.-.88*enclosed)*exp(-2.04*fold);
       }
@@ -549,7 +557,7 @@ export async function createSurface(body,{studio=false}={}){
     }
     quality(look.quality)
     slots.update(look)
-    overrides.update(look)
+    overrides.update(look,body.engine==='epic'?footComplexion(look.footDetail):undefined)
     makeup.update(look)
     lips.update(look.lipMap)
     complexion.update(look)
@@ -563,7 +571,7 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.seamTension.value=(look.seamTension??70)/70
     const feet=look.footDetail
     uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))
-    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value,uniforms.toeJoints.value)
+    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value,uniforms.toeJoints.value,uniforms.studySkin.value)
     updateDorsal(uniforms.dorsalLeft.value,uniforms.crestLeft.value,feet?.left)
     updateDorsal(uniforms.dorsalRight.value,uniforms.crestRight.value,feet?.right)
     uniforms.skinColor.value.set(look.skin)

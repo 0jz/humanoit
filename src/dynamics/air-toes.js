@@ -2,20 +2,11 @@ import {toes} from '../extremities/controls.js'
 import {createToeRelax} from '../extremities/relax.js'
 import {restProfile} from '../extremities/rest-profile.js'
 import {smooth} from '../math/mesh.js'
+import {toeBendLocks,bendKeys,springKeys,springProfile,hasSpring} from './toe-spring.js'
+export {toeBendLocks} from './toe-spring.js'
 
 const sides=['left','right']
 const keyed=(pose,id)=>Math.abs(pose?.[id*3+2]??0)>1e-6
-const bends=toes.map(name=>[name+'Mtp',name+'Ip',name+'Dip'])
-const bendKeys=['toeCurl','toeLift',...bends.flat()]
-
-// A zero individual bend is an authored lock. The two global gestures
-// only block relaxation while their amount is nonzero.
-export function toeBendLocks(digits,side){
-  const value=key=>digits[side]?.[key]??digits[key]
-  const all=!!(value('toeCurl')||value('toeLift'))
-  return bends.map(keys=>all||keys.some(key=>Number.isFinite(value(key))))
-}
-
 export function freeToeBends(digits,side){
   const other=side==='left'?'right':'left'
   for(const key of bendKeys){
@@ -31,16 +22,17 @@ export function freeToeBends(digits,side){
 
 // Only transfer actual solver inputs, retaining zeros that override shared
 // poses. Geometry already participates in the fitted body cache separately.
-export function motionToeInputs(digits){
-  if(!sides.some(side=>digits?.[side]?.relax?.enabled===true))return
+export function motionToeInputs(digits,springsOnly=false){
+  if(!sides.some(side=>hasSpring(digits,side)||!springsOnly&&digits?.[side]?.relax?.enabled===true))return
   const result={left:{},right:{}}
   for(const side of sides){
     const profile=restProfile(digits,side)
-    if(!profile.enabled)continue
+    const spring=hasSpring(digits,side)
+    if(!spring&&(!profile.enabled||springsOnly))continue
     const local=result[side]
-    local.relax=profile
-    for(const key of bendKeys){
-      const value=digits[side][key]??digits[key]
+    if(!spring)local.relax=profile
+    for(const key of spring?[...springKeys,...bendKeys]:bendKeys){
+      const value=digits[side]?.[key]??digits[key]
       if(Number.isFinite(value))local[key]=value
     }
   }
@@ -51,7 +43,7 @@ export function motionToeInputs(digits){
 // Measure clearance of the entire sole and pitch relative to this foot's
 // own rest frame. Absolute-time inputs keep a seek identical to playback.
 export function airToes(body,model,digits=model.digits){
-  if(!sides.some(side=>digits?.[side]?.relax?.enabled===true))return
+  if(!sides.some(side=>hasSpring(digits,side)||digits?.[side]?.relax?.enabled===true))return
   const {jointNames,anchor}=body
   const feet=sides.map((side,index)=>{
     const suffix=index?'_r':'_l'
@@ -67,7 +59,10 @@ export function airToes(body,model,digits=model.digits){
   })
   let relax
   return function apply(source,moving=false){
-    if(source.seated||source.baked||source.airToes||source.stance!=null)return source
+    if(source.seated||source.baked||source.airToes)return source
+    const settled=!moving&&source.springPose
+    if(settled&&!sides.some(side=>!settled[side]&&digits?.[side]?.relax?.enabled))return source
+    if(source.stance!=null&&!sides.some(side=>hasSpring(digits,side)))return source
     const gap=feet.map(({sole})=>{
       let y=Infinity
       for(const k of sole)y=Math.min(y,source.positions[k])
@@ -79,9 +74,18 @@ export function airToes(body,model,digits=model.digits){
     const pose={}
     let frame=source
     for(const [i,{side,rays,grade,neutral}] of feet.entries()){
-      if(i===1&&source.rightToe)continue
+      if(settled?.[side]||i===1&&source.rightToe)continue
+      const spring=springProfile(digits,side)
+      if(spring){
+        const sway=source.stance??0
+        const load=.5+(i?-1:1)*sway*.32
+        relax??=createToeRelax(body,model)
+        pose[side]={}
+        frame=relax(frame,side,1,{spring,floor,load,moving},pose[side])
+        continue
+      }
       const profile=restProfile(digits,side)
-      if(!profile.enabled)continue
+      if(!profile.enabled||source.stance!=null)continue
       const clear=smooth(.012,.058,gap[i]-floor)
       if(!clear)continue
       // Keep a level or toe-up passing foot nearly open. A downward
