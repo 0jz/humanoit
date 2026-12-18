@@ -53,6 +53,7 @@ export function motionPlayback(ctx){
   const savedRoutine=pref('routine','standard')
   let template=Object.hasOwn(routines,savedRoutine)?savedRoutine:'standard',dynamic=false,clothing=false,restoredRoutine=false
   if(!Object.hasOwn(routines,template))template='standard'
+  let review
   let player,enabled=false,ready,loading=false,time=0,rendered=-1,task=0,raf=0,last=null
   let sync=()=>{},priorEyes='off',suspended=0
   function bodyTrack(){return selected==='Voice'?false:selected===paired?!!ready?.body:!selected.endsWith('Pose')&&mode!=='face'}
@@ -210,7 +211,8 @@ export function motionPlayback(ctx){
       ready=null;dynamic=false;clothing=false
       // setup stops playback without redrawing when replacing a project.
       // A regular stop (including Esc or switching tools) turns it off.
-      if(redraw&&!wasClothing)rememberRoutine()
+      if(redraw&&!wasClothing&&!review)rememberRoutine()
+      review=null
     }
     player=null;enabled=false;time=0;loading=false;rendered=-1
     if(changed&&redraw&&!suspended&&ctx.model)ctx.stage.update(ctx.dynamics.update(ctx.model,0,true),ctx.s.look)
@@ -657,12 +659,12 @@ export function motionPlayback(ctx){
       priorEyes=ctx.eyes.mode
       ctx.eyes.set('off')
     }
-    const frame=result.pose(time)
+    const frame=review?result.reviewFrame(time):result.pose(time)
     if(!suspended)present(frame)
     previous?.dispose?.()
     player=ready=result
     enabled=true;loading=false;rendered=suspended?-1:time
-    if(first){direction=1;last=null;raf=requestAnimationFrame(tick)}
+    if(first&&!review){direction=1;last=null;raf=requestAnimationFrame(tick)}
     if(clothing)ctx.clothing.sync()
     ctx.refresh();ctx.updateView()
   },error=>{
@@ -671,7 +673,7 @@ export function motionPlayback(ctx){
   })
   const preference=()=> 'dynamic.'+(ctx.origin?.file||ctx.saveId||'preset.'+ctx.s.preset)
   function rememberRoutine(){
-    if(clothing)return
+    if(clothing||review)return
     setPref(preference(),dynamic?template:false)
   }
   function restoreRoutine(){
@@ -693,6 +695,39 @@ export function motionPlayback(ctx){
     baker.request(template,{immediate:true,rebuild,automatic})
     ctx.updateView()
   }
+  // An assistant review borrows the standing decoder only while idle.
+  // No clock, provisional pose, preference change or user playback to stop.
+  async function reviewGarments(times,guard,visit){
+    if(dynamic||enabled||loading||suspended||!['Body','Clothing'].includes(ctx.tab))return
+    const token=review={},routine=template,deadline=performance.now()+600000
+    try{
+      clothing=ctx.tab==='Clothing'
+      dynamic=loading=true
+      time=direction=0
+      sync=paintStrip=()=>{}
+      baker.request(routine,{immediate:true,automatic:true,direction:0})
+      ctx.updateView()
+      for(const [i,seconds] of times.entries()){
+        while(true){
+          guard()
+          if(review!==token||template!==routine||direction||performance.now()>deadline)return
+          if(!loading&&!baker.pending&&!suspended){
+            const frame=player.reviewFrame(seconds)
+            if(frame){
+              time=rendered=seconds
+              present(frame)
+              visit(i)
+              break
+            }
+          }
+          await new Promise(resolve=>setTimeout(resolve,40))
+        }
+      }
+      return {routine,backend:baker.stats?.backend,cached:!!baker.stats?.cached}
+    }finally{
+      if(review===token)stop(true,true)
+    }
+  }
   function setFullTake(value){
     if(fullTake===value)return
     fullTake=value
@@ -710,7 +745,7 @@ export function motionPlayback(ctx){
     mode=selected==='Idle'?'both':'body'
     ready=null;player=null;time=0
   }
-  return {panel,projectClip,redraw(){rendered=-1;draw()},selectClip,play,step,stop,cancelPreview,pause,still,start,refresh,previewBody,startRoutine,setRoutine,setFullTake,get fullTake(){return fullTake},rememberRoutine,restoreRoutine,
+  return {panel,projectClip,redraw(){rendered=-1;draw()},selectClip,play,step,stop,cancelPreview,pause,still,start,refresh,previewBody,startRoutine,reviewGarments,setRoutine,setFullTake,get fullTake(){return fullTake},rememberRoutine,restoreRoutine,
     gameHairClip:baker.gameHairClip,
     hasClip:id=>Object.hasOwn(clips,id),
     get suspended(){return suspended>0},get provisional(){return !!player?.provisional},get clothing(){return clothing},

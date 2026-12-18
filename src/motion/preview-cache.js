@@ -200,7 +200,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
   }
   // A streamed take may be paused or scrubbed across an uncached section.
   // Keep one request in flight. On seeks, discard stale replies before draw.
-  let requested=-1,buffering=false,sent=0
+  let requested=-1,buffering=false,sent=0,spareForSeek
   function stream(target,force,direction){
     const exact=force||!direction
     const request=(index,buffer)=>{
@@ -209,7 +209,10 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     }
     if(shown===target){buffering=false;return force?frame:null}
     if(!queued){
-      if(requested<0||exact&&requested!==target)request(target)
+      if(requested<0||exact&&requested!==target){
+        request(target,spareForSeek)
+        spareForSeek=undefined
+      }
       if(exact||performance.now()-sent>250)buffering=true
       return null
     }
@@ -223,6 +226,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     const spare=apply(queued)
     shown=index;queued=null;requested=-1;buffering=false
     if(direction)request((target+direction+count)%count,spare)
+    else if(!streamed&&!seated)spareForSeek=spare
     return frame
   }
   let presented=-1,catchingUp=false
@@ -266,6 +270,13 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     send((target+1)%count,buffer)
     return frame
   }
+  // Review starts paused at zero and requests exact source frames.
+  // Use the seek path so even a late prefetched sample cannot stand in
+  // for the requested time. Never advance the real-time playback clock.
+  function reviewFrame(seconds){
+    if(error)throw error
+    return stream(Math.round(seconds*info.fps)%info.count,true,0)
+  }
   function updateOutfit(next){
     items=next
     if(!group)return
@@ -292,7 +303,7 @@ export function openPreview(body,model,items,client,info,first,prepareOrder){
     }
   }
   function dispose(){client.release();release()}
-  return {length,fps,pose,dispose,updateFace,updateOutfit,model:frame,get coverage(){return coverage},get buffering(){return buffering},get index(){return shown}}
+  return {length,fps,pose,reviewFrame,dispose,updateFace,updateOutfit,model:frame,get coverage(){return coverage},get buffering(){return buffering},get index(){return shown}}
 }
 
 // A redraw while playing (for example after taking a project snapshot)

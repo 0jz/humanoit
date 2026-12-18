@@ -107,6 +107,7 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_open_panel | Control Body, Hair or Clothing navigation |
 | humanoit_set_hair_color | Control the applied hairstyle tint |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
+| humanoit_check_garment_motion | With control and capture access, check visible sewn clothing in Dynamic. Stop playback, open Body or Clothing and pass the current outfit version and an optional angle. Returns three decoded views, times, backend and pin counts. Restores the fitting pose without saving. |
 | humanoit_smooth_face | Smooth or restore a local patch of facial skin with editor control. Image points also require viewport capture access. |
 | humanoit_save_project | With project access, save a new copy by name or update the current file. Pass `expectedFile` with the exact working filename including extension to stop if the user switched projects. |
 

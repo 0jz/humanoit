@@ -249,3 +249,21 @@ test('local NeDO settles a pinned custom panel through the MCP transaction',{ski
   for(const pin of pattern.pins)assert.ok(delta.slice(3*pin,3*pin+3).every(x=>x===0))
   t.diagnostic(JSON.stringify({backend:ready.backend,vertices:stats.vertices,steps:stats.steps,movementMm:ready.movementMm}))
 })
+
+test('garment motion images require a capture grant, the current outfit and an idle editor',async t=>{
+  const {ctx}=editor(t)
+  ctx.tab='Body'
+  ctx.dom={references:{active:false}}
+  const args={version:versionOf(ctx)}
+  const check=(input,access='control',capture=true)=>runEditorCommand(ctx,access,'humanoit_check_garment_motion',input,{capture})
+  assert.throws(()=>check(args,'inspect'),/Inspect only/)
+  assert.throws(()=>check(args,'control',false),/viewport captures/)
+  assert.throws(()=>check({...args,angle:'current'}),/Invalid editor arguments/)
+  await assert.rejects(check({version:crypto.randomUUID()}),/Outfit changed/)
+  ctx.motion.dynamic=true
+  await assert.rejects(check(args),/Stop playback/)
+  assert.equal(ctx.motion.dynamic,true)
+  ctx.motion.dynamic=false
+  ctx.s.look.clothing=false
+  await assert.rejects(check(args),/Show a sewn garment/)
+})

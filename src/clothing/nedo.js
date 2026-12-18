@@ -1,3 +1,4 @@
+import {posePattern} from './pose-pattern.js'
 import {addPleats,hemCoverage} from './pleat-physics.js'
 import {requestBake} from './bake-request.js'
 import {garmentURL,rememberBackend,supportedBackend} from './cloth-host.js'
@@ -48,16 +49,22 @@ function gather(out,src,group){
 export function garmentInput(body,frames,parts){
   const indices=[],pins=[],positions=[],fabric=[],anchors=[],folds=[],tacks=[]
   let low=Infinity,high=-Infinity
-  const maps=parts.map(({pattern,poses,item,extra=[]})=>{
+  const maps=parts.map(({pattern,poses,item,extra=[],reference=pattern.positions})=>{
     const {map,groups}=weld(pattern)
     const offset=positions.length/3
     const pinned=new Set([...pattern.pins,...extra])
+    // Pleated skirts already follow the pelvis as a complete surface.
+    // Stills can include manual pulls and must keep the caller's positions.
+    const transport=frames.length>1&&!pattern.pleats
+    const rest=[],fixedMask=[],initial=[]
     for(const group of groups){
-      const id=positions.length/3
-      gather(positions,poses[0],group)
-      const y=positions[3*id+1]
-      low=Math.min(low,y);high=Math.max(high,y)
+      const id=offset+initial.length/3
       const fixed=group.filter(i=>pinned.has(i))
+      if(transport){
+        gather(rest,reference,group)
+        fixedMask.push(Number(fixed.length>0))
+      }
+      gather(initial,poses[0],transport&&fixed.length?fixed:group)
       if(fixed.length){
         pins.push(id)
         anchors.push({poses,fixed})
@@ -67,11 +74,19 @@ export function garmentInput(body,frames,parts){
       const hem=hemCoverage(pattern,group[0])
       fabric.push(p.weight*(1+hem),(1+3*hem)*2**((p.bend-40)/25),2**(((p.warp+p.weft+p.shear)/3-60)/40),p.damping*.1)
     }
-    for(let i=0;i<map.length;i++)map[i]+=offset
+    const faces=[]
     for(let i=0;i<pattern.indices.length;i+=3){
       const a=map[pattern.indices[i]],b=map[pattern.indices[i+1]],c=map[pattern.indices[i+2]]
-      if(a!==b&&a!==c&&b!==c)indices.push(a,b,c)
+      if(a!==b&&a!==c&&b!==c)faces.push(a,b,c)
     }
+    const start=transport?posePattern(rest,faces,fixedMask,initial):initial
+    for(let i=0;i<start.length;i+=3){
+      const y=start[i+1]
+      low=Math.min(low,y);high=Math.max(high,y)
+      positions.push(start[i],y,start[i+2])
+    }
+    for(const i of faces)indices.push(i+offset)
+    for(let i=0;i<map.length;i++)map[i]+=offset
     if(pattern.pleats)addPleats(pattern,map,folds,tacks)
     return map
   })

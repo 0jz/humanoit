@@ -138,7 +138,7 @@ export function previewBake(ctx,swap,failed,live=liveRoutine){
         async function startLive(){
           // Clothing picks the decoded, posed surface. Keep the fitting pose
           // during a cache miss instead of solving the full outfit twice.
-          if(token!==generation||timeline||ctx.motion.clothing||starting||info||key===current||liveTemplate===template)return
+          if(token!==generation||!direction||timeline||ctx.motion.clothing||starting||info||key===current||liveTemplate===template)return
           starting=true
           try{
             const result=await live(ctx,template)

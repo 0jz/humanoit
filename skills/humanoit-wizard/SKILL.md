@@ -212,6 +212,8 @@ humanoit_set_pattern {"version":"V","name":"Apron panel","fabric":"woven","color
 
 Read a dress, shirt, skirt or custom block by `kind` or the worn pattern by `id`. Supply a full revised `pattern` to change the cut. Draft in mm with Y down. Each point owns the outgoing edge, including `pin` and optional quadratic control `cx,cy`. Match seam sides `a` and `b` by panel ID, zero-based edge and directed start and end fractions. Shape the neckline, waist, flare and hem to the reference. For the apron, size the panel to the actual wearer, locate the pinned edge along the waist, add any visible bib, ties and trim and check the dress underneath. Custom panels use physical sizes. World `offsetY` increases upward.
 
+**Pins follow the nearest skin triangle.** Pin the supporting waistband or shoulder spans sparingly. Sew pockets, bindings, cuffs, bows and other details to the fabric carrying them. Let hems, folds and tie ends move. Check every disconnected panel has a real support or join. Never pin an entire outline just to hold a still image together.
+
 #### Import a project garment or build shoes
 
 Use `humanoit_import_garment` for one private, authorized garment per upload, up to 32 MB. Pass the current outfit `version`, `format` and `chunk`. Base64-encode the file bytes without a URL prefix. Send up to 49,152 characters per chunk, starting with `offset:0` and following `nextOffset`. Keep the same version, send chunks serially and set `final:true` only on the last. Never send paths. For `garment.json` and `zmod`, check the new `added` instance and visibility of neighboring layers. Shoe imports may hide earlier footwear. For `zmod` inspect skipped joins, missing trims, arrangement and pins. For `zfab` supply the worn sewn layer `id` and optional `region` for fabric physics only.
@@ -247,6 +249,19 @@ humanoit_garment_bake_status {"id":"INSTANCE","job":"JOB"}
 ~~~
 
 Poll while `baking`. Check for `baked` and `applied:true`. Inspect the status and message on error, cancellation or a stale solve. After a disconnect, query status by instance alone before considering another solve. Keep checking wizard feedback. Use `humanoit_cancel_garment_bake` with the same instance and job on a cancellation request. Verify drape on the current cut, wearer, pose and underlayers.
+
+#### Check Dynamic before review
+
+For each sewn piece and again for the assembled outfit, stop playback and leave Pattern and References. Open Body or Clothing and read the latest outfit version. A static drape receipt only covers the fitting pose. With control and viewport captures enabled, use the running editor's Dynamic solver.
+
+~~~text
+humanoit_check_garment_motion {"version":"V","angle":"front"}
+humanoit_check_garment_motion {"version":"V","angle":"left"}
+~~~
+
+Inspect all three decoded frames in each returned PNG. Record the routine, backend, times and layer IDs. Check `pinnedEdges` against `edges` and inspect `pointPins` in the pattern. Rework blanket pinning, stretched sleeves, waist gaps, detached trims, jagged hems and fabric passing through another layer. Check the other side or back where needed. The tool restores the fitting pose. Keep these private checks separate from the matched approval images.
+
+Repeat after a change to the wearer, cut, drape, attachment or layer order. A cached check is valid for unchanged inputs. If this tool is unavailable, inspect the actual Body → Dynamic preview in the editor when accessible. If motion cannot be verified, report **UNVERIFIED** on the affected node and continue independent work. Do not submit a visibly broken or unverified sewn outfit as ready. Never claim three sampled times verified the entire loop.
 
 #### Verify the worn outfit
 

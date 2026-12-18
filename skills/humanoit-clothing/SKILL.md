@@ -36,6 +36,13 @@ For each piece, check shape, construction, color and light response separately. 
 
 **Sand example.** In profile, the front leg binding sweeps up into the snap strip. The back hem ends underneath. Two mirrored strips missed that construction. The rolled lip and recessed stitching need to catch light edge-on. The rear panel also needed less length under the seat while retaining the front folds. For a loose coat, the equivalent check might be how the lapel rolls over the facing while the hem hangs clear.
 
+## Sewn clothing in motion
+
+- **Pin only where the body holds the garment.** A pinned edge binds every sample along it to nearby skin. Point pins also follow skin. Start with the waistband of an apron or the supported shoulder spans of a dress. Check which part of the wearer each attachment follows when the arms lower and the legs separate.
+- **Sew details to the garment.** Join pocket sides, bindings, cuffs, gathers and bow roots to the panels that carry them. Keep the pocket opening, skirt hem and tie ends free where they should move. A floating piece needs a join or a real support. Pinning its perimeter to the body can make a still look plausible while pulling it apart in motion. Inspect point pins on free folds and justify any fully pinned panel.
+- **Check both solves.** A successful Bake drape covers one pose. Before review, run Body → Dynamic with the complete visible outfit. Wait for the final NeDO playback. Watch the arms lower, check the waist, cuffs, seams, apron edges and hem from front and side, and inspect the loop boundary. Reject spikes, holes, frozen folds and layer crossings. Retest after changing the cut, wearer, pins, drape or layer order.
+- **For a paired editor**, use `humanoit_check_garment_motion` with the current outfit version. Inspect the returned images and per-layer pin counts. The three decoded samples are a spot check. Record the backend, angles and times actually inspected. Keep missing motion evidence **UNVERIFIED** and visible problems **REWORK**.
+
 ## Who can accept the work
 
 Use [Photographic material review](references/materials.md) for every garment, shoe and accessory. It covers Nano Banana swatches, normal, roughness and occlusion maps, tile processing and the visual acceptance checks.

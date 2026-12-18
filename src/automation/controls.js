@@ -5,6 +5,7 @@ import {applyFaceRelax,createFaceRelax} from '../app/face-relax.js'
 import {measureExtremity} from '../extremities/measure.js'
 import {measurementReport} from '../app/measurement-report.js'
 import {controlCatalog,listControls,setControls} from './controls-catalog.js'
+import {versionOf} from './outfit.js'
 import {CommandError} from './errors.js'
 
 // A brush point uses the very same projection and framing as its PNG.
@@ -42,6 +43,41 @@ function captureViews(ctx,{width,height,angle,focus,side},visit){
       if(spin)view.turntable()
     }
   }
+}
+
+async function checkGarmentMotion(ctx,{version,angle},guard,progress){
+  const {s,origin,model,motion}=ctx
+  const items=s.wardrobe?.items.filter(item=>item.visible&&item.pattern)??[]
+  if(s.engine!=='epic'||s.look.clothing===false||!items.length)throw new CommandError('Show a sewn garment before testing motion.')
+  if(ctx.clothing.pattern||ctx.footLift?.active||ctx.dom.references.active||motion.active||motion.dynamic||
+    motion.loading||motion.baking||!['Body','Clothing'].includes(ctx.tab))
+    throw new CommandError('Stop playback, leave Pattern and References, then open Body or Clothing.')
+  const valid=()=>{
+    guard()
+    if(s!==ctx.s||origin!==ctx.origin||model!==ctx.model)throw new CommandError('The character changed. Check the current fit again.')
+  }
+  const check=()=>{
+    valid()
+    if(versionOf(ctx)!==version)throw new CommandError('Outfit changed. Read humanoit_list_outfit again.')
+  }
+  check()
+  const layers=items.map(({id,pattern})=>{
+    const edges=pattern.panels.flatMap(panel=>panel.points)
+    return {id,edges:edges.length,pinnedEdges:edges.filter(p=>p.pin).length,pointPins:pattern.pins.length}
+  })
+  const times=[0,1.4,3.6],width=512,height=832
+  const canvas=document.createElement('canvas')
+  canvas.width=times.length*width
+  canvas.height=height
+  const g=canvas.getContext('2d')
+  progress('Checking the assembled outfit in Dynamic…')
+  const result=await motion.reviewGarments(times,valid,i=>{
+    check()
+    captureViews(ctx,{width,height,angle,focus:'full',side:'both'},()=>g.drawImage(photo(ctx),i*width,0,width,height))
+  })
+  if(!result?.backend)throw new CommandError('Dynamic review interrupted or unavailable. Check the editor and local garment solver.')
+  check()
+  return {...result,version,times,angle,layers,image:{mimeType:'image/png',data:canvas.toDataURL('image/png').split(',')[1]}}
 }
 
 function capture(ctx,args){
@@ -138,6 +174,7 @@ export function run(ctx,name,args,{signal,progress,guard=()=>signal.throwIfAbort
     case 'humanoit_smooth_face':
       progress(args.preview?'Previewing face brush…':'Applying face brush…')
       return smoothFace(ctx,args,guard)
+    case 'humanoit_check_garment_motion':return checkGarmentMotion(ctx,args,guard,progress)
     case 'humanoit_capture':
       progress('Rendering viewport…')
       return capture(ctx,args)

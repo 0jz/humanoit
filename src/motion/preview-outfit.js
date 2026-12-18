@@ -14,7 +14,8 @@ export function motionOutfit(items,template){
     // Its availability depends on how soon Dynamic was clicked. Manual
     // drapes (including pinned adjustments) always belong to the key.
     const saved=Object.hasOwn(item,'authoredDrape')?authoredDrape:drape
-    if(saved&&!item.pattern)cut.drape=saved
+    const pleated=item.pattern?.pleats&&item.pattern.panels.every(p=>p.points.length===6)
+    if(saved&&!pleated)cut.drape=saved
     cut.regions=Object.fromEntries(Object.entries(regions).map(([id,entry])=>{
       const {name,material,...settings}=entry
       if(stocking&&settings.damage){
@@ -44,6 +45,7 @@ export function beforePatternSolve(items){
       const {bend,weight,warp,weft,shear,damping,...physical}=region.physical??{}
       return [id,{...region,physical}]
     }))
-    return {...item,pattern,regions}
+    const {drape,...base}=item
+    return {...base,pattern,regions}
   })
 }

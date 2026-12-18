@@ -84,6 +84,16 @@ export const commands={
       digits:z.array(digit).length(5)
     }),readOnly:true
   },
+  humanoit_check_garment_motion:{
+    description:'Check the visible sewn outfit in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns a PNG of three decoded poses, solver and pinned edge counts. Inspect the image before review. Requires control and viewport capture.',
+    inputSchema:z.strictObject({version:z.uuidv4(),angle:z.enum(['front','left','right','back','threeQuarter']).default('front')}),
+    outputSchema:z.strictObject({
+      version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda']),cached:z.boolean(),
+      times:z.array(z.number()).length(3),angle:z.string(),
+      layers:z.array(z.strictObject({id,edges:int,pinnedEdges:int,pointPins:int})),
+      image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})
+    })
+  },
   humanoit_capture:{
     description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Angle current skips auto-framing, ignores focus and side and uses the requested aspect. Pause playback and spin. Compare cameraKey across captures to detect camera drift. Requires control and viewport capture permission.',
     inputSchema:z.strictObject({
