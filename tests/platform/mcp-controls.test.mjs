@@ -3,6 +3,7 @@ import test from 'node:test'
 import {commands} from '../../src/automation/controls-protocol.js'
 import {run} from '../../src/automation/controls.js'
 import {CommandError} from '../../src/automation/errors.js'
+import {extremityFixture} from '../extremities/measure-fixture.mjs'
 
 function editor(){
   const s={
@@ -79,7 +80,7 @@ test('camera capture validates size and preset, and restores the viewport even o
   assert.throws(()=>call('capture',{focus:'unknown'}))
   const calls=[]
   ctx.dom={}
-  ctx.stage={camera:{aspect:2,updateProjectionMatrix(){}},renderer:{
+  ctx.stage={camera:{aspect:2,updateProjectionMatrix(){},updateMatrixWorld(){}},renderer:{
     getSize:v=>v.set(960,480),getPixelRatio:()=>2,setDrawingBufferSize:(...args)=>calls.push(args)
   }}
   ctx.view={save:()=>42,focus(){throw Error('Render failed')},restore:saved=>calls.push(saved)}
@@ -121,4 +122,114 @@ test('stale reads reject the entire batch before any write or undo checkpoint',(
   changes[1].expected=165
   assert.deepEqual(call('set_controls',{changes}).applied,[{id:'face.width',value:12},{id:'body.0',value:167}])
   assert.equal(ctx.undo.length,1)
+})
+
+test('hand and foot surfaces use side-specific defaults, stale checks and a single undoable edit',()=>{
+  const {ctx,call}=editor()
+  ctx.s.look.shade='wire'
+  const ids=['hand.left.veinPattern','hand.right.veinPattern','foot.left.tendon']
+  const start=structuredClone(ctx.s)
+  const [left,right,foot]=call('list_controls',{ids}).controls
+  assert.equal(left.unit,'%')
+  assert.equal(left.value,50)
+  assert.equal(right.value,36)
+  assert.deepEqual(ctx.s,start)
+  const changes=[{id:foot.id,value:10,expected:foot.value},{id:right.id,value:55,expected:left.value}]
+  assert.throws(()=>call('set_controls',{changes}),/Slider changed: hand.right.veinPattern/)
+  assert.deepEqual(ctx.s,start)
+  assert.equal(ctx.undo.length,0)
+  changes[1].expected=right.value
+  call('set_controls',{changes})
+  assert.deepEqual(ctx.undo,[start])
+  assert.equal(ctx.s.look.shade,'wire')
+  assert.equal(ctx.s.look.handDetail.right.veinPattern,55)
+  assert.equal(ctx.s.look.handDetail.left,undefined)
+  assert.equal(ctx.s.look.footDetail.left.tendon,10)
+  assert.equal(ctx.s.look.footDetail.right,undefined)
+  assert.deepEqual(call('list_controls',{ids}).controls.map(c=>c.value),[50,55,10])
+  ctx.s=ctx.undo.pop()
+  assert.deepEqual(ctx.s,start)
+})
+
+test('extremity tool reads rest dimensions for either side and omits internal geometry',()=>{
+  const {ctx,call}=editor(),{b,m}=extremityFixture()
+  ctx.body=b
+  ctx.model=m
+  m.positions.fill(0)
+  const measure=(area,side)=>call('measure_extremity',{area,side})
+  const left=measure('hands','left'),right=measure('hands','right')
+  assert.equal(left.space,'rest')
+  assert.equal(left.unit,'mm')
+  assert.equal(left.side,'left')
+  assert.equal(left.area,'hands')
+  assert.equal(left.overall.find(o=>o.id==='palmWidth').controlId,'digits.left.palmWidth')
+  assert.equal(left.overall.find(o=>o.id==='reach').controlId,null)
+  assert.equal(left.digits[0].pipToShaft,null)
+  const index=left.digits[1]
+  assert.equal(index.id,'index')
+  assert.deepEqual(index.segmentsMm.map(Math.round),[34,24,20])
+  assert.equal(Math.round(index.lengthMm),78)
+  assert.equal(Math.round(index.pipWidthMm),18)
+  assert.equal(Math.round(index.midShaftWidthMm),15)
+  assert.ok(Math.abs(index.pipToShaft-1.2)<1e-8)
+  assert.ok(Math.abs(right.digits[1].pipToShaft-1)<1e-8)
+  const foot=measure('feet','right')
+  assert.equal(foot.overall.find(o=>o.id==='forefootWidth').controlId,'digits.right.forefootWidth')
+  assert.equal(foot.overall.find(o=>o.id==='forefootWidth').mm,null)
+  assert.equal(foot.digits[0].id,'bigtoe')
+  assert.equal(foot.digits[0].pipWidthMm,null)
+  assert.equal(foot.digits[0].midShaftWidthMm,null)
+  assert.equal(foot.digits[0].pipToShaft,null)
+  assert.equal(ctx.undo.length,0)
+})
+
+test('extremity measurements require explicit area, side and a loaded MetaHuman rest model',()=>{
+  const {ctx,call}=editor()
+  const args={area:'hands',side:'left'}
+  for(const change of [{area:'head'},{side:'both'},{side:undefined},{extra:'positions'}])
+    assert.throws(()=>call('measure_extremity',{...args,...change}),{name:'ZodError'})
+  assert.throws(()=>call('measure_extremity',args),CommandError)
+  ctx.s.engine='momentum'
+  assert.throws(()=>call('measure_extremity',args),CommandError)
+})
+
+test('proportions and local contours follow UI units, lock rules and one undo',()=>{
+  const {ctx,call}=editor()
+  const ids=['contour.bladeRelief','contour.backBlend','proportion.ribZ','proportion.ribDepth']
+  const read=()=>call('list_controls',{ids}).controls
+  assert.deepEqual(read().map(c=>[c.unit,c.step]),[['mm',.01],['%',1],['mm',1],['%',1]])
+  assert.deepEqual(ctx.s.detail,{})
+  const changes=ids.map((id,i)=>({id,value:[1.25,40,-3,2][i],expected:0}))
+  call('set_controls',{changes})
+  assert.deepEqual(ctx.s.detail,{localContours:{bladeRelief:1.25,backBlend:40},proportions:{ribZ:-3,ribDepth:2}})
+  assert.equal(ctx.s.custom,false)
+  assert.throws(()=>call('set_controls',{changes}),/changed/)
+  assert.equal(ctx.undo.length,1)
+  ctx.s=ctx.undo.pop()
+  assert(read().every(c=>c.value===0))
+  ctx.s.rig={version:1,mode:'joints'}
+  assert(read().every(c=>c.readOnly))
+  assert.throws(()=>call('set_controls',{changes}),/locked/)
+  ctx.fixed=true
+  assert.throws(read,/Unknown slider/)
+})
+
+test('current captures refuse a moving view and restore the live aspect after a failed still',()=>{
+  const {ctx,call}=editor(),args={angle:'current',width:512,height:512}
+  ctx.dom={}
+  const calls=[]
+  ctx.stage={camera:{aspect:2,updateProjectionMatrix(){},updateMatrixWorld(){}},renderer:{
+    getSize:v=>v.set(960,480),getPixelRatio:()=>2,setDrawingBufferSize:(...args)=>calls.push(args)
+  },render(options){
+    if(options?.studioOnly)throw Error('Render failed')
+    calls.push(this.camera.aspect)
+  }}
+  ctx.view={spin:true}
+  assert.throws(()=>call('capture',args),/Pause/)
+  ctx.view.spin=false
+  ctx.motion={active:true}
+  assert.throws(()=>call('capture',args),/Pause/)
+  ctx.motion.active=false
+  assert.throws(()=>call('capture',args),/Render failed/)
+  assert.deepEqual(calls,[[512,512,1],[960,480,2],2])
 })

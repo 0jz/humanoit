@@ -2,6 +2,7 @@ import {Vector2} from 'three'
 import {photo} from '../app/photo.js'
 import {pickFaceVertex} from '../app/face-brush.js'
 import {applyFaceRelax,createFaceRelax} from '../app/face-relax.js'
+import {measureExtremity} from '../extremities/measure.js'
 import {measurementReport} from '../app/measurement-report.js'
 import {controlCatalog,listControls,setControls} from './controls-catalog.js'
 import {CommandError} from './errors.js'
@@ -11,7 +12,10 @@ import {CommandError} from './errors.js'
 function captureViews(ctx,{width,height,angle,focus,side},visit){
   const {stage,view}=ctx,{camera,renderer}=stage
   if(ctx.dom?.references?.active)throw new CommandError('Exit the reference board before capturing the character.')
-  const saved=view.save(),spin=view.spin,aspect=camera.aspect
+  const current=angle==='current',spin=view.spin,aspect=camera.aspect
+  if(current&&(spin||ctx.motion?.active))
+    throw new CommandError('Pause motion and turntable before capturing the current camera.')
+  const saved=current?null:view.save()
   const before=renderer.getSize(new Vector2()),ratio=renderer.getPixelRatio()
   try{
     const angles=angle==='triptych'?['front','threeQuarter','left']:[angle]
@@ -20,7 +24,7 @@ function captureViews(ctx,{width,height,angle,focus,side},visit){
     camera.aspect=tile/height
     camera.updateProjectionMatrix()
     for(const [i,direction] of angles.entries()){
-      view.focus(focus,direction==='45'?'front':direction,false,side)
+      if(!current)view.focus(focus,direction==='45'?'front':direction,false,side)
       if(direction==='45'){
         camera.position.sub(stage.orbit.target).applyAxisAngle(camera.up,Math.PI/4).add(stage.orbit.target)
         stage.orbit.update()
@@ -32,16 +36,25 @@ function captureViews(ctx,{width,height,angle,focus,side},visit){
     renderer.setDrawingBufferSize(before.x,before.y,ratio)
     camera.aspect=aspect
     camera.updateProjectionMatrix()
-    view.restore(saved)
-    if(spin)view.turntable()
+    if(current)stage.render()
+    else{
+      view.restore(saved)
+      if(spin)view.turntable()
+    }
   }
 }
 
 function capture(ctx,args){
   const {width,height}=args
-  let canvas
+  let canvas,cameraKey
   captureViews(ctx,args,(i,n)=>{
     const frame=photo(ctx)
+    if(args.angle==='current'){
+      // The stage updates orthographic extents during rendering.
+      const {camera}=ctx.stage
+      const values=[...camera.matrixWorld.elements,...camera.projectionMatrix.elements]
+      cameraKey=[width,height,...values.map(v=>Number(v.toPrecision(10)))].join(',')
+    }
     if(n===1)canvas=frame
     else{
       if(!canvas){
@@ -56,7 +69,25 @@ function capture(ctx,args){
   })
   const data=canvas.toDataURL('image/png').split(',')[1]
   if(!data)throw new CommandError('PNG capture failed. Try a smaller size.')
-  return {...args,image:{mimeType:'image/png',data}}
+  return {...args,...(cameraKey&&{cameraKey}),image:{mimeType:'image/png',data}}
+}
+
+// Share the Measure panel's neutral sections without exposing attachments,
+// vertex indices or the cached geometry to the client.
+function extremityReport({s,body,model},{area,side}){
+  if(s.engine!=='epic'||!model?.restPositions||!model.restJoints||!model.restRotations)
+    throw new CommandError('Hand and foot measurements require a loaded MetaHuman body.')
+  const report=measureExtremity(body,model,area==='hands'?'Hands':'Feet',side)
+  return {
+    area,side,space:'rest',unit:'mm',
+    overall:report.overall.map(({id,label,mm,control})=>({
+      id,label,mm,controlId:control?'digits.'+side+'.'+control.id:null
+    })),
+    digits:report.rows.map(({id,label,segments,metrics,pipToShaft})=>({
+      id,label,segmentsMm:segments,lengthMm:metrics.Length.mm,widthMm:metrics.Width.mm,depthMm:metrics.Depth.mm,
+      pipWidthMm:metrics.PipWidth?.mm??null,midShaftWidthMm:metrics.MidShaftWidth?.mm??null,pipToShaft:pipToShaft??null
+    }))
+  }
 }
 
 function checkFace(ctx){
@@ -103,6 +134,7 @@ export function run(ctx,name,args,{signal,progress,guard=()=>signal.throwIfAbort
       progress('Updating character…')
       return setControls(ctx,controlCatalog(ctx),args.changes)
     case 'humanoit_measurements':return measurementReport(ctx)
+    case 'humanoit_measure_extremity':return extremityReport(ctx,args)
     case 'humanoit_smooth_face':
       progress(args.preview?'Previewing face brush…':'Applying face brush…')
       return smoothFace(ctx,args,guard)

@@ -5,7 +5,8 @@ import {Matrix4} from 'three'
 import './custom-mesh.css'
 import {commitConform,commitCustomBody} from '../conform/apply.js'
 import {readScan,measureScan} from '../conform/read-scan.js'
-import {buildTarget,registrationDefaults,demoScan,readPins,movePins} from '../conform/custom-target.js'
+import {availablePins,readPins} from '../conform/scan-pins.js'
+import {buildTarget,registrationDefaults,demoScan,movePins} from '../conform/custom-target.js'
 import {fitCustom,alignCustomHead,refineCustom,releaseCustomFit,customKeypoints,customDefaults,refinementDefaults,faceDefaults} from '../conform/custom/index.js'
 import {customPreview} from './custom-preview.js'
 import {line,range,numeric,fold,manualFields,faceFields,refinementFields,pointFields,viewFields} from './custom-fields.js'
@@ -220,8 +221,7 @@ export async function customDialog(ctx,modal,first,example=false){
     })
   }
   function listPoints(){
-    if(onlyHead())return customKeypoints.filter(p=>p.region==='head')
-    return s.target?.variant==='body'&&!s.target?.head?customKeypoints.filter(p=>p.region!=='head'):customKeypoints
+    return availablePins(customKeypoints,s.align.variant,!!s.target?.head)
   }
   function selectPoint(id){
     s.selected=id;redraw()
@@ -363,14 +363,20 @@ export async function customDialog(ctx,modal,first,example=false){
       download(JSON.stringify(data,null,2),slug(ctx.s.name)+'-custom-fit.json','application/json')
     },'Download','link')
     const row=(name,value)=>line(name,span('scan-measure',fmt(value,2)+' mm'))
-    const showErrors=()=>{changeMode('error');preview.focusIndex(q.worst)}
+    const showErrors=()=>{changeMode('error');preview.focusGap(result.reconstructedPositionsCm,q.worst)}
+    const showCoverage=()=>{changeMode('overlay');preview.focusGap(s.target.positionsCm,q.worstScanIndex)}
     const stats=div('scan-stats',row('Initial RMS',d.initial.rmsMm),row('Fitted RMS',d.fit.rmsMm),
       row('Final RMS',d.reconstructed.rmsMm),d.keypoints?row('Landmark RMS',d.reconstructed.pinRmsMm):null)
+    const reverse=q?.reverseGaps
     const pointSection=q?div('scan-stack',h('h3','','Independent distance check'),
       div('scan-stats',row('95th percentile',q.p95),row('Maximum',q.mm[q.worst]),
         line('Over 5 mm',span('scan-measure',count(q.above5)+' / '+count(q.count)))),
-      button('Frame largest gap',showErrors,'Focus','link'),
-      info('Unsigned distance to the closest scan triangle at full detail. Internal surfaces can be far away even when the outline fits.')):null
+      button('Frame largest fit → scan gap',showErrors,'Focus','link'),
+      info('Unsigned gaps from the reconstructed fit to the nearest scan triangle. Internal surfaces can be far away even when the outline fits.'),
+      reverse&&div('scan-stats',row('Scan → fit · 95th percentile',reverse.p95Mm),row('Sample maximum',reverse.maxMm),
+        line('Over 5 mm',span('scan-measure',count(reverse.over5mm)+' / '+count(reverse.samples)))),
+      reverse&&button('Frame largest scan → fit gap',showCoverage,'Focus','link'),
+      reverse&&info('Sampled scan vertices can reveal missed limbs. Dense regions weigh more. Compare at full Body delta.')):null
     const field=range('Body delta',s.delta,v=>{
       s.delta=v
       if(!['overlay','result','neutral'].includes(s.mode))changeMode('result')
@@ -394,7 +400,7 @@ export async function customDialog(ctx,modal,first,example=false){
     measurement?.abort()
     const task=measurement=new AbortController(),result=s.fit
     let q=null
-    try{q=await measureScan(result.reconstructedPositionsCm,s.target,task.signal)}catch{}
+    try{q=await measureScan(result.reconstructedPositionsCm,s.target,task.signal,b.triangles)}catch{}
     if(measurement!==task||closed||result!==s.fit)return
     measurement=null;s.distances=q
     if(!q)say('The fit is ready. The independent distance check could not run.',true)

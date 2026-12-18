@@ -1,9 +1,12 @@
 import {sculptOffsets} from '../app/sculpt-offsets.js'
+import {proportions} from '../epic/proportions.js'
+import {contourControls} from '../epic/contour.js'
 import {localControls} from '../epic/sculpt.js'
 import {designControls,identityBase} from '../epic/design.js'
 import {breastControls,physicsControls,physicsSettings,regionSettings} from '../epic/breasts.js'
 import {gluteControls} from '../epic/glutes.js'
 import {digitControls} from '../extremities/controls.js'
+import {handFields,sourceHandDetail} from '../extremities/hand-detail.js'
 import {footFields,sourceFootDetail} from '../extremities/foot-detail.js'
 import {anatomy} from '../head/anatomy.js'
 import {allPresets} from '../head/catalog.js'
@@ -14,6 +17,10 @@ import {isRigged} from '../rig/modes.js'
 import {CommandError} from './errors.js'
 
 const sides=['left','right']
+const surfaces=[
+  ['hand','Hand surface',handFields,sourceHandDetail],
+  ['foot','Foot surface',footFields,sourceFootDetail]
+]
 const headFields=[
   ['scale','Head scale',.8,1.3],['detailScale','Global delta',0,1],
   ['neckInfluence','Face influence on neck',0,1],['globalDelta','Identity strength',0,2]
@@ -40,6 +47,13 @@ export function controlCatalog(ctx){
       s.targets[id]??(m.creatorValues||m.values)[id],v=>s.targets[id]=v,!!(locked||ctx.fixed||c.diagnostic))
   }
   if(s.engine==='epic'){
+    if(!ctx.fixed){
+      for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
+        for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
+          (s.detail[key]??={})[c.id]=v
+        })
+      }
+    }
     if(!ctx.fixed&&ctx.runtime?.athletic)fields('bodyDetail','Definition',[
       {id:'muscleDefinition',label:'Muscle definition',min:0,max:100,unit:'%'}
     ],s.detail)
@@ -90,12 +104,15 @@ export function controlCatalog(ctx){
         add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id),v=>s.digits[side][c.id]=v,
           !!((locked&&c.kind!=='pose')||(c.plate&&!get('toePlates'))))
       }
-      for(const c of footFields)add('foot.'+side,'Foot surface '+side,c,
-        s.look.footDetail?.[side]?.[c.id]??sourceFootDetail[side][c.id],v=>{
-          const detail=s.look.footDetail??={}
-          const values=detail[side]??={...sourceFootDetail[side]}
-          values[c.id]=v
-        },false)
+      for(const [part,label,items,source] of surfaces){
+        const key=part+'Detail'
+        for(const c of items)add(part+'.'+side,label+' '+side,c,
+          s.look[key]?.[side]?.[c.id]??source[side][c.id],v=>{
+            const detail=s.look[key]??={}
+            const values=detail[side]??={...source[side]}
+            values[c.id]=v
+          },false)
+      }
     }
   }
   if(b.head){

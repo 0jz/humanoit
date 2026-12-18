@@ -13,9 +13,16 @@ const measurement=z.strictObject({
   min:optionalValue,max:optionalValue,readOnly:z.boolean()
 })
 const landmark=z.strictObject({id,label:text,x:z.number(),y:z.number(),z:z.number()})
+const extremity={area:z.enum(['hands','feet']),side:z.enum(['left','right'])}
+const mm=z.number().nonnegative()
+const section=mm.nullable()
+const digit=z.strictObject({
+  id,label:text,segmentsMm:z.array(mm).min(2).max(3),lengthMm:mm,widthMm:section,depthMm:section,
+  pipWidthMm:section,midShaftWidthMm:section,pipToShaft:z.number().nonnegative().nullable()
+})
 const size=z.number().int().min(64).max(2048)
 const capture={
-  angle:z.enum(['front','threeQuarter','45','left','right','back','top','bottom','triptych']),
+  angle:z.enum(['front','threeQuarter','45','left','right','back','top','bottom','triptych','current']),
   focus:z.enum(['full','far','head','eyes','mouth','torso','hips','handPair','hands','legs','feet']),
   side:z.enum(['left','right','both']),width:size,height:size
 }
@@ -39,7 +46,7 @@ export const commands={
     outputSchema:z.strictObject({total:int,offset:int,controls:z.array(control).max(128)}),readOnly:true
   },
   humanoit_set_controls:{
-    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Requires control.',
+    description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Hand and foot surface edits enable detail on that side. View in Studio shading. Requires control.',
     inputSchema:z.strictObject({changes:z.array(change.extend({expected:z.number().optional()})).min(1).max(128)}),
     outputSchema:z.strictObject({applied:z.array(change).max(128)})
   },
@@ -68,13 +75,22 @@ export const commands={
       space:z.literal('posed'),unit:z.literal('mm'),up:z.literal('Y')
     }),readOnly:true
   },
+  humanoit_measure_extremity:{
+    description:'Read one MetaHuman hand or foot in the rest pose (mm). Length follows the digit chain. Width and depth use the middle of the distal segment. PIP to shaft is a unitless ratio. Missing sections and inapplicable ratios are null. Use humanoit_list_controls for slider units and locks. Requires control.',
+    inputSchema:z.strictObject(extremity),
+    outputSchema:z.strictObject({
+      ...extremity,space:z.literal('rest'),unit:z.literal('mm'),
+      overall:z.array(z.strictObject({id,label:text,mm:section,controlId:id.nullable()})).min(3).max(4),
+      digits:z.array(digit).length(5)
+    }),readOnly:true
+  },
   humanoit_capture:{
-    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Requires control and viewport capture permission.',
+    description:'Render a PNG at the requested angle, focus and size, then restore the editor view. Use angle triptych for front, threeQuarter and left across one image (try 1536x512). Use handPair for both hands. Angle current skips auto-framing, ignores focus and side and uses the requested aspect. Pause playback and spin. Compare cameraKey across captures to detect camera drift. Requires control and viewport capture permission.',
     inputSchema:z.strictObject({
       angle:capture.angle.default('front'),focus:capture.focus.default('full'),side:capture.side.default('both'),
       width:size.default(1024),height:size.default(1024)
     }),
-    outputSchema:z.strictObject({...capture,image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})}),
+    outputSchema:z.strictObject({...capture,cameraKey:z.string().max(1024).optional(),image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})}),
     readOnly:true
   }
 }

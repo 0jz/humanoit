@@ -76,6 +76,7 @@ test('control, viewport capture and project permissions are independent of read-
   const call=(name,options={},args={},access='control')=>runEditorCommand(ctx,access,'humanoit_'+name,args,options)
   for(const name of ['list_controls','measurements','capture','list_projects'])
     assert.throws(()=>call(name,{files:true,capture:true},{},'inspect'),/Inspect only/)
+  assert.throws(()=>call('measure_extremity',{files:true,capture:true},{area:'hands',side:'left'},'inspect'),/Inspect only/)
   assert.throws(()=>call('capture',{files:true}),/allow viewport captures/)
   assert.throws(()=>call('list_projects',{capture:true}),/allow project files/)
   assert.throws(()=>call('fit_mesh',{}, {file:'test.obj'}),/allow project files/)

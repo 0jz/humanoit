@@ -6,3 +6,4 @@
 .shape-fit button:first-child{margin-right:auto}
 .shape-fit canvas{display:block;background:#17191f;border-radius:5px;width:min(100%,56dvh);margin:auto;cursor:crosshair;touch-action:manipulation}
 .fit-option{display:flex;align-items:center;gap:6px;margin-top:12px}
+.shape-fit .fit-regression{padding:5px;color:var(--accent);font-weight:600}

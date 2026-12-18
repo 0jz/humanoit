@@ -68,11 +68,19 @@ export function fitDialog(file,doc,direct,apply){
       worker.terminate()
       const {head,report}=data.fit,a=report.history[0].validation,b=report.history.at(-1).validation
       status.textContent=a.All.mean.toFixed(2)+' → '+b.All.mean.toFixed(2)+' mm · '+b.All.n+' reserved points'
-      body.replaceChildren(div('hint','Average distance to the aligned surface. Alignment error at the seven marks was '+data.rms.toFixed(2)+' mm.'))
-      for(const [name,{mean}] of Object.entries(b))if(name!=='All'){
-        body.append(div('metric',name,span('',a[name].mean.toFixed(2)+' → '+mean.toFixed(2)+' mm')))
+      body.replaceChildren(
+        div('hint','Mean distance to the nearest surface on reserved skin points. Check the silhouette and expression separately.'),
+        div('metric','Within 1 mm',span('',a.All.withinMm[1]+' → '+b.All.withinMm[1]+' of '+b.All.n)))
+      const worst=report.regressions[0]
+      if(worst&&worst.increaseMm>=.005){
+        const metric=worst.metric==='mean'?'mean':'90th percentile'
+        body.append(div('fit-regression','Check '+worst.region+' · '+metric+' increased by '+worst.increaseMm.toFixed(2)+' mm'))
       }
-      body.append(div('hint',report.controls+' variables · '+report.history.at(-1).normalWarnings+' of '+report.samples+' samples have uncertain surface direction.'))
+      for(const [name,{mean,n}] of Object.entries(b))if(name!=='All'){
+        body.append(div('metric',name+' ('+n+')',span('',a[name].mean.toFixed(2)+' → '+mean.toFixed(2)+' mm')))
+      }
+      body.append(div('hint','Alignment RMS at seven marks '+data.rms.toFixed(2)+' mm · '+report.excludedSamples+' samples excluded before fitting.'),
+        div('hint',report.controls+' variables · '+report.history.at(-1).normalWarnings+' of '+report.samples+' samples have uncertain surface direction.'))
       if(report.limits.length)body.append(div('hint','At limit · '+report.limits.join(', ')))
       const accept=button('Apply fit',()=>{apply(head);close()},'Check','primary')
       accept.disabled=report.history.length===1

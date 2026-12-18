@@ -273,6 +273,7 @@ export function customPreview(b,box,store,hooks){
   return {setTarget,frame,invalidate,live(p){live=p;invalidate()},
     capture(){return data&&w>0&&vh>0?captureView(camera,w,vh):null},
     focusIndex(i,zoomLevel){if(guide)focus(point(guide,i),zoomLevel)},
+    focusGap(positionsCm,i){focus(point(positionsCm,i))},
     dispose(){
       disposed=true;cancelAnimationFrame(dirty);observer.disconnect();clearCursor();controls.dispose();release()
       renderer.dispose();renderer.forceContextLoss()

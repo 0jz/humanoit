@@ -9,8 +9,8 @@ const fields=['neckBack','shoulderBlade'].map(key=>neckSections.find(([id])=>id=
 
 // Intersect the unposed back with a horizontal row of rays. Keep the
 // corresponding material points to measure how each survey control acts.
-function section({triangles,anchor},p,xs,y){
-  const row=xs.map(()=>({z:Infinity}))
+export function backSection({triangles,anchor},p,xs,y){
+  const row=Array.from(xs,()=>({z:Infinity}))
   for(let i=0;i<triangles.length;i+=3){
     const a=3*triangles[i],b=3*triangles[i+1],c=3*triangles[i+2]
     const ay=p[a+1],by=p[b+1],cy=p[c+1]
@@ -51,7 +51,7 @@ export function shapeBack(body,state,base){
     fairTorso(body,p,0,0,0,1)
   }
   const xs=[0,-.4,.4,-.6,.6,-.9,.9,-.2,.2].map(x=>center+radius*x)
-  const rows=[.2,.4,.6].map(t=>section(body,p,xs,shoulder+t*h)).filter(Boolean)
+  const rows=[.2,.4,.6].map(t=>backSection(body,p,xs,shoulder+t*h)).filter(Boolean)
   if(rows.length<2)return state
   const rhs=[],samples=[],points=[]
   // A parabola with a horizontal tangent at the spine reaches (2/3)^2
@@ -125,7 +125,7 @@ export function backDefinition(body,state,m){
   const {base,height,radius,center}=frame
   const xs=[0,-.13,.13,-.34,.34].map(u=>center+u*radius)
   const rows=[.245,.345,.48,.59,.9,.973,1.021].map(v=>
-    section(body,restPositions,xs,base+height*v))
+    backSection(body,restPositions,xs,base+height*v))
   if(rows.some(row=>!row||row.some(p=>p.point[2]>-.01)))return state
   const [hip,waist,lower,ribs,chest,blades,shoulders]=rows
   const relief=([c,l,r])=>c.z-.5*(l.z+r.z)

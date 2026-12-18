@@ -57,6 +57,19 @@ try{
   assert.equal((await run('inspect')).access,'control')
   assert((await call('capture',options)).isError)
   await page.evaluate(()=>humanoit.assistant.setPermission('capture',true))
+  for(const area of ['hands','feet']){
+    const report=await run('measure_extremity',{area,side:'left'})
+    assert.equal(report.digits.length,5)
+    assert(report.digits.every(d=>d.lengthMm>0))
+  }
+  const current=async()=> (await run('capture',{angle:'current',width:480,height:320})).cameraKey
+  const original=await camera(),key=await current()
+  assert(key)
+  assert.equal(await current(),key)
+  assert.deepEqual(await camera(),original)
+  await page.evaluate(()=>humanoit.view.rotate(15,0))
+  assert.notEqual(await current(),key)
+  await page.evaluate(view=>humanoit.view.restore(view),original)
   const initial=await values(),view=await camera(),before=await capture()
   const restored=await camera()
   for(const key of ['position','target'])for(const [i,n] of view[key].entries())
