@@ -26,6 +26,23 @@ New proportion edits on a fresh body keep hip width and height independent of lo
 | Inner thighs cross beneath clothing | Verify stance first. Test **Lower Torso → Glutes → Inner thigh** in small steps. Recheck seat volume, clearance and foot placement in both poses. |
 | Abdominal center already deep, transverse rows still soft | Stop increasing **Definition**. Compare clay and final materials under grazing light. Zero tint can leave opaque Studio fabric. A normal map can create shadow without moving the profile. |
 
+## Test the hidden surfaces on the first pass
+
+For a standing drawing run [the replay](../humanoit-fitting/references/first-pass.md#standing-drawings). Read `report.json` → `depth` before trying controls by hand.
+
+- Compare `before.torso` with `after.torso`. On the unposed body, `chestLeadMm` is the forwardmost sampled chest minus upper abdomen. `midlineLeadMm` compares the centers. Positive means farther forward. Peaks use bands at 64–88% and 38–53% of the hip-to-shoulder rise. Check the peak locations, especially those at a band edge. A broad chest can project forward while its center stays recessed.
+- Check the calibrated Side drawing separately. `after.sideChest` gives signed front and rear edge gaps in mm, positive outside the target. For each trial compare `sideChest.front.paired` and `sideChest.back.paired`. The paired count includes only stations visible in both the fitted body and that trial. A negative `deltaMaeMm` means less mean absolute error on those same rows. Check lost observations separately. When ranking two trials with different station sets, use only their common `gapsMm` keys and the same fitted rows. A null delta means no comparable evidence.
+- `probes` tries opposite steps from the fitted state, within control limits. For a miss isolated to paired chest volume inspect `projection` on both sides. For a displaced center try `ribZ`. For a thickness error try `ribDepth`. Compare each trial's change in lead, paired Side errors and full-view overlaps against the fitted result. A trial that restores the requested projection but spoils a good rear edge is a poor trade. Reject a fold warning. These independent trials leave the fit unchanged. Verify the chosen edit on the actual character.
+- `back` samples 96 mm strips. `recessMm` compares the spine to points 30 mm on either side. Positive means recessed. Check the full range and asymmetry too. Use `bladeRelief` for the upper region, `spineRelief` for the lumbar groove. The script flags nearly flat upper strips for review. A silhouette cannot establish the correct depth. Null means unmeasured.
+
+For a photo or existing fit, skip drawing alignment. On an isolated copy in the development editor, load the standing Creator character, pause motion and read the unposed torso directly from the page.
+
+```js
+const {torsoDepth} = await import('/scripts/fit/body-depth.mjs')
+const {body,model} = window.humanoit
+console.log(torsoDepth(body,model))
+```
+
 ## Measure the effect before iterating
 
 For **Back & shoulders**, try Shoulder blade relief, Spinal groove, Lower rib taper or Lumbar fullness independently. Compare the back at several heights. In MCP look up `contour.bladeRelief`, `contour.spineRelief`, `contour.ribSweep` and `contour.lumbarFill` in millimetres. For the chest compare `proportion.ribZ` in mm with `proportion.ribDepth` in percent. These groups require an editable body.

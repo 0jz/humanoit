@@ -7,7 +7,7 @@ import {mapSize as N,unpackFaceMap,packFaceMap} from '../../src/skin/face-map.js
 import {confidence,location} from '../../src/app/appearance/transfer.js'
 
 export function pigmentMark(look,uv,photo,{x,y,radius,amount},width,height){
-  if(!look.faceMap||!(look.skinMapDepth>0)||look.skinSource!=='studio'||look.shade!=='studio'||look.renderStyle==='anime')
+  if(!look.faceMap||!(look.skinMapDepth>0)||(look.skinSource??'studio')!=='studio'||look.shade!=='studio'||look.renderStyle==='anime')
     throw Error('Use Realistic Full, solve Skin and enable Photo freckles first.')
   if(![x,y,radius,amount,width,height].every(Number.isFinite)||x<0||x>=width||y<0||y>=height||
     radius<=0||radius>Math.min(width,height)*.04||amount<=0||amount>1)

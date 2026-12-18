@@ -140,6 +140,7 @@ async function proof({origin,out,inputs,compare}){
         settings.front={unit:'px at 180 px eye-center spacing',sides:'image',rows:result.rows}
         await save('front.png',Buffer.from(result.png,'base64'))
         console.table(result.rows.slice(1).map(r=>({role:r.role,...r.delta})))
+        console.table(result.rows.slice(1).map(r=>({role:r.role,...r.toneDelta})))
       }
     }
     for(const [i,frame] of frames.entries()){

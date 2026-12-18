@@ -8,6 +8,7 @@ import {existsSync} from 'node:fs'
 import {mkdir,realpath,writeFile} from 'node:fs/promises'
 import {dirname,join,resolve,sep} from 'node:path'
 import {chromium} from 'playwright-core'
+import {measureSection} from './sections.mjs'
 
 const angles=['Front','Side','Back']
 const bands=['head','neck','chest','pelvis','legs','feet']
@@ -70,6 +71,7 @@ async function solve(loaded){
   const {backFrame}=await import('/src/epic/back-surface.js')
   const {crossedFingers,crossedFaces}=await import('/src/app/auto-align/drawing-intersections.js')
   const {plantedPatches}=await import('/src/app/auto-align/drawing-feet.js')
+  const {torsoDepth,napeStrip,depthProbes,sideChest}=await import('/scripts/fit/body-depth.mjs')
   const {extent}=await import('/src/math/mesh.js')
   const start=ctx.snapshot(),height=extent(ctx.model.positions)[1],origin=stage.figure.group.position.clone()
   const visible=drawingDisplay(body,start)
@@ -88,6 +90,7 @@ async function solve(loaded){
         centerRecessMm:z?z[24]-(z[0]+z[48])/2:null}
     })
   }
+  const depth=()=>({torso:torsoDepth(body,ctx.model),nape:napeStrip(body,ctx.model,visible)})
   const views=()=>sheets.map(({pair,mask})=>drawingView(body,pair,mask,height,origin,true,visible))
   try{
     for(const angle of loaded){
@@ -95,7 +98,7 @@ async function solve(loaded){
       const pair={angle,key,item:()=>ctx.s.attachments[key],layer:document.querySelector('.ref-image[data-angle='+angle+']')}
       sheets.push({pair,mask:await readDrawing(pair)})
     }
-    const before=drawingQuality(body,views(),ctx.model),backBefore=relief(ctx.model)
+    const before=drawingQuality(body,views(),ctx.model),backBefore=relief(ctx.model),depthBefore=depth()
     const begin=performance.now()
     const result=await ctx.dom.references.runFit(null,'both')
     const fitSeconds=(performance.now()-begin)/1000
@@ -123,7 +126,9 @@ async function solve(loaded){
       const posed=createReferenceArmPoser(body)(ctx.s,ctx.model)
       alternate={...drawingQuality(body,[side],posed)[0],crossedFingers:crossedFingers(body,posed.positions)}
     }
-    return {fitSeconds,preset:start.preset,changed:info.changed,before,reprojected,shared,alternate,
+    const after={...depth(),sideChest:sideChest(body,ctx.model,current)}
+    const probes=depthProbes(ctx,current,after.torso,after.sideChest)
+    return {depth:{before:depthBefore,after,probes},fitSeconds,preset:start.preset,changed:info.changed,before,reprojected,shared,alternate,
       crossedFingers:crossedFingers(body,ctx.model.positions),
       crossedFeet:crossedFaces(body,ctx.model.positions,(anchor,i)=>anchor[i+1]<.20),
       planted:plantedPatches(body.anchor,ctx.model.positions),backBefore,backAfter:relief(ctx.model),
@@ -144,6 +149,18 @@ export function check(report){
   if(report.crossedFeet)warnings.push('Inspect toe or foot intersections.')
   if(!report.planted)warnings.push('Check stance, floor and lift at the heel and forefoot.')
   if(!report.shared.some(r=>r.angle==='Side'))warnings.push('Missing profile. Depth is underconstrained.')
+  const depth=report.depth?.after
+  if(depth){
+    const {torso,nape}=depth
+    if(!torso||torso.chestLeadMm===null||torso.back.some(r=>!r.strip))
+      warnings.push('Incomplete torso sections. Inspect the profile and obliques directly.')
+    if(torso?.chestLeadMm<0)warnings.push('The upper abdomen projects beyond the chest. Check the reference profile.')
+    if(torso?.back.some(r=>r.level>=.94&&r.strip&&r.strip.rangeMm<1))
+      warnings.push('Under 1 mm of depth variation across an upper back strip. Inspect the blade relief at 115° and 150°.')
+    if(!nape)warnings.push('Nape section unavailable. Inspect the visible neck seam.')
+    else if(nape.turn.deg>30||nape.maxStepMm>3)
+      warnings.push('Inspect the abrupt turn or depth change at the back of the neck.')
+  }
   return warnings
 }
 
@@ -190,9 +207,17 @@ async function replay({origin,inputs,out,anime,calibrate,preset}){
     })
     await shot('before')
     const report=await page.evaluate(solve,inputs.map(i=>i.angle))
+    for(const row of [report.depth.before,report.depth.after]){
+      row.nape=row.nape?measureSection({pointsMm:row.nape,spanMm:10,depthAxis:1}).current:null
+    }
     const warnings=check(report)
     await shot('fit')
-    await page.evaluate(()=>window.humanoit.dom.references.close())
+    // Closing the board expands the canvas. Let ResizeObserver update the
+    // camera aspect before taking the first oblique.
+    await page.evaluate(async()=>{
+      window.humanoit.dom.references.close()
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    })
     for(const angle of [115,150]){
       const png=await page.evaluate(async angle=>{
         const ctx=window.humanoit,{camera,orbit}=ctx.stage
@@ -218,5 +243,21 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     await writeFile(output,JSON.stringify(report,null,2)+'\n',{flag:'wx',mode:0o600})
     console.log(output,report.elapsedSeconds.toFixed(1)+'s',report.warnings)
     console.table(report.weakestRegions)
+    const rounded=v=>Number.isFinite(v)?(+v.toFixed(2)||0):null
+    console.table(['before','after'].map(stage=>{
+      const {torso:t,nape:n}=report.depth[stage]
+      return {stage,chestLeadMm:rounded(t?.chestLeadMm),midlineLeadMm:rounded(t?.midlineLeadMm),
+        bladeRecessMm:rounded(t?.bladeRecessMm),lumbarRecessMm:rounded(t?.lumbarRecessMm),napeTurnDeg:rounded(n?.turn.deg)}
+    }))
+    const side=report.depth.after.sideChest
+    if(side)console.table(['front','back'].map(edge=>({edge,n:side[edge].n,fittedMaeMm:rounded(side[edge].meanAbsMm)})))
+    console.table(report.depth.probes.map(p=>{
+      const {front,back}=p.sideChest??{}
+      return {id:p.id,step:p.delta+p.unit,chestDeltaMm:rounded(p.chestLeadDeltaMm),
+        midlineDeltaMm:rounded(p.midlineLeadDeltaMm),bladeDeltaMm:rounded(p.bladeRecessDeltaMm),
+        lumbarDeltaMm:rounded(p.lumbarRecessDeltaMm),foldRisk:p.foldRisk,
+        frontN:front?.n,frontPairedN:front?.paired.n,frontMaeDeltaMm:rounded(front?.paired.deltaMaeMm),
+        backN:back?.n,backPairedN:back?.paired.n,backMaeDeltaMm:rounded(back?.paired.deltaMaeMm)}
+    }))
   }catch(e){console.error(e.message);process.exitCode=1}
 }

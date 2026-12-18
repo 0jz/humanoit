@@ -15,6 +15,12 @@ In **Face → Precision → Reference**, choose the image for each angle. Use **
 
 With paired [MCP](../../mcp/SKILL.md), call `humanoit_capture` with `{"angle":"triptych","focus":"head","width":1536,"height":512}` before and after each small batch. Look up control IDs and units in the running editor. A front-only improvement can flatten the profile.
 
+## From geometry to an editable portrait
+
+Use [the staged portrait command](references/style.md) before writing a custom render loop. From an existing scan fit, start with `--fit skin,brows,lighting,lips --compare-front --motion`. The checkpoints let you recover the better shape or appearance without repeating earlier stages. Keep one profile out of the fit when possible. If the chin or nose projects incorrectly, try a separate `--fit shape --left "$left"` with a verified profile. Reject a closer side contour if the original gaze, front proportions or expression degrade.
+
+For existing art, choose **Solve Appearance → Light only** to search the studio rigs and lamp settings while leaving tissue and color alone. It may change the lighting mood. **Skin only** preserves eye, lash, makeup and lip controls. **Skin + eyes** can change those choices, and can tint lips without an existing lip chart. Both skin modes can replace the face map. Restore distinctive marks afterwards. To tune lashes check which geometry is visible. A disabled groom will ignore its fibre sliders. Confirm the eye material before adjusting iris controls.
+
 ## Fit an isolated head
 
 For a repeatable first pass follow the [head mesh commands](../humanoit-fitting/references/first-pass.md#portrait-with-a-private-head-mesh). They run the same seven-mark alignment, check the skull beyond the crop and can test a guarded blink correction and extra precision points. In the dialog use the hover lens to place marks. Drag to correct one, retry a failed registration, or use **Load marks** with a matching report.
@@ -27,7 +33,7 @@ For a repeatable first pass follow the [head mesh commands](../humanoit-fitting/
 
 ## Correct what the viewer sees
 
-- **Crossed gaze.** Measure each visible opening separately. Compare pupil displacement from its aperture midpoint as a fraction of opening width against the source. Record inward or outward per eye. Opposite screen offsets cancel in an average. Match intended gaze under **Eyes → Motion**. For a persistent anatomical mismatch adjust **Eyes → Shape → Eyeballs** spacing, height and depth together with **Lids and folds**. Check iris exposure, canthi, lash sweep, partial closure and side glances.
+- **Crossed gaze.** Try Auto Align → Eyes on the aligned, neutral front first. It measures both pupils, tests shared globe spacing for excess convergence, and checks intermediate blinks and glances before accepting a correction. A residual warning gives image-side inward offsets relative to the photo as a percentage of each opening. Ambiguous or asymmetric errors need inspection. Measure each visible opening separately. Compare pupil displacement from its aperture midpoint as a fraction of opening width against the source. Record inward or outward per eye. Opposite screen offsets cancel in an average. Match intended gaze under **Eyes → Motion**. For a persistent anatomical mismatch adjust **Eyes → Shape → Eyeballs** spacing, height and depth together with **Lids and folds**. Check iris exposure, canthi, lash sweep, partial closure and side glances.
 - **Wrong brow despite a close trace.** Compare start, peak, tail, thickness and the short inner tangent on each side. Open **Face → Shape → Brow shape**. Choose the character’s side and adjust **Inner brow slope** under **Brow shape and thickness**. Inspect individual hairs at the same zoom.
 - **Lip mismatch.** Trace the opening, peaks and center dip, lower edge, corner heights and profile projection. Check the clay roll separately from the pigment boundary. Use **Face → Shape → Lips** for form. On the aligned front portrait, choose **Fit lips…** in **Solve Appearance** for lip work. Check whether the source actually shows a mouth opening. A shadow between closed lips can fool the trace. Toggle **Closed** to match contact, disable **Jaw and lip pose** if the expression must stay fixed, then choose **Fit lips** again. Inspect teeth and gum clearance during a smile and laugh.
 - **Shadow or ripple.** Locate the exact patch, including which side of the chin. Isolate hair casting where available. Hiding the groom alone only implicates the groom. Compare clay under moving light before editing geometry. Follow [surface diagnosis and smoothing](../humanoit-smoothing/SKILL.md). **Light and curvature** in Solve Appearance can change the face as well as the lighting. It requires Studio shading and an unobstructed front portrait.
@@ -35,7 +41,7 @@ For a repeatable first pass follow the [head mesh commands](../humanoit-fitting/
 
 ## Preserve a distinctive skin mark
 
-Check each mole or freckle against the original. **Solve Appearance → Skin** can suppress dark marks as shadows. Verify location in a second view. After aligning a Front portrait in Realistic Full and solving skin, use this optional helper in an authorized local development editor. Use the displayed reference’s natural pixel coordinates after any flip, before board zoom. Keep the preview object in the same page.
+Check each mole or freckle against the original. **Solve Appearance → Skin only** can suppress dark marks as shadows. Verify location in a second view. After aligning a Front portrait in Realistic Full and solving skin, use this optional helper in an authorized local development editor. Use the displayed reference’s natural pixel coordinates after any flip, before board zoom. Keep the preview object in the same page.
 
 ```js
 const {previewMark} = await import('/scripts/fit/portrait-mark.mjs')
@@ -51,6 +57,8 @@ Use **Face → Precision → Face files → Download face** before and after edi
 ```sh
 node scripts/precision/expression-sweep.mjs "$study/candidate.face.json" --baseline "$study/prior.face.json" --channel blink
 ```
+
+Inspect the smile preset, full smile, open jaw and partial blink in a render. A pinprick below the lower lip can be dental geometry crossing the skin. Isolate the dental mesh in a disposable diagnostic view before painting out a shadow or smoothing the chin.
 
 Repeat on the polished candidate, even if the first scan fit passed. For a blink warning, [recheck with the same scan](../humanoit-fitting/references/first-pass.md#recheck-after-hand-edits) to test a bounded rollback of changed eye controls. This tests the local head before neck placement. The [sweep](../../scripts/precision/expression-sweep.mjs) compares projected triangle areas in corresponding poses. Read all `flags`, including extra expressions outside the 101 blink steps. Exit 1 flags potential collapse or reversal. Inspect the reported pose and vertices because rotation can also reduce projected area. Exit 2 indicates setup or input failure. Repeat with `--channel jawOpen` after mouth edits. Inspect the rendered eyes, gums, neck seam and silhouette in motion even with zero flags.
 

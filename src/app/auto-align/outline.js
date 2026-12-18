@@ -27,7 +27,9 @@ export function outlineRows(body,m,views){
     for(let i=side?-20:0;i<=44;i++){
       const t=i/40
       const {x,y}=i<0?mix(hip,knee,-t*1.15):mix(hip,neck,t)
-      const axis={x,y,nx:1,ny:0}
+      // Keep the hip-to-neck sampling index even when an earlier span is
+      // missing. Independent fits can expose different sets of rows.
+      const axis={x,y,nx:1,ny:0,station:i}
       const u=(x-p.x)/p.height,v=(y-p.y)/p.height-.5
       const edges=maskEdges({...axis,x:u,y:v},frame.inside)
       const span=meshSpan(axis,xy,frame.triangles??body.triangles)

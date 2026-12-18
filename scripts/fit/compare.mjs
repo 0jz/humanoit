@@ -114,14 +114,16 @@ export function validateStudy(study){
   }
 }
 
-async function pairFolder(){
+export async function pairFolder(){
   const root=await realpath(tmpdir())
   for(let d=root;d!==dirname(d);d=dirname(d))
     if(existsSync(join(d,'.git')))throw Error('Choose a temporary directory outside Git for private pairs.')
   return mkdtemp(join(root,'humanoit-pairs-'))
 }
 
-async function compareView(page,base,{name,reference,render,cameraKeys,options={}},pair){
+// Decode once in an offline page. Keep both raw ImageData buffers in the page
+// so specialized measurement scripts can reuse the same color conversion.
+export async function decodePair(page,{reference,render,base='.'}){
   const sha256={}
   await page.evaluate(()=>{globalThis.fitImages=[]})
   for(const [role,file] of Object.entries({reference,render})){
@@ -137,6 +139,16 @@ async function compareView(page,base,{name,reference,render,cameraKeys,options={
       globalThis.fitImages.push(ctx.getImageData(0,0,canvas.width,canvas.height))
     },bytes.toString('base64'))
   }
+  const size=await page.evaluate(()=>{
+    const [a,b]=globalThis.fitImages
+    if(a.width!==b.width||a.height!==b.height)throw Error('Expected identical PNG dimensions. Register the views before comparison.')
+    return {width:a.width,height:a.height}
+  })
+  return {sha256,...size}
+}
+
+async function compareView(page,base,{name,reference,render,cameraKeys,options={}},pair){
+  const {sha256}=await decodePair(page,{reference,render,base})
   const stats=await page.evaluate(comparePixels,{options})
   if(!name)return stats
   if(pair){

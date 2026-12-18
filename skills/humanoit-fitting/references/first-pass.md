@@ -40,6 +40,17 @@ For a clear, single frontal portrait, `--compare-front` adds `front.png` and `fr
 
 Read candidate minus reference on a common grid with **180 px between eye-opening centers**. Left and right refer to the image. Positive inward means closer to the nose on that eye. Positive Y means lower. Check lid opening, mouth width, chin height and lip contact against the image. These estimates remove scale, tilt and translation. Yaw, expression, lighting and lens differences remain. Do not sculpt to a detector error.
 
+## Get an editable portrait and compare the stages
+
+For a realistic JSON face with a front photo, use this directly after the scan fit. It includes a front comparison, so the separate bare-head proof above is optional when you only need an appearance study.
+
+```sh
+node scripts/fit/portrait-style.mjs "$study/fit/candidate.face.json" \
+  --reference "$front" --fit skin,brows,lighting,lips --compare-front --motion --out "$study/look"
+```
+
+Open `look/front.png` and `look/sheet.png`. Check the original and the weakest angle. Look for a lip tint that got stronger while the shape stayed fixed, a swapped cheek gradient, or a new gaze mismatch. Each row writes three files. Continue from the best **.recipe.json** to keep the maps, makeup and lighting. Use **.face.json** for precision and motion checks. Open **.humanoit** to inspect a private editable project on Petite. It excludes the reference images. A score or successful reopen cannot approve the result. See [stages, profile input, controlled alternatives and motion](../../humanoit-face/references/style.md).
+
 ## Recheck after hand edits
 
 A polished still can introduce new blink failures. Keep the original JSON face, the edited JSON face and the same scan marks. This reruns the comparison on the changed face and skips fitting sliders from scratch.

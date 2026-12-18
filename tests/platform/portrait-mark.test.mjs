@@ -33,3 +33,7 @@ test('reject ineffective, misplaced and broad strokes and disabled pigment maps'
   for(const setting of [{shade:'clay'},{skinMapDepth:0},{faceMap:null},{skinSource:'creator'},{renderStyle:'anime'}])
     assert.throws(()=>sample({},false,setting),/Photo freckles/)
 })
+
+test('reopened Studio appearance may omit the default skinSource',()=>{
+  assert.deepEqual(sample({},false,{skinSource:undefined}).changed,[cheek])
+})

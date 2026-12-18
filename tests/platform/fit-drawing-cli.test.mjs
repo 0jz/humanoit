@@ -50,3 +50,13 @@ test('a strong aggregate leaves a weak finger visible without ranking missing ob
   assert.deepEqual(result.map(r=>r.region),['leftFingers','wrist','feet','palm','leftHand'])
   assert.equal(rows[0].rightHand,null)
 })
+
+test('visible outline agreement cannot silence a flat back, recessed chest or nape shelf',()=>{
+  const row=full=>[{angle:'Front',full}]
+  const report={registration:[{angle:'Front'}],before:row(.89),reprojected:row(.94),shared:row(.99),
+    changed:4,planted:true,depth:{after:{torso:{chestLeadMm:-30,back:[{level:1,strip:{rangeMm:.4}}]},
+      nape:{turn:{deg:81},maxStepMm:1}}}}
+  assert.match(check(report).join(' '),/abdomen.*blade relief.*neck/)
+  report.depth.after={torso:null,nape:null}
+  assert.match(check(report).join(' '),/Incomplete torso.*Nape section unavailable/)
+})

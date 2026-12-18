@@ -4,7 +4,7 @@ import {extent} from '../../math/mesh.js'
 import {readDrawing,drawingView} from './drawing.js'
 import {fitDrawing} from './fit-drawing.js'
 import {fitFace} from './fit-face.js'
-import {irisFractions,neutralEyes} from './iris-height.js'
+import {irisPositions,neutralEyes} from './iris-height.js'
 import {fitIris} from './fit-iris.js'
 import {fitBody} from './fit-body.js'
 import {correspondences} from './overlay.js'
@@ -51,10 +51,12 @@ async function align(ctx,pairs,face,scope,onOutline,display){
     if(!irises)return state
     const front=views.find(v=>v.angle==='Front')
     const camera=placements.find(([key])=>key===front.key)?.[1].camera??state.attachments[front.key].camera
-    const fit=await fitIris(ctx,state,irises,camera,valid,progress)
+    const fit=await fitIris(ctx,state,irises,camera,valid,progress,original.head)
     if(!fit)return state
-    info.iris=fit.result
-    info.changed++
+    if(fit.result){info.iris=fit.result;info.changed++}
+    if(fit.spacing){info.spacing=fit.spacing;info.changed++}
+    if(fit.inward)info.inward=fit.inward
+    if(fit.motionRejected)info.irisMotionRejected=true
     return fit.state
   }
   let cancel=false,last=0
@@ -112,7 +114,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
         const view=!data.error&&createView(ctx,pair,data,face,locked&&facial?'photo':scope)
         if(!view){skip.push(pair.angle+' · '+(data.error||'Too few visible points'));continue}
         if(face&&!locked&&pair.angle==='Front'&&['face','shape','eyes'].includes(scope)&&neutralEyes(original.head))
-          irises=irisFractions(data)
+          irises=irisPositions(data)
         views.push(view)
       }
       if(!views.length)return {error:(skip.join(' · ')||'Choose a front or profile photo')+'. Try a clearer crop.'}
@@ -219,7 +221,14 @@ async function align(ctx,pairs,face,scope,onOutline,display){
   const labels={drawing:'Anime proportions',profile:'Contours',glutes:'Glutes',neck:'Neck & shoulders',pose:'Pose',body:'Body',face:'Face',hands:'Wrists',feet:'Ankles'}
   const detail=(changed.some(r=>r.mode==='neck')?changed:results).map(({mode,changed})=>labels[mode]+(changed?
     ' · '+changed+(changed===1?' control':' controls'):' unchanged'))
-  for(const result of changed)if(result.mode==='face'){
+  for(const result of results)if(result.mode==='face'){
+    if(result.irisMotionRejected)detail.push('Skipped unsafe eye adjustment · check blink and gaze')
+    if(result.spacing)detail.push('Globe spacing +'+result.spacing.delta)
+    if(result.inward?.some(v=>Math.abs(v)>=.025)){
+      const pct=v=>(v>0?'+':'')+(v*100).toFixed(1)+'%'
+      detail.push('Check pupils · image L/R inward vs photo '+result.inward.map(pct).join(' / ')+' of eye width')
+    }
+    if(!result.changed)continue
     if(result.iris)detail.push('Iris vertical position '+(result.iris.delta>0?'+':'')+result.iris.delta)
     if(result.pitch!=null)detail.push('Head pitch '+result.pitch+'°')
     for(const [i,v] of views.entries()){

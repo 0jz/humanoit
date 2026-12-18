@@ -90,10 +90,12 @@ export function referenceBoard(ctx,stage,viewport,mount){
     }catch(e){ctx.error(e)}
   }
   const appearance=attr(button('Solve Appearance',()=>runAppearance(),'Palette','secondary small ref-auto ref-appearance',
-    'Fit selected layers from the aligned Front photo. All layers includes cheek tissue, eyebrow hair and skin. Choose Light and curvature separately to adjust studio lighting.'),
+    'Fit the aligned Front photo. Skin only preserves eyes, lashes, makeup and lip controls. Skin + eyes also estimates lip color without a lip map. All layers adds cheeks and brows. Light only keeps the face shape.'),
     {'aria-label':'Solve Appearance'})
   const layer=attr(h('select','ref-scope'),{'aria-label':'Appearance layers',title:'Choose what Solve Appearance can change'})
-  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),new Option('Skin only','skin'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
+  layer.append(new Option('All layers','all'),new Option('Cheeks only','cheeks'),new Option('Brows only','brows'),
+    new Option('Skin + eyes','skin'),new Option('Skin only','complexion'),
+    new Option('Light only','lighting'),new Option('Light and curvature','light'),new Option('Fit lips…','lips'))
   const scope=attr(h('select','ref-scope'),{'aria-label':'Auto Align controls',title:'Choose which controls to fit'})
   const kind=attr(h('select','ref-scope'),{'aria-label':'Reference type',title:'Fit from photo landmarks or drawn silhouettes'})
   kind.append(new Option('Photos','photos'),new Option('Drawings','drawings'))
@@ -150,8 +152,8 @@ export function referenceBoard(ctx,stage,viewport,mount){
     calibrate.title='Calibrate drawing views · '+(ctx.s.look.calibrateDrawings===false?'Off, keep current framing':'On, estimate framing and Side pose')
     appearance.hidden=!face||!!marks||align||matching||ctx.s.engine!=='epic'
     layer.hidden=appearance.hidden
-    for(const option of layer.options)option.disabled=option.value!=='skin'&&(locked||!ctx.s.head)
-    if(locked||!ctx.s.head)layer.value='skin'
+    for(const option of layer.options)option.disabled=!['skin','complexion'].includes(option.value)&&(locked||!ctx.s.head)
+    if(layer.selectedOptions[0]?.disabled)layer.value='skin'
     layer.disabled=appearance.disabled=!facePairs[0].item()
   }
   async function runFit(pair,mode=scope.value){
