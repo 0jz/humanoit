@@ -446,6 +446,7 @@ export function trackHead(wizardId,file){
       const head=next.nodes.head
       head.scanFile=file
       delete head.surface
+      delete head.outputs['scan-orbit']
       head.summary='3D overview ready. Check the seven landmarks.'
       await commit(next,added)
       imageId=head.outputs['scan-view']
@@ -456,7 +457,18 @@ export function trackHead(wizardId,file){
       const {samples,alignmentRmsMm,addedPoints,motion,safetyFlags,final}=result
       const report={...(result.detail&&{detail:result.detail}),samples,alignmentRmsMm,addedPoints,blinkSteps:motion.steps,
         motionFlags:motion.flags.length,safetyFlags,meanMm:final.All?.mean,p90Mm:final.All?.p90}
-      await commit(reduceWizard(state,{type:'surfacePreview',nodeId:'head',report}))
+      const added=new Map()
+      let files=[]
+      if(result.orbit){
+        const {before,after,regressions}=result.orbit
+        report.orbit={before,after,regressions}
+        const {previewFile}=await import('../automation/wizard.js')
+        files=[previewFile(result.image,'scan-orbit')]
+      }
+      const event={type:'surfacePreview',nodeId:'head',report}
+      const next=files.length?await attach(state,{...event,files},added):reduceWizard(state,event)
+      signal.throwIfAborted()
+      await commit(next,added)
     }),
     applied:applyEdit=>enqueue(async()=>{
       check()

@@ -1,4 +1,4 @@
-import {detail as headDetail} from './headfit-protocol.js'
+import {detail as headDetail,orbitSummary} from './headfit-protocol.js'
 import {z} from 'zod'
 import {commands as controls} from './controls-protocol.js'
 import {validAsset} from '../platform/project-file.js'
@@ -89,7 +89,7 @@ const node=z.object({
   nextStep:z.object({label:z.string(),action:z.string()}).optional(),
   headFrame,headReviews:z.array(z.object(headVerdict)).optional(),
   portraitStages:z.array(z.string()).optional(),
-  surface:z.object({detail:headDetail.optional(),decision:z.enum(['preview','applied','retained']),reason:summary.optional(),
+  surface:z.object({orbit:orbitSummary.optional(),detail:headDetail.optional(),decision:z.enum(['preview','applied','retained']),reason:summary.optional(),
     samples:z.int(),alignmentRmsMm:z.number(),meanMm:z.number().optional(),p90Mm:z.number().optional(),
     addedPoints:z.int(),blinkSteps:z.int(),motionFlags:z.int(),safetyFlags:z.array(z.string())}).optional(),
   job:z.string().optional(),scanId:z.uuid().optional(),scanFile:z.string().refine(validAsset).optional()

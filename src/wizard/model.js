@@ -404,7 +404,7 @@ export function reduceWizard(state,event){
         delete node.headReviews
       }
       const slot=event.slot
-      check(typeof slot==='string'&&identifier.test(slot)&&!proofSlot(slot)&&!['template','review-sheet','fit-preview','__proto__','constructor','prototype'].includes(slot),
+      check(typeof slot==='string'&&identifier.test(slot)&&!proofSlot(slot)&&!['template','review-sheet','fit-preview','scan-orbit','__proto__','constructor','prototype'].includes(slot),
         'Invalid output slot.')
       check(!isFittingBranch(node.id)||slot!=='comparison',
         'For a matched front and left comparison use humanoit_wizard_publish with slot "fit-preview" and capture:{}. Publish the Head triptych as "triptych".')
@@ -433,6 +433,9 @@ export function reduceWizard(state,event){
       // These internal results come from the editor's measured solve. The
       // public wizard event schema does not accept them from an assistant.
       check(node.id==='head'&&node.scanFile,'Choose a head scan before fitting.')
+      node.outputs={...node.outputs}
+      if(event.report.orbit&&images.length===1)node.outputs['scan-orbit']=images[0]
+      else delete node.outputs['scan-orbit']
       node.surface={...event.report,decision:'preview'}
       node.status='working'
       node.summary='3D fit measured. Review the surface and motion checks.'

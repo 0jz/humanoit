@@ -14,16 +14,16 @@ export function headStep(state){
   if(state.tripo&&!head.scanFile)return {label:head.status==='error'?'Resume Tripo scan':'Tripo scan first',
     action:'Use scan on head with the same approved views. This reuses a saved task. If you already have a private head mesh use humanoit_head_overview with wizardId and its file instead. Never restart the node to retry a download.'}
   if(head.scanFile&&!head.surface)return {label:'Fit the 3D surface',
-    action:'Use humanoit_head_overview with wizardId and head.scanFile. Mark seven landmarks, then run humanoit_fit_head with guardMotion and refine. For a verified bald head use intensive:true. Check volume validity, crown, rear and triangle centres. Keep the editor unchanged until the decision.'}
+    action:'Use humanoit_head_overview with wizardId and head.scanFile. Mark seven landmarks, then run humanoit_fit_head with guardMotion and refine. For a verified bald head use intensive:true. Check scan-orbit, volume validity, crown, rear and triangle centres. Keep the editor unchanged until the decision.'}
   if(head.surface?.decision==='preview'&&head.surface.safetyFlags?.length)return {label:'Check the flagged fit',
     action:'The measured candidate failed safety checks. Inspect '+head.surface.safetyFlags.join(', ')+'. Recheck the seven marks with the same scan, or use retainHead with the measured reason. Do not apply an unsafe fit.'}
   if(head.surface?.decision==='preview')return {label:'Review the surface fit',
-    action:'Review the held-out distances, regressions and motion. Apply a safe improvement via humanoit_apply_head_fit, or use retainHead with the specific reason for keeping the original. Refresh an expired preview from the same file.'}
+    action:(head.surface.orbit?'Inspect scan-orbit, both distance directions and the worst contour. ':'')+'Review the held-out distances, regressions and motion. Apply a safe improvement via humanoit_apply_head_fit, or use retainHead with the specific reason for keeping the original. Refresh an expired preview from the same file.'}
   const last=head.headReviews?.at(-1)
   if(last&&last.verdict!=='PASS')return {label:'Rework Head',action:last.notes+' Recheck and publish a fresh fit-preview.'}
   const missing=missingViews(head)
   if(missing.length)return {label:'Eyes, lips and skin',
-    action:'Check pitch and scale first. Use fitPortrait lip-shape for geometry, lips for color. Check eyes, brows, skin, lighting and neck. Publish supporting Head captures in slots '+missing.join(', ')+'. '+compare}
+    action:(head.surface?.orbit?'Recheck geometry edits with humanoit_verify_head using the intensive overviewId. ':'')+'Check pitch and scale first. Use fitPortrait lip-shape for geometry, lips for color. Check eyes, brows, skin, lighting and neck. Publish supporting Head captures in slots '+missing.join(', ')+'. '+compare}
   if(last?.role==='lead')return {label:'Head ready for review',action:'Keep the character unchanged. Request review with agents:[] and inspect the fresh review-sheet.'}
   if(last?.role==='critic')return {label:'Lead inspection',action:'Inspect this exact preview and crops personally. Record lead headVerdict with geometry, portrait and motion findings.'}
   return {label:'Check likeness and motion',

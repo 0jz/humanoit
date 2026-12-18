@@ -40,6 +40,7 @@ test('an enabled head scan takes precedence over the photo solve and cannot be s
   assert.throws(()=>check('fitPhotos'),/3D Head/)
   assert.throws(()=>check('fitPortrait'),/Review/)
   assert.throws(done,/3D surface/)
+  assert.throws(()=>output('head','scan-orbit'),/Invalid output/)
   output('head','triptych')
   preview()
   assert.throws(done,/3D surface/)
