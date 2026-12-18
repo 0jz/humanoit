@@ -27,7 +27,7 @@ function errors(locks,rows,axis){
 const loss=rows=>rows.reduce((s,[,l,r])=>s+((l===null?50:Math.abs(l))+(r===null?50:Math.abs(r))),0)/(2*rows.length||1)
 const round=n=>Math.round(n*10)/10
 function summary(rows){
-  return {meanMm:round(loss(rows)),uncovered:rows.filter(r=>r[1]===null||r[2]===null).length,
+  return {meanMm:rows.length?round(loss(rows)):null,uncovered:rows.filter(r=>r[1]===null||r[2]===null).length,
     rows:rows.map(row=>row.map(v=>v===null?v:round(v)))}
 }
 // A wall of hair must not turn sharply in unison at the bottom of a
@@ -108,7 +108,7 @@ export function designHair(input){
   const spec=designSchema.parse(input)
   const {name=spec.family,seed=17,color='#694636',rootColor='#30201d',accent='#a37352',omit=[],locks:custom=[]}=spec
   const fixed=new Set(custom.map(l=>l.name))
-  const base=library(spec)
+  const base=spec.family==='reference'?[]:library(spec)
   if(omit.some(k=>!base.some(l=>l.name===k)))throw Error('Unknown omitted lock. Inspect the group list first.')
   const locks=base.filter(l=>!omit.includes(l.name)&&!fixed.has(l.name)).concat(custom)
   const straight=['bob','straight'].includes(spec.family)&&(spec.wave??1)<=4
@@ -126,7 +126,9 @@ export function designHair(input){
   const front=fitAxis(locks,spec.front??[],0,fixed,straight)
   const profile=fitAxis(locks,spec.profile??[],2,fixed)
   const warnings=[]
-  if(fixed.size===locks.length)
+  if(spec.family==='reference')
+    warnings.push('Reference paths only. Check the part, fringe, turns and tips in both settled views. Shape settings and edge rows do not move these locks.')
+  else if(fixed.size===locks.length)
     warnings.push('All locks are explicit. Family, wave, period, turnIn and outline fitting cannot change them. Use curl or edit the named paths.')
   const curls=spec.curl?curlPaths(locks,spec.curl):{changed:0,limited:0}
   if(curls.changed){

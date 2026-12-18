@@ -2,6 +2,12 @@
 
 Open **Hair → Hairstyle → Library** and choose a style. **Edit hairstyle** opens the strand controls. If the hair covers the screen while you work, hold <kbd>Alt</kbd> and drag to orbit.
 
+## Reconstruct guide curves from reference views
+
+The [reference guide workflow](../skills/humanoit-hair/references/photo.md#reconstruct-a-reference-hairstyle) uses the source checkout and a separately built local GroomLab core. It produces an editable .hair file. Import it under **Hair → Hairstyle → Library**. The browser and Companion can use the resulting design without the native solver.
+
+For a layered style, trace the fringe, side sweeps and ends separately in both views. Inspect the fitted shape against the actual head and clothing. A shoulder can push a curl away from its original path. Ask an assistant with project access to check the affected locks with `humanoit_measure_hair_guides`.
+
 ## Match a front and side photo
 
 1. In **Edit**, choose **Strands** and open **Photo overlay**. Use **Open photo** to choose a JPEG, PNG or WebP. If two views share a picture, choose **Left half** or **Right half**. Each half remembers its own alignment.

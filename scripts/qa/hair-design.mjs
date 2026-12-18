@@ -20,6 +20,10 @@ try{
     const {revision,groups,visible}=await apply()
     const replay=await refused(apply)
     const group=groups[0]
+    const measure=(groups,files=true)=>call('measure_hair_guides',{groups},files)
+    const measured=await measure([group])
+    if(measured.locks.length!==1||measured.locks[0].name!==group||measured.locks[0].points.length!==24||
+        !await refused(()=>measure(['Missing']))||!await refused(()=>measure([group],false)))throw Error('Guide inspection failed.')
     const fit=()=>call('fit_hair_groups',{revision,groups:[group],adjust:{lower:12,drop:8}})
     await fit()
     const stale=await refused(fit)

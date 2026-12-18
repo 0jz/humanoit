@@ -8,6 +8,7 @@ import {encodeAsset} from '../hair-studio/import.js'
 import {validateGroom} from '../hair-studio/curves.js'
 import {fitShape} from '../hair-studio/fit-shape.js'
 import {commitShape} from '../hair-studio/shape-stroke.js'
+import {inspectLocks} from '../hair-studio/design/inspect.js'
 
 const drafts=new WeakMap()
 function snapshot(ctx){
@@ -31,6 +32,16 @@ function verify(ctx,token,guard){
 export function cleanup(ctx){drafts.delete(ctx)}
 export async function run(ctx,name,args,{guard}){
   if(ctx.s.engine!=='epic')throw new CommandError('Use a MetaHuman character for Hair Studio.')
+  if(name==='humanoit_measure_hair_guides'){
+    const studio=ctx.stage.figure.studio
+    const {look}=ctx.s
+    if(look.hair!=='studio'||!look.groom?.strandOnly||!look.groom.lockGroups?.length||
+        !studio?.root.visible||!studio.styled||!studio.base?.src||ctx.motion?.active||ctx.motion?.dynamic)
+      throw new CommandError('Pause playback and show an applied strand design with named locks.')
+    const groups=look.groom.lockGroups.filter(g=>!args.groups||args.groups.includes(g.name))
+    if(args.groups&&args.groups.length!==groups.length)throw new CommandError('Use unique, exact group names.')
+    return {locks:inspectLocks(studio,groups)}
+  }
   if(name==='humanoit_design_hair'){
     let plan
     try{

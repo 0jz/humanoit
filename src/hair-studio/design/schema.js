@@ -20,6 +20,7 @@ export const curlSchema=z.strictObject({
 })
 const row=z.tuple([mm,mm,mm]).refine(([,a,b])=>b>a)
 const path=z.strictObject({
+  curled:z.boolean().optional().describe('Preserve existing bends during shoulder contact without adding curl.'),
   variation:z.number().min(0).max(1).optional(),
   name:title,points:z.array(z.tuple([mm,mm,mm])).min(2).max(64),
   width:z.number().min(1).max(100),depth:z.number().min(1).max(60),
@@ -28,7 +29,7 @@ const path=z.strictObject({
 })
 export const designSchema=z.strictObject({
   curl:curlSchema.optional().describe('Coherent curl after fitting, including explicit locks.'),
-  family:z.enum(families),name:title.optional(),seed:z.int().min(0).max(4294967295).optional(),
+  family:z.enum([...families,'reference']).describe('reference uses only the supplied lock paths, with no generated base.'),name:title.optional(),seed:z.int().min(0).max(4294967295).optional(),
   variation:z.number().min(0).max(1).optional(),
   part:z.number().min(-48).max(48).optional().describe('Part X in mm, positive to viewer right.'),
   fringe:z.enum(['open','curtain','wispy','blunt']).optional(),
@@ -47,4 +48,6 @@ export const designSchema=z.strictObject({
   strandDepth:z.number().min(0).max(100).optional(),frizz:z.number().min(0).max(100).optional(),
   locks:z.array(path).max(128).optional().describe('Extra or replacement named 3D paths in mm. Outline fitting preserves these. The optional curl pass can edit them.'),
   omit:z.array(title).max(128).optional()
+}).refine(s=>s.family!=='reference'||(s.locks?.length&&!s.omit?.length),{
+  message:'Reference designs require explicit locks and no omissions.'
 })

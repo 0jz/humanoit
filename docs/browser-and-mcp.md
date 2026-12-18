@@ -106,6 +106,10 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_inspect | Read the active panel, engine, busy state, applied hair color and garment IDs and colors |
 | humanoit_open_panel | Control Body, Hair or Clothing navigation |
 | humanoit_set_hair_color | Control the applied hairstyle tint |
+| humanoit_design_hair | Propose a procedural cut or a reference design with explicit locks. Requires project access. |
+| humanoit_apply_hair_design | Apply the last valid proposal. Checkpoint the current project first. |
+| humanoit_measure_hair_guides | With project access and motion paused, inspect the settled centerlines and displacement of named locks. |
+| humanoit_fit_hair_groups | Adjust selected applied groups using the latest design revision. |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
 | humanoit_check_garment_motion | With control and capture access, check visible sewn clothing in Dynamic. Stop playback, open Body or Clothing and pass the current outfit version and an optional angle. Returns three decoded views, times, backend and pin counts. Restores the fitting pose without saving. |
 | humanoit_smooth_face | Smooth or restore a local patch of facial skin with editor control. Image points also require viewport capture access. |

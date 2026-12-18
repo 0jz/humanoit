@@ -2,6 +2,57 @@
 
 Open the actual image. Describe the part, face opening, which ear shows, fringe, bend spacing, front ends and back separately. Pick structural paths before matching color. Use a new private folder outside Git. Start a wall clock before reading the photo when measuring speed. Record first render, last render, number of trials and defects separately.
 
+## Reconstruct a reference hairstyle
+
+For a likeness with specific waves or a part, start here. The native step runs on the operator's computer. No photo, executable or path is sent through MCP. It needs Node, Python 3.10+ with Pillow and NumPy, and the local GroomLab core built as in **Measure curls locally** below. Without that core, author the named paths directly in scalp-relative mm using family `reference`. Keep input files and results private outside Git. Use a new folder per pass.
+
+1. Get the two approved, uncropped hair-front and hair-side images. Register each on the eyes, nose and chin, checking scale against the fitted head. Use upright, nearly orthographic views. Mark the projected scalp center in each source image, with the front centered between the eyes roughly 9 mm above their line and the profile near the upper ear. Use measured head dimensions when available. A starting front scale is outer eye corner span divided by 92 mm. Check an independent distance in each view. The left profile shows the nose pointing left. For a single front, omit the profile and mark depth unverified.
+2. Write a study file next to the images. Coordinates use the full, EXIF-oriented pixel grid, top left origin. The following numbers illustrate the format. Replace the calibration and marks for each subject. Masks are white hair on black at the photo size. Alternatively remove the mask fields and add `--hair-model "$HAIR"` to the Python call with the local MediaPipe model. Review the mask, especially near warm skin, the part, transparent tips and clothing. Edit a copy of the output mask to correct it.
+
+~~~json
+{
+  "views":[
+    {"angle":"front","image":"front.png","mask":"front-mask.png","center":[512,340],"pxPerMm":2},
+    {"angle":"left","image":"profile.png","mask":"profile-mask.png","center":[506,344],"pxPerMm":2}
+  ],
+  "count":480,"auto":64,"lockPaths":1,"bake":true,
+  "finish":{"name":"Waves study","color":"#804025","rootColor":"#482219","accent":"#ac653e"},
+  "tracks":[
+    {"mode":"paired","lock":{"name":"Cheek","width":18,"depth":9},
+     "front":[[552,160],[658,216],[688,370],[666,480],[706,596],[676,692]],
+     "left":[[396,164],[394,220],[436,374],[424,484],[382,600],[354,696]]},
+    {"mode":"paired","lock":{"name":"Temple","width":19,"depth":11},
+     "front":[[544,144],[664,198],[708,358],[698,472],[734,580],[708,680]],
+     "left":[[432,148],[424,202],[454,362],[442,476],[414,584],[382,684]]}
+  ],
+  "layers":[{"between":["Cheek","Temple"],"name":"Face frame","count":3,"lock":{"variation":0.55}}]
+}
+~~~
+
+~~~sh
+sh scripts/fit/build-reference-guides.sh "$SRC" "$BUILD" "$H/native"
+"$PY" -B scripts/fit/reference-hair.py "$H/study.json" "$H/native/reference-guides" "$H/pass1"
+~~~
+
+3. For the automatic baseline omit tracks and layers. GroomLab grows guides on the same approximate ellipsoid used for authoring. The `count` budget is 16–1000 roots. `lockPaths` takes −1 for automatic, 1 for lock tracing or 0 for ordinary guide growth. `bake` applies measured waves when supported. Check native.json for individual paths and fit residuals. Report counts distinguish detected, triangulated and selected guides. A zero traced curl count can occur even on wavy hair. The selector keeps up to `auto` diverse surviving paths, 96 by default. Adjust `minLength` in mm or `support` with width, depth and weight. Reduce automatic support as named coverage grows. Keep at most 128 locks including layers.
+4. Open each *-paths.png. Blue shows automatic paths, green shows named paths and layers, orange marks your strokes. Compare the top, part, brow contact, temple flick, cheek opening, split around ear, outward crest, reversal and rolled ends. A projected back lock can cross the face because the overlay shows hidden guides too. Draw strokes from root toward tip. Choose the appropriate mode for each track.
+   - `hint` feeds a direction to the native solver. No lock field is needed.
+   - `fit` uses GroomLab shell lifting and rod fitting for a named stroke in one or more views. Trace the same lock in each supplied view. The strokes can have different point counts. Check coverage and mean error in solver pixels. Short or badly fitted paths require redrawing.
+   - `paired` uses matching stations from front and one profile. Place the same anatomical bends in the same order at corresponding heights. Front gives X, profile gives Z, both give Y. Height disagreements above 10 mm stop the solve. For unseen depths record the assumption. A paired track bypasses rod fitting and also guides the automatic flow.
+   - `layers` interpolates neighbors with equal point counts and corresponding stations. Keep the part, foreground and background separate. Add overlapping paths at different heights for a blowout. Author broad turns first. Avoid adding another global curl to a traced wave. By default `curled:true` keeps authored bends during contact. It adds no turn.
+5. Open report.json and inspect the projected paths. Use the compact design.json as the design argument to `humanoit_design_hair`. The reference family uses exactly these locks. Unmeasured edge means are null. Above the MCP packet budget, reduce support or import editable/style.hair locally. Checkpoint before applying. With playback paused, request `humanoit_measure_hair_guides` with e.g. `{"groups":["Cheek","Temple"]}`. It returns 24 center points per group in portrait mm, the signed tip displacement and the maximum center shift from the original strand asset including all edits and binding. Compare to fit-preview on the current character. No number here establishes likeness.
+
+### Reproduce a fit privately on a saved character
+
+Use a trusted local development backend, Chrome and an authorized bundled project copy. This exercises the editor proposal, apply and measurement handlers in an isolated browser with the same capture and comparison code as Wizard. It leaves the live project and Wizard state alone. Use a dash in place of design.json for the saved baseline or the exported .hair with named groups to verify a round trip.
+
+~~~sh
+node scripts/fit/review-guides.mjs "$URL" "$PROJECT" "$H/front.png" "$H/profile.png" "$H/pass1/design.json" "$H/view1"
+"$PY" -B scripts/fit/check-guides.py "$H/study.json" "$H/view1/settled.json" "$H/check1" Cheek Temple
+~~~
+
+Omit names to check all named strokes. The checker projects the settled centerlines in cyan and input marks in orange. It ranks paired tracks by equal projected arc fractions and partial fits by nearest path distance. It cannot see occlusion or diagnose actual scalp coverage. Inspect the rendered sheet as well. Large source shifts below the jaw suggest checking shoulder routing and clothing. Small shifts with the wrong contour suggest correcting the input marks, part, thickness or calibration. Reject scalp holes, floating bangs, synchronized bends, collapsed rolls and collar intersections. Recheck both views after every head, outfit or hair change. In an active Wizard use its own fit-preview and review-sheet for approval.
+
 ## First draft
 
 Use the package's Node dependencies. The optional photo step uses Python with MediaPipe Tasks, NumPy, Pillow and already installed local face landmarker and hair segmenter models. No downloads or services. Respect the terms of your inputs. Set H to a private study directory. Use the actual paths supplied for the models.

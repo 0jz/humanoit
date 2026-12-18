@@ -59,6 +59,11 @@ test('MCP advertises executable hair tools, offline help and an agent prompt',as
   const {tools}=await client.listTools()
   const {contents}=await client.readResource({uri:'humanoit://hair'})
   const {messages}=await client.getPrompt({name:'hair'})
+  assert.ok(tools.some(t=>t.name==='humanoit_measure_hair_guides'))
+  for(const term of ['reference-hair.py','humanoit_measure_hair_guides']){
+    assert.ok(contents[0].text.includes(term))
+    assert.ok(messages[0].content.text.includes(term))
+  }
   for(const name of ['humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups','humanoit_curl_hair']){
     assert.ok(tools.some(tool=>tool.name===name))
     assert.ok(contents[0].text.includes(name))
@@ -99,4 +104,41 @@ test('follower variation is seeded, opt-in on raw paths and bounded',()=>{
   assert.deepEqual(loose,build({variation:1}))
   assert.notDeepEqual(loose,base)
   assert.throws(()=>build({variation:1.1}))
+})
+
+test('reference locks round trip without a procedural base or additional curl',()=>{
+  const locks=[{name:'Forelock',points:[[20,82,61],[16,78,83],[-18,29,94]],width:14,depth:7,curled:true}]
+  const plan=designHair({family:'reference',locks})
+  assert.deepEqual(plan.recipe.locks,locks)
+  assert.equal(plan.curls.changed,0)
+  assert.equal(plan.front.after.meanMm,null)
+  assert.equal(plan.profile.after.meanMm,null)
+  const {groom}=readStyle(authorArchive(plan.recipe))
+  assert.equal(groom.lockGroups.length,1)
+  assert.deepEqual(groom.curlGuides,groom.lockGroups[0].guides)
+  assert.throws(()=>designHair({family:'reference'}))
+  assert.throws(()=>designHair({family:'reference',locks:[]}))
+  assert.throws(()=>designHair({family:'reference',locks,omit:['Forelock']}))
+})
+
+test('measurement follows named settled guide centers in signed portrait mm',async()=>{
+  const {inspectLocks}=await import('../../src/hair-studio/design/inspect.js')
+  const src=new Float32Array(2*72)
+  for(let i=0;i<src.length;i+=3)src.set([i>=72?.02:0,1.61,.01],i)
+  const out=src.slice()
+  out[72+9]+=.06
+  out[69]+=.01
+  out[70]-=.02
+  out[71]+=.03
+  const [group]=inspectLocks({base:{src},styled:{out}},[{name:'Temple',guides:[0,1]}])
+  assert.deepEqual(group.points[0],[10,0,0])
+  assert.equal(group.points.length,24)
+  assert.equal(group.station,3)
+  assert.equal(group.peakMm,30)
+  assert.deepEqual(group.tipDelta,[5,-10,15])
+  const tool=commands.humanoit_measure_hair_guides
+  assert.equal(permission('humanoit_measure_hair_guides'),'files')
+  assert.equal(tool.readOnly,true)
+  assert.equal(tool.inputSchema.safeParse({groups:[]}).success,false)
+  assert.ok(tool.outputSchema.safeParse({locks:[group]}).success)
 })
