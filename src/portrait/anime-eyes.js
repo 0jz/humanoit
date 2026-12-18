@@ -4,7 +4,7 @@ import {lerp,sat} from './surface.js'
 // Head-local dimensions, expressed in head heights. Each eye has its own
 // curved aperture. Gaze moves the iris behind the lid, without stretching
 // the pupil or changing the shape of its reflections as the lid closes.
-const center=.18,level=.409,radius=.089
+const center=.1855,level=.409,radius=.0905
 const steps=48,bands=12
 function eyeMaterial(side){
   return new T.ShaderMaterial({
@@ -15,8 +15,11 @@ function eyeMaterial(side){
       attribute float opening;
       varying vec2 localEye;
       varying float lid;
+      varying float profile;
       void main(){
         lid=opening;
+        vec3 axis=vec3(modelViewMatrix[0][2],modelViewMatrix[1][2],modelViewMatrix[2][2]);
+        profile=smoothstep(.4,.98,abs(normalize(axis).x));
         localEye=uv;
         gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
       }`,
@@ -25,31 +28,33 @@ function eyeMaterial(side){
       uniform float side;
       varying vec2 localEye;
       varying float lid;
+      varying float profile;
       float oval(vec2 uv,vec2 size){
         float r=length(uv/size);
         float aa=max(.015,.55*fwidth(r));
         return 1.-smoothstep(1.-aa,1.+aa,r);
       }
       void main(){
-        vec2 p=(localEye-vec2(-.075,.035)-gaze)/vec2(.611,.779);
+        vec2 p=(localEye-vec2(-.096,.011)-gaze)/vec2(.6,.798);
         float r=length(p);
-        float light=smoothstep(-.42,.89,-p.y);
-        vec3 iris=mix(vec3(.047,.021,.047),vec3(.746,.476,.652),light);
-        iris+=vec3(.014,.008,.069)*smoothstep(.15,.65,abs(p.x));
-        float pupil=oval(p+vec2(0.,.008),vec2(.300,.395));
-        iris=mix(iris,vec3(.028,.009,.044),pupil*.71);
+        float light=smoothstep(-.21,1.04,-p.y);
+        vec3 iris=mix(vec3(.073,.034,.085),vec3(.82,.475,.80),light);
+        iris+=vec3(.016,.008,.09)*smoothstep(.15,.65,abs(p.x));
+        float pupil=oval(p+vec2(.089,.143),vec2(.28,.292));
+        iris=mix(iris,vec3(.024,.008,.04),pupil*.795);
         // Soft lower crescent, dark limbal ring and a cool upper lid shadow.
         iris+=vec3(.108,.083,.071)*exp(-85.*pow(abs(r-.69),2.))*smoothstep(.36,.78,-p.y);
         vec3 ring=mix(vec3(.040,.015,.029),vec3(.19,.079,.09),light);
-        iris=mix(ring,iris,oval(p,vec2(.868,.895)));
+        iris=mix(ring,iris,oval(p,vec2(.852,.872)));
         vec3 white=mix(vec3(.99,.91,.92),vec3(.59,.48,.54),smoothstep(.40,1.,lid));
         vec3 color=mix(white,iris,oval(p,vec2(1.)));
         color*=1.-.42*smoothstep(.79,1.,lid);
+        // The reflection moves and dims toward grazing angles.
         // Both eyes catch the key on the same side of the face.
         vec2 glint=vec2(p.x*side,p.y);
-        float key=oval(glint-vec2(-.545,.274),vec2(.213,.174));
-        float fill=oval(glint-vec2(.462,-.476),vec2(.089,.059));
-        color=mix(color,vec3(1.,.966,1.),max(key,.70*fill));
+        float key=oval(glint-vec2(-.581+profile*.235,.254),vec2(.208,.154));
+        float fill=oval(glint-vec2(.462,-.476),vec2(.075,.055));
+        color=mix(color,vec3(1.,.966,1.),max(key,.56*fill)*(1.-profile*.57));
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
       }`
@@ -94,8 +99,11 @@ function eye(group,side,depth,inks){
     mesh.geometry.attributes.position.needsUpdate=true
     mesh.geometry.computeBoundingSphere()
   }
-  function line(name,ink,offset){
-    const mesh=grid(steps,1,ink,label+' '+name)
+  function line(name,ink,offset,relief=0){
+    // A tiny brow ridge prevents a flat stroke from vanishing as the
+    // camera crosses the tangent of the forehead.
+    const stride=relief?3:2
+    const mesh=grid(steps,stride-1,ink,label+' '+name)
     group.add(mesh)
     const attr=mesh.geometry.attributes.position
     return curve=>{
@@ -104,18 +112,20 @@ function eye(group,side,depth,inks){
         const next=curve(Math.min(1,(i+1)/steps))
         const dx=next[0]-prev[0],dy=next[1]-prev[1]
         const scale=.5*p[2]/Math.max(1e-6,Math.hypot(dx,dy))
-        put(attr,2*i,p[0]+dy*scale,p[1]-dx*scale,offset)
-        put(attr,2*i+1,p[0]-dy*scale,p[1]+dx*scale,offset)
+        const k=stride*i
+        put(attr,k,p[0]+dy*scale,p[1]-dx*scale,offset)
+        if(relief)put(attr,k+1,p[0],p[1],offset+relief*p[2])
+        put(attr,k+stride-1,p[0]-dy*scale,p[1]+dx*scale,offset)
         prev=p;p=next
       }
       commit(mesh)
     }
   }
-  const lid=line('upper lid',inks.lash,.012)
-  const wing=line('lash wing',inks.lash,.011)
-  const flick=line('outer lash',inks.lash,.011)
-  const fold=line('lid crease',inks.crease,.006)
-  const brow=line('brow',inks.brow,.006)
+  const lid=line('upper lid',inks.lash,.0058)
+  const wing=line('lash wing',inks.lash,.0056)
+  const flick=line('outer lash',inks.lash,.0056)
+  const fold=line('lid crease',inks.crease,.003)
+  const brow=line('brow',inks.brow,.003,.037)
   let lastBlink,lastRaise,lastSmile
   return channels=>{
     const blink=sat(channels['blink'+label]??0)
@@ -125,16 +135,17 @@ function eye(group,side,depth,inks){
     if(lastBlink===blink&&lastRaise===raise&&lastSmile===smile)return
     lastBlink=blink;lastRaise=raise;lastSmile=smile
     const arch=t=>Math.pow(Math.sin(Math.PI*t),.645)
+    const corner=t=>(.16-.01*t)*(1-arch(t))
     const closed=t=>arch(t)*(-.285+smile*.52)
-    const top=t=>lerp(arch(t)*(.546+.149*(t-.5)),closed(t),blink)
-    const bottom=t=>lerp(arch(t)*(-.718+smile*.247),closed(t),blink)
+    const top=t=>corner(t)+lerp(arch(t)*(.611+.201*(t-.5)),closed(t),blink)
+    const bottom=t=>corner(t)+lerp(arch(t)*(-.751+smile*.247),closed(t),blink)
     iris.visible=blink<.999
     if(iris.visible){
       for(let i=0;i<=steps;i++){
         const t=i/steps,u=2*t-1,low=bottom(t),high=top(t)
         for(let j=0;j<=bands;j++){
           const f=j/bands,k=i*(bands+1)+j,v=lerp(low,high,f)
-          put(vertices,k,u,v,.006+.003*(1-u*u)*4*f*(1-f))
+          put(vertices,k,u,v,.0015+.0006*(1-u*u)*4*f*(1-f))
           uv.setXY(k,u,v)
         }
       }
@@ -149,16 +160,16 @@ function eye(group,side,depth,inks){
         return [1-.254*t,bottom(1-.127*t),.274*(1-.25*blink)*(1-u)]
       }
       const t=1-(1-f/.75)**2
-      const width=(.109+.165*t)*Math.min(1,t*5)*(1-.25*blink)
+      const width=(.168+.178*t)*Math.min(1,t*5)*(1-.25*blink)
       return [2*t-1,top(t)+width*.28*(1-t*t*t),width]
     })
     const wingBase=top(.912)
-    wing(t=>[.824+.487*t,wingBase+.011-.264*t+.177*t*t,.186*(1-t)*(1-.35*blink)])
+    wing(t=>[.824+.483*t,wingBase+.014-.264*t+.126*t*t,.216*(1-t)*(1-.35*blink)])
     const flickBase=top(.801)
-    flick(t=>[.602+.488*t,flickBase+.012+.142*t*t,.162*(1-t)])
-    fold(t=>[1.17*t-.93,.641+.241*t-.221*t*t+.231*Math.sin(Math.PI*t)-.29*blink,.047*arch(t)])
-    brow(t=>[-1.062+t*2.26,1.452+.233*Math.pow(Math.sin(Math.PI*t),.825)+raise*(.27-.08*t),
-      .139*arch(t)*(1.56-1.25*t)])
+    flick(t=>[.602+.461*t,flickBase+.012+.158*t*t,.21*(1-t)])
+    fold(t=>[1.21*t-.918,.768+.316*t-.241*t*t+.142*Math.sin(Math.PI*t)-.29*blink,.059*arch(t)])
+    brow(t=>[-1.072+t*2.26,1.444+.242*Math.pow(Math.sin(Math.PI*t),.825)+raise*(.27-.08*t),
+      .161*arch(t)*(1.42-1.108*t)])
   }
 }
 

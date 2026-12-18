@@ -1,3 +1,4 @@
+import {drawingDisplay} from './drawing-display.js'
 import {extent} from '../../math/mesh.js'
 import {readDrawing,drawingView} from './drawing.js'
 import {fitDrawing} from './fit-drawing.js'
@@ -14,6 +15,23 @@ import {isRigged} from '../../rig/schema.js'
 
 const pause=()=>new Promise(resolve=>setTimeout(resolve,0))
 export async function autoAlign(ctx,pairs,face,scope,onOutline){
+  let visible
+  // The outline, when shown, owns the measuring rig until it closes.
+  // Failed and cancelled fits have no subsequent consumer.
+  function display(){
+    visible=drawingDisplay(ctx.body,ctx.s)
+    return visible
+  }
+  function show(views,results,skip){
+    if(!onOutline)return
+    onOutline(views,results,skip,visible?.dispose)
+    visible=null
+  }
+  try{return await align(ctx,pairs,face,scope,show,display)}
+  finally{visible?.dispose()}
+}
+
+async function align(ctx,pairs,face,scope,onOutline,display){
   if(ctx.loading||ctx.pending)return
   if(ctx.motion.active)return ctx.notify('Stop motion playback before fitting a still pose.',true)
   if(!pairs.length)return ctx.notify('Add a reference first.')
@@ -54,14 +72,18 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
       if(!face&&!locked&&!ctx.fixed&&ctx.body.engine==='epic'&&original.look.renderStyle==='anime'&&
         (inspect||scope==='both'||scope==='body')){
         const height=extent(ctx.model.positions)[1]
+        const visible=display()
+        const lockedViews=original.look.calibrateDrawings===false
         for(const pair of pairs){
           await progress('Reading '+pair.angle.toLowerCase()+' silhouette',true)
           const mask=await readDrawing(pair)
-          views.push(drawingView(ctx.body,pair,mask,height,ctx.stage.figure.group.position,inspect))
+          const camera=pair.item().camera
+          const fixed=inspect||lockedViews||!!(camera&&!camera.animeFit)
+          views.push(drawingView(ctx.body,pair,mask,height,ctx.stage.figure.group.position,fixed,visible))
         }
         if(inspect)return {inspect:true}
         touched=true
-        const fit=await fitDrawing(ctx,ctx.snapshot(),views,scope==='both',progress)
+        const fit=await fitDrawing(ctx,ctx.snapshot(),views,scope==='both',progress,visible)
         await progress('Checking fitted silhouette',true)
         if(fit.info)results.push(fit.info)
         return fit
@@ -157,11 +179,16 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
   const changed=results.filter(r=>r.changed)
   const body=changed.some(r=>r.mode==='body')
   const {state,placements}=outcome
-  const placementChanged=placements.some(([key,placement])=>
+  const placementChanged=outcome.info?.clearArm||placements.some(([key,placement])=>
     Object.entries(placement).some(([field,value])=>original.attachments[key][field]!==value))
   let applied=false
   ctx.edit(s=>{
-    for(const [key,placement] of placements)Object.assign(s.attachments[key],placement)
+    for(const [key,placement] of placements){
+      const ref=s.attachments[key]
+      if(outcome.info?.mode==='drawing'&&ref.camera?.animeFit&&!placement.camera)delete ref.camera
+      if(outcome.info?.clearArm&&key==='referenceSide')delete ref.armPose
+      Object.assign(ref,placement)
+    }
     for(const {mode,pitch} of changed){
       if(mode==='drawing'){
         s.detail=state.detail
@@ -196,10 +223,14 @@ export async function autoAlign(ctx,pairs,face,scope,onOutline){
       detail.push('Profile gap '+result.before[i].toFixed(1)+' → '+result.after[i].toFixed(1)+' px')
     }
   }
+  if(outcome.info?.registered)detail.push('Front and back registered')
+  if(outcome.info?.cameras)detail.push('Adjusted projection')
+  if(outcome.info?.sideArms)detail.push('Separate side arm pose')
+  if(outcome.info?.clearArm)detail.push('Restored shared arm pose')
   const hips=changed.find(r=>r.mode==='glutes')
   if(hips)detail.push('Side gap '+hips.gapBefore.toFixed(1)+' → '+hips.gapAfter.toFixed(1)+' mm')
   if(scope==='photo')detail.push('Photos only')
-  else if(!changed.length&&placementChanged)detail.push('Reference alignment only')
+  else if(!changed.length&&placementChanged&&!outcome.info?.sideArms&&!outcome.info?.clearArm)detail.push('Reference alignment only')
   if(scope!=='photo'&&(locked||!face&&ctx.fixed&&!facial))detail.push('Identity locked')
   for(const v of views)if(v.camera)detail.push(v.angle+' lens estimate · '+v.camera.focal+' mm')
   if(changed.length||placementChanged)detail.push('Undo to restore')

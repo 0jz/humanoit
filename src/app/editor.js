@@ -27,6 +27,7 @@ import {cameraTools} from '../studio/view.js'
 import {creatorCamera} from '../studio/optics.js'
 import {profileNames,qualitySet} from '../studio/quality.js'
 import {overlay} from './overlay.js'
+import {copyPreviewStyle} from './preview-styles.js'
 import {startPrecision} from './precision-panel.js'
 import {rangeDialog} from './range-report.js'
 import {shell,pages,libraryOverlay} from './shell.js'
@@ -386,7 +387,7 @@ const ctx={
     return ctx.task('Opening '+labelOf(id)+'…',async()=>{
       const s=stateFor(id,ctx.s.engine,ctx.library,ctx.s)
       if(hasClothing(ctx.s))s.look.clothing=ctx.s.look.clothing
-      s.look.shade=ctx.s.look.shade
+      copyPreviewStyle(s.look,ctx.s.look)
       // Keep the editor's range options without revealing the preset's fit tapes.
       s.ranges={...ctx.s.ranges,showMeasurements:s.ranges.showMeasurements&&ctx.s.ranges.showMeasurements}
       if(ctx.s.camera)s.camera=clone(ctx.s.camera)

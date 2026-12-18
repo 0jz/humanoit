@@ -116,16 +116,18 @@ export function overlay(ctx,root){
       layer?.draw(false)
       return ''
     }
+    const settings=!edit&&ctx.stage.pipeline?.look.rigOverlay
     const names=b.jointNames,chosen=ctx.joint,end=edit&&ctx.boneEnd,all=ctx.allBones
     const momentum=b.engine==='momentum'
     const main=k=>momentum?!/(_proc|_null|_twist|_teeth|_tongue\d|_talocrural|_subtalar|_transversetarsal)$/.test(k):mainRig.has(k)||fingerPattern.test(k)
-    const enabled=k=>all||main(k)||k===chosen
+    const isDigit=k=>fingerPattern.test(k)||momentum&&/(pinky|thumb|ring|index|middle)/.test(k)
+    const enabled=k=>(settings?.fingers!==false||!isDigit(k))&&(all||main(k)||k===chosen)
     const points=names.map((_,id)=>project(m.joints,id))
     const parents=b.parents
     const targets=[],bones=[]
     let links='',dots='',selected='',picked=false
     for(let i=all||names[0]===chosen?0:1;i<names.length;i++){
-      const name=names[i],digit=fingerPattern.test(name)||momentum&&/(pinky|thumb|ring|index|middle)/.test(name)
+      const name=names[i],digit=isDigit(name)
       if(!enabled(name))continue
       const a=points[i]
       const attr='data-joint="'+esc(name)+'"'
@@ -145,7 +147,7 @@ export function overlay(ctx,root){
       }
       if(!visible(a,cell?.[0],cell?.[1]))continue
       const small=digit||!main(name)
-      const radius=active?5.5:small?2.4:4.5
+      const radius=(active?5.5:small?2.4:4.5)*(settings?.joints??100)/100
       const hit=small&&!active?4:9
       if(edit)targets.push({name,a,radius:hit})
       const title=labels.get(name)||name
@@ -156,7 +158,8 @@ export function overlay(ctx,root){
       }else dots+=dot
     }
     const controls=layer?.draw(edit&&picked&&showControls,targets,labels.get(chosen),bones)||''
-    return '<g class="rig">'+links+controls+dots+selected+'</g>'
+    const style=settings?' opacity="'+settings.opacity/100+'" style="--bone-scale:'+settings.width/100+'"':''
+    return '<g class="rig"'+style+'>'+links+controls+dots+selected+'</g>'
   }
   function bodyRegions(){
     if(ctx.tab!=='Body'||ctx.sub!=='Blend'||ctx.bodyMarkers===false||!ctx.library||!ctx.pickRegion)return ''

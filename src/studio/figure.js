@@ -1,4 +1,6 @@
+import {updateAnimeUniforms} from './anime-lighting.js'
 import {animeAttachment} from '../portrait/anime.js'
+import {neckSurface} from '../portrait/anime-neck.js'
 import {createToeRefinement} from '../extremities/toe-refinement.js'
 import {createFootDetail} from '../extremities/foot-detail.js'
 import {createHandDetail,raisedFingernails} from '../extremities/hand-detail.js'
@@ -79,12 +81,17 @@ export async function createFigure(body) {
   if(skirt)group.add(skirt.group)
   // Keep simulation, picking and sculpting on welded points. Only expand the
   // render mesh at UV seams for materials that sample the texture tiles.
-  const contact=contactSurface(),tips=createToeRefinement(body)
+  const contact=contactSurface(),tips=createToeRefinement(body),neck=neckSurface()
   let anime
-  let first=true,preview,current,split,patch,sourceSurface,slotUVs=false
+  let first=true,preview,current,split,patch,mapped=geometry,slotUVs=false
+  function show(source){
+    mapped=contact.update(source,patch)
+    mesh.geometry=neck.update(mapped,anime)
+  }
   function syncMapped(){
+    surface.animeNormals(geometry.attributes.normal,geometry.attributes.position)
     const bodyUVs=surface.uniforms.bodyDetailMap.value&&mesh.material===surface.material&&surface.uniforms.clayMode.value===0
-    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){mesh.geometry=contact.update(geometry,patch);return}
+    if(!(bodyUVs||surface.overrides.enabled||surface.makeup.enabled||slotUVs)||body.engine!=='epic'){return show(geometry)}
     const indices=body.baseIndex
     if(!split){
       split=new T.BufferGeometry()
@@ -108,7 +115,7 @@ export async function createFigure(body) {
     }
     split.boundingSphere=geometry.boundingSphere
     split.boundingBox=geometry.boundingBox
-    mesh.geometry=contact.update(split,patch)
+    show(split)
   }
   function animateEyes(sample,settings){
     if(anime?.group.visible)return anime.gaze(current,sample)
@@ -138,23 +145,19 @@ export async function createFigure(body) {
   // original untrimmed surface for synchronous geometry collection only.
   function withSourcePortrait(collect){
     if(!anime?.group.visible)return collect()
-    const {position,normal}=geometry.attributes
-    const p=position.array,n=normal.array
-    position.array=sourceSurface.positions
-    normal.array=sourceSurface.normals
+    const trimmed=mesh.geometry
+    mesh.geometry=mapped
     anime.group.visible=false
     portrait.group.visible=true
     try{return collect()}
     finally{
-      position.array=p
-      normal.array=n
+      mesh.geometry=trimmed
       anime.group.visible=true
       portrait.group.visible=false
     }
   }
   function setSurface(m){
-    sourceSurface=m
-    if(anime?.group.visible)m=anime.surface(m)
+    if(anime?.group.visible)anime.surface(m)
     for(const [key,src] of [['position',m.positions],['normal',m.normals]]){
       if(!geometry.attributes[key])geometry.setAttribute(key,new T.BufferAttribute(src,3).setUsage(T.DynamicDrawUsage))
       else {geometry.attributes[key].array=src;geometry.attributes[key].needsUpdate=true}
@@ -221,17 +224,16 @@ export async function createFigure(body) {
       if(!anime){
         anime=animeAttachment(body)
         group.add(anime.group)
+        // The alternate Side mesh shares this material with the live figure.
+        surface.material.onBeforeRender=(_,scene,camera)=>anime.projectChin(surface.uniforms,camera)
       }
-      anime.update(m,look)
+      anime.update(m,materialView(look))
     }
     if(anime)anime.group.visible=!!custom
     current=m
     surface.shadows.update(group)
     setSurface(m)
-    // The height ruler, framing and reference cameras need the crown
-    // even when the displayed body buffer ends inside the skull.
-    if(custom)withSourcePortrait(()=>updateBodyBounds(geometry,m,look.bodyEditing))
-    else updateBodyBounds(geometry,m,look.bodyEditing)
+    updateBodyBounds(geometry,m,look.bodyEditing)
     look=materialView(look)
     if(contactOnly&&!first&&!preview){
       syncDigits(m,look)
@@ -241,6 +243,7 @@ export async function createFigure(body) {
     const dressed=look.clothing!==false
     const sculpt=!dressed&&look.shade!=='studio'
     mesh.material=sculpt?clay:surface.material
+    if(sculpt)plainClay(look)
     const mode=look.shade==='rig'?'clay':look.shade
     const frame=body.engine==='epic'?-m.values[28]*.5:m.values.frame*.01
     const covered=look.showHair===false||dressed&&look.head&&look.head!=='none'
@@ -249,7 +252,7 @@ export async function createFigure(body) {
     studio?.update(m,look,!covered&&mode!=='wire')
     // The material switch can disable the source maps. Slot selection still needs both UV tiles.
     slotUVs=look.creatorMaterials?.enabled===true
-    surface.update(look,dirty||first?portrait?.tint:null)
+    surface.update(look,dirty||first?portrait?.tint:null,!!custom)
     syncDigits(m,look)
     if(skirt){
       skirt.group.visible=dressed&&!!look.skirt&&(!look.bottom||look.bottom==='none')
@@ -258,6 +261,20 @@ export async function createFigure(body) {
     wardrobe?.update(m,look)
     first=false
   }
+  function plainClay(look){
+    const p=look.shade==='clay'?(look.clayShading??look.pipelineSettings?.clay):null
+    if(p?.tint&&p.tint!=='#b8b8b9')clay.color.set(p.tint)
+    else clay.color.setRGB(.48,.477,.485)
+    clay.roughness=(p?.roughness??72)*.01
+  }
+  function updateClayShading(look){
+    plainClay(look)
+    surface.updateClayShading(look)
+  }
+  function updateAnimeShading(look){
+    updateAnimeUniforms(surface.uniforms,look)
+    anime?.shading(look)
+  }
   function updatePolish(look){
     const view=materialView(look)
     surface.updatePolish(view)
@@ -265,12 +282,14 @@ export async function createFigure(body) {
     recolorFingerNails(mesh,view)
   }
   function dispose(){
-    anime?.dispose()
+    neck.dispose();anime?.dispose()
     strandShadows?.dispose()
     tips.dispose();patch=null
     detail?.dispose();hands?.dispose();disposeToePlates(mesh);disposeFingerNails(mesh)
     group.removeFromParent();contact.dispose();split?.dispose();geometry.dispose();surface.material.dispose();clay.dispose()
     studio?.dispose();portrait?.dispose();skirt?.dispose();wardrobe?.dispose()
   }
-  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,update,previewSurface,updatePolish,exportNormals,withSourcePortrait,animateEyes,dispose}
+  return {body,group,mesh,geometry,portrait,studio,strandShadows,skirt,wardrobe,surface,
+    get animeFaceActive(){return anime?.group.visible===true},
+    update,previewSurface,updatePolish,updateAnimeShading,updateClayShading,exportNormals,withSourcePortrait,animateEyes,dispose}
 }

@@ -1,9 +1,10 @@
 import {clamp,extent,normals,smooth} from '../math/mesh.js'
+import {footProportions,footProfile} from './foot-profile.js'
 import {readMeasures} from './tapes.js'
 
 // Relative to the fitted identity, before posing. Linear dimensions are
 // percentages, landmark shifts are millimetres in the standing bind frame.
-export const proportions=[
+export const primaryProportions=[
   ['head','Head size',-12,35],['headWidth','Head width',-15,20],['neck','Neck width',-32,20],
   ['shoulderY','Shoulder height',-60,30,'mm'],['shoulder','Shoulder span',-22,18],
   ['underarm','Underarm fullness',-8,16,'mm'],['arm','Arm length',-20,25],['upper','Upper arm width',-30,30],
@@ -19,6 +20,8 @@ export const proportions=[
   ['kneeZ','Knees forward',-40,40,'mm'],['ankleZ','Ankles forward',-30,30,'mm']
 ].map(([id,label,min,max,unit='%'])=>({id,label,min,max,unit,step:1,default:0}))
 
+export const proportions=[...primaryProportions,...footProportions]
+
 export function checkProportions(values){
   if(!values||typeof values!=='object'||Array.isArray(values))throw Error('Invalid body proportions')
   for(const [key,v] of Object.entries(values)){
@@ -31,7 +34,8 @@ const mix=(x,y,t)=>x+(y-x)*t
 // Piecewise smooth changes across neighbouring anatomical stations. Keep
 // the crown and soles fixed and taper each limb into the common trunk.
 export function proportionField(data,rest,settings){
-  const v=Object.fromEntries(proportions.map(p=>[p.id,(settings[p.id]??0)/(p.unit==='mm'?1000:100)]))
+  const fitFoot=footProfile(rest,data,settings)
+  const v=Object.fromEntries(primaryProportions.map(p=>[p.id,(settings[p.id]??0)/(p.unit==='mm'?1000:100)]))
   const joint=name=>{
     const k=data.jointNames.indexOf(name)*3
     return Array.from(rest.joints.subarray(k,k+3))
@@ -101,6 +105,7 @@ export function proportionField(data,rest,settings){
       smooth(ay-.2,ay-.11,y)*smooth(ay,ay-.075,y)*smooth(az,az+.056,z)
     X+=v.chestSide*rib
     a[i]=side*X;a[i+1]=Y;a[i+2]=Z
+    fitFoot?.(a,i)
   }
   return warp
 }

@@ -9,6 +9,11 @@ test('skull and ear shells are closed with consistent outward winding',()=>{
   const [head,left,right]=face.group.children
   assert.equal(left.geometry,right.geometry)
   assert.equal(left.scale.x,-right.scale.x)
+  const ear=left.geometry.attributes.ear,coordinate=new Vector3()
+  assert.equal(ear.count,left.geometry.attributes.position.count)
+  for(let i=0;i<ear.count;i++){
+    assert.ok(Math.abs(coordinate.fromBufferAttribute(ear,i).lengthSq()-1)<1e-6)
+  }
   for(const {geometry} of [head,left]){
     const p=geometry.attributes.position,t=geometry.index.array
     const edges=new Set()
@@ -46,6 +51,30 @@ test('moving surface follows mouth and eye anchors and resetting the jaw restore
   }
   face.update()
   assert.deepEqual(positions.array,original)
+  face.dispose()
+  material.dispose()
+})
+
+test('speech and expression extremes preserve the orientation of every skull triangle',()=>{
+  const material=new MeshBasicMaterial(),face=createAnimeSurface(material)
+  const [head]=face.group.children
+  const a=new Vector3(),b=new Vector3(),c=new Vector3()
+  const {position}=head.geometry.attributes,index=head.geometry.index.array
+  const rest=position.clone()
+  function direction(p,i){
+    a.fromBufferAttribute(p,index[i])
+    b.fromBufferAttribute(p,index[i+1]).sub(a)
+    c.fromBufferAttribute(p,index[i+2]).sub(a)
+    return b.cross(c)
+  }
+  const normal=new Vector3()
+  for(const jawOpen of [0,.5,1]){
+    face.update({jawOpen,pucker:1,smile:1})
+    for(let i=0;i<index.length;i+=3){
+      normal.copy(direction(rest,i))
+      assert.ok(normal.dot(direction(position,i))>0)
+    }
+  }
   face.dispose()
   material.dispose()
 })

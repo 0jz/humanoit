@@ -1,3 +1,4 @@
+import {resolvePipeline} from './preview-pipelines.js'
 import {tearDetail} from '../clothing/tear-render.js'
 import {previewGeometry} from '../clothing/preview-geometry.js'
 import * as T from 'three'
@@ -35,6 +36,38 @@ export function updateFloorShadow(floor,geometry,frame,last,now,group){
   return playback?now:0
 }
 
+// Share viewport controls while preserving the preset's skin, head, outfit and environment.
+export function comparisonLook(other,{clothing,shade,renderStyle,pipelineSettings}){
+  return {...other,clothing,shade,renderStyle,pipelineSettings}
+}
+
+function sameSettings(a,b){
+  for(const key in a)if(a[key]!==b[key])return false
+  for(const key in b)if(!(key in a))return false
+  return true
+}
+
+export function syncComparisonPipeline(reference,appearance,pipeline){
+  const {look,figure,wire,model,pipeline:previous}=reference
+  const rebuild=!previous||look.clothing!==appearance.clothing||look.shade!==appearance.shade||
+    look.renderStyle!==appearance.renderStyle
+  if(rebuild||look.pipelineSettings!==appearance.pipelineSettings)
+    reference.look=comparisonLook(look,appearance)
+  // The dialog edits one draft object in place. Snapshot only the active
+  // settings and skip the frozen character entirely on ordinary pose frames.
+  const {id,settings}=pipeline
+  if(!rebuild&&previous.id===id&&sameSettings(settings,previous.settings))return
+  const display=resolvePipeline(reference.look,{id,settings:{...settings}})
+  reference.pipeline=display
+  if(rebuild){
+    figure.update(model,{...display.look,quality:appearance.quality})
+    wire.update(display.look.shade==='wire',display.look.wireShading)
+  }else if(id!=='realistic'){
+    // The main figure already applied the one shared scene light rig.
+    display.preview?.({figure,wire},display.look)
+  }
+}
+
 export async function createStage(host,body,{panOnDrag=false}={}){
   const scene=new T.Scene()
   let camera=new T.PerspectiveCamera(20,1,.012,80)
@@ -68,6 +101,15 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   const seat=studioSeat(body)
   scene.add(figure.group,wire.lines,seat.group)
   let state,appearance,ready=false,reference=null,sequence=0
+  let pipeline,pipelineDraft
+  function previewPipeline(draft){
+    pipelineDraft=draft
+    if(!appearance)return
+    pipeline=resolvePipeline(appearance,draft)
+    pipeline.preview?.({light,figure,wire},pipeline.look)
+    if(reference)syncComparisonPipeline(reference,appearance,pipeline)
+    render()
+  }
   // Include each temporal quality sample, after camera and skull transforms.
   scene.onBeforeRender=(renderer,scene,camera)=>{
     quality.stats.tearSize=tearDetail(camera,quality.stats.height||renderer.domElement.height,orbit.getDistance())
@@ -264,35 +306,39 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     other.surface.keyDisk.update(keyDiskScale(light.activeKey,appearance?.keyDiameter),light.activeKey)
     const shadow=createFloor(renderer,scene)
     const topology=createWire(body,other.mesh)
-    other.update(model,{...look,quality:appearance?.quality});shadow.refresh(other.geometry);topology.update(look.shade==='wire')
+    const next={figure:other,model,look,floor:shadow,wire:topology,caption,stature:model.values[body.engine==='epic'?0:'height']}
+    syncComparisonPipeline(next,appearance??look,pipeline??resolvePipeline(look,pipelineDraft))
+    shadow.refresh(other.geometry)
     shadow.surface.uniforms.deep.value=floor.surface.uniforms.deep.value
     scene.add(other.group,topology.lines)
-    reference={figure:other,model,look:{...look},floor:shadow,wire:topology,caption,stature:model.values[body.engine==='epic'?0:'height']}
+    reference=next
     frame()
   }
   function previewSurface(frame){
     state={...state,positions:frame.positions,normals:frame.normals,values:frame.values??state.values}
     figure.previewSurface(frame)
-    wire.update(appearance.shade==='wire')
+    wire.update(appearance.shade==='wire',pipeline.look.wireShading)
     render()
   }
   function update(m,look=studioLook,fit=false,contactOnly=false){
     // Update wearable geometry in the same frame as body edits and motion playback.
     for(const updateLayer of onUpdate)look=updateLayer(m,look)??look
     state=m;appearance=look
+    pipeline=resolvePipeline(look,pipelineDraft)
+    look=pipeline.look
     seat.update(m)
     if(contactOnly&&ready&&!fit&&!reference){
       // The pose, camera, styling and ground contact stay fixed while
       // sliding a thigh band. Keep the moving shadow on the wearer live.
       figure.update(m,look,true)
-      wire.update(look.shade==='wire')
+      wire.update(look.shade==='wire',look.wireShading)
       renderer.shadowMap.needsUpdate=true
       render()
       return
     }
     quality.apply(look)
     figure.update(m,look)
-    wire.update(look.shade==='wire')
+    wire.update(look.shade==='wire',look.wireShading)
     const mood=light.setMood(look.light,look)
     const diskScale=keyDiskScale(light.activeKey,look.keyDiameter)
     figure.surface.keyDisk.update(diskScale,light.activeKey)
@@ -305,14 +351,8 @@ export async function createStage(host,body,{panOnDrag=false}={}){
     floor.surface.uniforms.deep.value=mood.deep
     if(reference){
       reference.floor.surface.uniforms.deep.value=mood.deep
-      const other=reference.look
       reference.figure.surface.quality(appearance.quality)
-      if(other.clothing!==look.clothing||other.shade!==look.shade){
-        other.clothing=look.clothing
-        other.shade=look.shade
-        reference.figure.update(reference.model,{...other,quality:appearance.quality})
-        reference.wire.update(other.shade==='wire')
-      }
+      syncComparisonPipeline(reference,appearance,pipeline)
     }
     floor.floor.visible=look.floor!==false
     if(reference)reference.floor.floor.visible=floor.floor.visible
@@ -353,6 +393,7 @@ export async function createStage(host,body,{panOnDrag=false}={}){
   return {renderer,quality,setPreview,get camera(){return camera},setProjection,setLens,setOptics,padding,orbit,scene,frame,render,update,previewSurface,onRender,onUpdate,light,floor,figure,compare,clearComparison,
     setCropDepth,get cropDepth(){return cropDepth},get cropGate(){return cropGate},
     get floors(){return reference?[floor.floor,reference.floor.floor]:[floor.floor]},
+    get pipeline(){return pipeline},previewPipeline,
     get baseDistance(){return baseDistance},get model(){return state},get look(){return appearance},get reference(){return reference},
     dispose(){
       viewport?.classList.remove('camera-gate');host.style.removeProperty('--gate')

@@ -12,7 +12,7 @@ import {calculate,getEngine,project,presetsFor,faceSettings} from './models.js'
 import {loadEpicPresets} from '../presets/epic.js'
 import {athleticKey,loadAthleticBody} from '../epic/definition.js'
 import {normalizeProject,getAsset,saveAsset,labelOf,nativeProject} from './storage.js'
-import {keepFrame} from '../studio/stage.js'
+import {comparisonLook,keepFrame} from '../studio/stage.js'
 
 const clone=structuredClone
 const slots=['outer','bottom','head']
@@ -247,7 +247,7 @@ export function bindRuntime(ctx){
     await Promise.all([prepareLookEyes(other.look),prepareMakeup(other.look.creatorMakeup)])
     if(hasRegions(other.head)||creatorSource(file,other))await engine.root.head?.enableCreator()
     const model=keepFrame(calculate(adapt(engine.root,file),other,{coupledFace:creatorSource(file,other)}))
-    const look={...other.look,clothing:ctx.s.look.clothing,shade:ctx.s.look.shade}
+    const look=comparisonLook(other.look,ctx.s.look)
     return {model,look,label:labelOf(id)}
   }
   ctx.importCreatorState=async(file,bytes,kind)=>{

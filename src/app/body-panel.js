@@ -1,3 +1,5 @@
+import {characterStyles} from './preview-styles.js'
+import {contourGroups} from '../epic/contour.js'
 import {proportions} from '../epic/proportions.js'
 import {sculptOffsets} from './sculpt-offsets.js'
 export {sculptOffsets}
@@ -48,9 +50,30 @@ function regionalIdentity(ctx){
   return section(ctx,'Regional identity',[info('Advanced Humanoit controls for Creator’s local shape modes. The ±3 editing interval is a studio setting. Paired limbs change together.'),selectRegion,...rows])
 }
 
+function contourPanel(ctx){
+  const groups=Object.keys(contourGroups)
+  const selected=ctx.contourRegion??groups[0]
+  const location=select('Contour section',groups,selected,key=>{
+    ctx.contourRegion=key
+    ctx.open.set([ctx.tab,ctx.sub,'','Local contours'].join('.'),true)
+    ctx.panel(true)
+  })
+  const rows=contourGroups[selected].map(field=>{
+    const read=s=>s.detail.localContours?.[field.id]??0
+    return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
+      (s.detail.localContours??={})[field.id]=value
+    },phase),{saved:read,aria:selected+' '+field.label})
+  })
+  const clear=button('Reset section',()=>ctx.edit(s=>{
+    if(s.detail.localContours)for(const {id} of contourGroups[selected])delete s.detail.localContours[id]
+  },'commit',{panel:true}),'RotateCcw','secondary fill')
+  return section(ctx,'Local contours',[location,...rows,clear,
+    info('The surface curves between sections on both sides of the body. Positive values extend the chosen edge.')])
+}
+
 function characterStyle(ctx){
   const anime=ctx.s.look.renderStyle==='anime'
-  const style=choose('Character style',[['realistic','Realistic'],['anime','Anime']],anime?'anime':'realistic',
+  const style=choose('Character style',characterStyles,anime?'anime':'realistic',
     value=>ctx.edit(s=>{
       s.look.renderStyle=value
       s.look.shade='studio'
@@ -61,19 +84,23 @@ function characterStyle(ctx){
     s.look.shade='studio'
   },'commit',{panel:true})))
   if(anime&&ctx.s.look.animeFace)panel.append(
-    info('The anime head appears in Studio preview. GLB and OBJ use the underlying Creator face.'),
+    info('Anime preview uses the fitted face rig. Realistic, Clay, Wire, Rig and native GLB or OBJ export use the Creator head.'),
     button('Pose face',()=>ctx.switchTab('Face',false,'Expression'),'','secondary fill'))
   if(ctx.fixed)return panel
-  if(anime)panel.append(info('Use References → Auto Align on standing drawings with a light background. Body + pose sets a new stance. Switching styles keeps the shape.'))
-  if(anime||ctx.s.detail.proportions){
+  if(anime)panel.append(
+    toggle('Calibrate drawing views',ctx.s.look.calibrateDrawings!==false,v=>ctx.edit(s=>{
+      s.look.calibrateDrawings=v
+    },'commit',{scene:false})),
+    info('References → Auto Align fits the body. Calibration also estimates cameras and can match a different arm pose in Side. Turn it off to keep the current views.'))
+  if(anime||ctx.s.detail.proportions||ctx.s.detail.localContours){
     const controls=proportions.map(field=>{
       const read=s=>s.detail.proportions?.[field.id]??0
       return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
         (s.detail.proportions??={})[field.id]=value
       },phase),{saved:read,aria:'Proportions '+field.label})
     })
-    controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions},'commit',{panel:true}),'RotateCcw','secondary fill'))
-    panel.append(section(ctx,'Proportions',controls))
+    controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions;delete s.detail.localContours},'commit',{panel:true}),'RotateCcw','secondary fill'))
+    panel.append(section(ctx,'Proportions',controls),contourPanel(ctx))
   }
   return panel
 }
@@ -201,7 +228,7 @@ export function bodyParams(ctx){
       ctx.watch(()=>{row.hidden=!!(ctx.s.detail.glutes&&ctx.s.detail.breasts)})
       panel.append(row)
     }
-    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions'].includes(key))){
+    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions','localContours'].includes(key))){
       panel.append(div('section-tools',toggle('Apply Humanoit sculpt',!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
         tool('Info','Additional shaping after the Creator fit',()=>ctx.notify('Switches the Sculpt panel edits on or off. Measurements and torso controls stay active.'))))
     }

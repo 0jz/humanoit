@@ -156,6 +156,20 @@ test('an already matching silhouette and an offset pose are left untouched',asyn
   assert.equal(offset.state,undefined)
 })
 
+test('a profile without visible fingers cannot remove a saved gesture during fitting or a repeat',async()=>{
+  const state=project('asian')
+  const armPose={angles:{hand_l:[0,0,7]},digits:{}}
+  state.attachments.referenceSide={...placement,armPose}
+  const fit=s=>fitDrawing(ctx,s,[view('Front'),view('Side')],true,()=>{})
+  const first=await fit(state)
+  assert.ok(first.state,first.error??first.unchanged)
+  assert.equal(first.info.clearArm,false)
+  assert.equal(first.state.attachments.referenceSide.armPose,armPose)
+  const repeated=await fit(first.state)
+  assert.ok(repeated.unchanged)
+  assert.equal(state.attachments.referenceSide.armPose,armPose)
+})
+
 test('full body fold guard checks triangles beyond the facial vertex range',()=>{
   const a=25000,t=[a,a+1,a+2]
   const p=new Float32Array((a+3)*3)
@@ -205,4 +219,18 @@ test('the archive preserves the style and proportions independently of sculpt, a
   for(const bad of [{unknown:1},{head:900},{waist:NaN},{arm:'10'},[]]){
     assert.throws(()=>normalizeProject({...s,detail:{proportions:bad}}),/invalid (body proportion|project value)/i)
   }
+})
+
+test('Before uses the saved frame when a reset drawing has paper margins',async()=>{
+  const item={x:0,y:0,height:2}
+  const state=project('asian')
+  state.attachments={referenceFront:item}
+  const front=view('Front',item)
+  const saved=drawingView(ctx.body,{angle:'Front',key:'referenceFront',item:()=>item},drawing('Front'),2,origin,true)
+  const expected=saved.score(ctx.fitIdentity(false,state))
+  const result=await fitDrawing(ctx,state,[front],false,()=>{})
+  assert.ok(result.state,result.error??result.unchanged)
+  close(result.info.before[0],expected)
+  assert.deepEqual(result.placements[0][1],placement)
+  assert.deepEqual(item,{x:0,y:0,height:2})
 })
