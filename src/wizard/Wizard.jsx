@@ -1,13 +1,31 @@
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
-import {Activity,useEffect,useRef,useState,useSyncExternalStore} from 'react'
+import {Activity,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react'
 import {Pause,Play,Plus,Workflow,X} from 'lucide-react'
 import {Graph} from './Graph.jsx'
 import {Setup} from './Setup.jsx'
 import {approveViews,compareExisting,dispatch,downloadScan,imageUrl,newWizard,openWizard,snapshot,subscribe} from './controller.js'
 import {wizardInstructions} from './handoff.js'
-import {workflowLabel} from './status.js'
+import {nodePhase,reportLifetime,workflowLabel} from './status.js'
 import './wizard.css'
+
+// One clock for the header, navigation, cards and wires. Sleep until the
+// earliest report expires, even when there are no new wizard events.
+function usePhases(state){
+  const [tick,recheck]=useState(0)
+  const phase=useMemo(()=>{
+    const now=Date.now()
+    return Object.fromEntries(Object.values(state.nodes).map(n=>[n.id,nodePhase(state,n,now)]))
+  },[state,tick])
+  useEffect(()=>{
+    const reports=Object.values(state.nodes).filter(n=>phase[n.id]==='working'&&!n.job)
+    if(!reports.length)return
+    const expires=Math.min(...reports.map(n=>n.reportedAt))+reportLifetime
+    const timer=setTimeout(()=>recheck(value=>value+1),Math.max(0,expires-Date.now()))
+    return ()=>clearTimeout(timer)
+  },[phase,state])
+  return phase
+}
 
 function Wizard({ctx,close}){
   const state=useSyncExternalStore(subscribe,snapshot)
@@ -53,7 +71,8 @@ function Wizard({ctx,close}){
   }
   const props={state,busy,act,imageUrl,downloadScan,notify}
   const complete=state.nodes.result.status==='approved'
-  const label=workflowLabel(state)
+  const phase=usePhases(state)
+  const label=workflowLabel(state,phase)
   const reviews=state.paused?[]:Object.values(state.nodes).filter(node=>node.status==='review')
   const reviewing=reviews[0]
   const reviewLabel=reviewing&&({previews:'Review 10 views',ideation:'Review portrait',result:'Review character'}[reviewing.id]||'Review '+reviewing.title)
@@ -91,7 +110,7 @@ function Wizard({ctx,close}){
     </header>
     <Setup key={'setup'+state.id} {...props} assistant={ctx.assistant} handoff={handoff} onSettings={ctx.preferences}
       allowGeneration={state.allowGeneration} setAllowGeneration={enabled=>submit({type:'generation',enabled})}/>
-    <Graph key={state.id} navigation={navigation} {...props}/>
+    <Graph key={state.id} navigation={navigation} phase={phase} {...props}/>
     {message&&<button className="hw-notice" role="status" onClick={()=>setMessage('')}>{message}<X size={14}/></button>}
   </>
 }

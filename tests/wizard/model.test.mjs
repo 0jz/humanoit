@@ -1,5 +1,5 @@
 import test from 'node:test'
-import {nodePhase} from '../../src/wizard/status.js'
+import {nodePhase,reportLifetime,workflowLabel} from '../../src/wizard/status.js'
 import assert from 'node:assert/strict'
 import {createWizard,isFittingBranch,previewsComplete,previewSlots,reduceWizard,restoreBranchDecisions} from '../../src/wizard/model.js'
 
@@ -188,7 +188,9 @@ test('wardrobe gates final fitting and only the user can approve the final image
   assert.throws(()=>send('remove','head'),/apparel/)
   send('remove',boots)
   assert.equal(n(boots),undefined)
-  assert.equal(n(coat).status,'done')
+  assert.equal(n(coat).status,'review')
+  assert.throws(()=>progress('clothing','review'),/approval of each garment/)
+  send('approve',coat,{reviewImage:n(coat).outputs['review-sheet']})
   assert.equal(n('assembly').status,'locked')
   progress('clothing','done')
   for(const id of ['body','head','hair','clothing']){
@@ -205,7 +207,7 @@ test('wardrobe gates final fitting and only the user can approve the final image
   send('approve','result')
   assert.equal(n('result').status,'approved')
   const hat=add('Hat')
-  assert.equal(n(coat).status,'done')
+  assert.equal(n(coat).status,'approved')
   assert.equal(n('clothing').status,'ready')
   assert.equal(n('result').status,'locked')
   assert.deepEqual(n('result').outputs,{})
@@ -215,6 +217,69 @@ test('wardrobe gates final fitting and only the user can approve the final image
   assert.equal(n(hat).outputs.view,'garment')
   send('restart','clothing')
   assert.deepEqual(n(hat).outputs,{})
+})
+
+test('makers can deliver separately and a rejected piece reopens only its dependants',()=>{
+  const {send,n,fit,add,progress}=session()
+  fit()
+  const dress=add('Dress'),apron=add('Apron')
+  const approve=id=>send('approve',id,{reviewImage:n(id).outputs['review-sheet']})
+  progress(apron,'working')
+  progress(dress,'review')
+  assert.equal(n(apron).status,'working')
+  approve(dress)
+  assert.throws(()=>send('progress',apron,{status:'review'}),/fresh/)
+  assert.throws(()=>progress('clothing','review'),/approval of each garment/)
+  progress(apron,'review')
+  const first=n(apron).outputs['review-sheet']
+  assert.throws(()=>send('approve',apron,{reviewImage:'old'}),/comparison changed/)
+  approve(apron)
+  for(const id of ['head','body','hair','clothing']){
+    progress(id,'review')
+    approve(id)
+  }
+  assert.equal(n('assembly').status,'ready')
+  send('message',apron,{text:'Raise the bow'})
+  send('reject',apron,{reviewImage:first})
+  assert.equal(n(dress).status,'approved')
+  assert.equal(n('clothing').status,'ready')
+  assert.equal(n('clothing').outputs['review-sheet'],undefined)
+  assert.equal(n('assembly').status,'locked')
+  assert.equal(n('hair').status,'approved')
+  assert.throws(()=>send('progress',apron,{status:'review',images:[first]}),/fresh/)
+  progress(apron,'review')
+  assert.notEqual(n(apron).outputs['review-sheet'],first)
+  assert.equal(n(apron).messages.at(-1).text,'Raise the bow')
+  approve(apron)
+  progress('clothing','review')
+  assert.equal(n('assembly').status,'locked')
+  approve('clothing')
+  assert.equal(n('assembly').status,'ready')
+})
+
+test('a returned specialist, an overdue report and a running job have distinct activity',()=>{
+  const {state,fit,send,n,add}=session()
+  fit()
+  const id=add('Apron'),now=Date.now()
+  const agents=[{id:'maker',name:'Maker'}]
+  send('progress',id,{time:now,agents,summary:'Fitting'})
+  const phase=elapsed=>nodePhase(state(),n(id),now+elapsed)
+  assert.equal(phase(0),'working')
+  send('message',id,{time:now+reportLifetime,text:'Is it ready?'})
+  assert.equal(phase(reportLifetime),'inactive')
+  assert.equal(n(id).status,'working')
+  assert.equal(nodePhase(state(),{...n(id),reportedAt:undefined}),'inactive')
+  send('progress',id,{agents:[],summary:'Waiting for the dress'})
+  assert.equal(phase(0),'queued')
+  assert.equal(workflowLabel(state()),'1 waiting')
+  assert.equal(nodePhase(state(),{...n(id),job:'fit'}),'working')
+  const saved=structuredClone(state())
+  assert.equal(nodePhase(saved,saved.nodes[id]),'queued')
+  send('progress',id,{time:now,agents,summary:'Checking the tie'})
+  assert.equal(phase(0),'working')
+  assert.equal(workflowLabel(state()),'1 in progress')
+  send('progress',id,{agents:[],status:'review',images:['candidate']})
+  assert.equal(phase(reportLifetime*2),'review')
 })
 
 test('node and global pauses preserve the previous stage while accepting user feedback',()=>{
@@ -301,7 +366,7 @@ test('each fit needs its own approval and one click rejects an earlier comment w
   for(const id of ['head','body','clothing'])send('approve',id,{reviewImage:n(id).outputs['review-sheet']})
   assert.equal(n('assembly').status,'locked')
   progress('hair','working')
-  assert.equal(nodePhase(state(),n('hair')),'working')
+  assert.equal(nodePhase(state(),n('hair'),n('hair').reportedAt),'working')
   progress('hair','review')
   assert.equal(n('hair').decision,undefined)
   assert.throws(()=>send('approve','hair',{reviewImage:old}),/changed/)
@@ -345,4 +410,31 @@ test('old unapproved fits can be reviewed without erasing an in-progress assembl
   for(const id of branches)send('approve',id,{reviewImage:n(id).outputs['review-sheet']})
   assert.equal(n('assembly').status,'working')
   assert.equal(n('assembly').outputs.front,'other')
+})
+
+test('legacy garments need review only when their outfit still lacks a decision',()=>{
+  const {fit,n,state,add,send,progress}=session()
+  fit()
+  const old=add('Boots')
+  n(old).status='done'
+  n(old).outputs.front='candidate'
+  const accepted=structuredClone(state())
+  accepted.nodes.clothing.status='approved'
+  assert.equal(restoreBranchDecisions(accepted),false)
+  assert.equal(accepted.nodes[old].status,'done')
+  assert.equal(restoreBranchDecisions(state()),true)
+  assert.equal(restoreBranchDecisions(state()),false)
+  assert.equal(n(old).status,'review')
+  assert.ok(n(old).legacyReview)
+  assert.equal(n(old).outputs.front,'candidate')
+  assert.throws(()=>progress('clothing','review'),/approval of each garment/)
+  send('compare',old,{images:['garment']})
+  send('approve',old,{reviewImage:'garment'})
+  progress('clothing','review')
+  send('pause','clothing')
+  send('reject',old,{reviewImage:'garment'})
+  assert.equal(n('clothing').status,'paused')
+  send('resume','clothing')
+  assert.equal(n('clothing').status,'ready')
+  assert.throws(()=>progress('clothing','review'),/approval of each garment/)
 })

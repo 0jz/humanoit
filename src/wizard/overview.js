@@ -43,8 +43,9 @@ export function overviewContent(nodes,node,pieces){
       const count=rows.filter(complete).length
       if(rows.length>4)rows.sort((a,b)=>Number(complete(a))-Number(complete(b)))
       return {kind:'garments',caption:count+'/'+rows.length,
-        rows:rows.slice(0,4).map(row=>({...row,image:captures(row)[0]?.id}))}
+        rows:rows.slice(0,4).map(row=>({...row,image:row.outputs['fit-preview']||row.outputs['review-sheet']||captures(row)[0]?.id}))}
     }
+    if(id.startsWith('apparel-'))return gallery(captures(node))
     if(id==='head'){
       const face=['triptych','eyes','lips','scan-view'].filter(slot=>outputs[slot])
       if(face.length)return gallery(face.map(slot=>image(slot,outputs[slot])))

@@ -1,7 +1,7 @@
 import {memo,useLayoutEffect,useMemo,useRef,useState} from 'react'
 import {ChevronRight,Maximize,Minus,Plus} from 'lucide-react'
 import {NodeCard,NodeOverview} from './NodeCard.jsx'
-import {nodePhase,phases} from './status.js'
+import {phases} from './status.js'
 import {height,layout,pitch,width} from './graph-layout.js'
 import './graph.css'
 
@@ -45,7 +45,7 @@ const Contents=memo(function Contents({plan,overview,phase,...props}){
     </svg>
     {plan.cards.map(({id,x,y,inputs,outputs})=><div key={id} className="hw-graph-card" data-node={id} data-phase={phase[id]}
       style={{left:x,top:y,width,height,'--hw-wire':phases[phase[id]].color}}>
-      <NodeCard {...props} node={nodes[id]}/>
+      <NodeCard {...props} node={nodes[id]} phase={phase[id]}/>
       {overview&&<NodeOverview state={props.state} pieces={plan.pieces} node={nodes[id]} phase={phase[id]} imageUrl={props.imageUrl}/>}
       {phase[id]==='working'&&<WorkingEdge/>}
       <Ports links={inputs} input phase={phase}/>
@@ -71,7 +71,7 @@ function frame(plan,size,id){
 export function Graph(props){
   const {nodes}=props.state
   const plan=useMemo(()=>layout(nodes),[nodes])
-  const phase=useMemo(()=>Object.fromEntries(Object.values(nodes).map(node=>[node.id,nodePhase(props.state,node)])),[props.state])
+  const {phase}=props
   const viewport=useRef(null),drag=useRef(null)
   const [size,resize]=useState({w:0,h:0})
   const [focus,jump]=useState(()=>initialNode(nodes))

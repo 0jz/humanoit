@@ -109,6 +109,9 @@ test('next step follows the current grants and the handoff leads with the surfac
   assert.match(text,/face-front.*fitted bald front.*face-side.*fitted bald left profile/)
   assert.match(text,/fit-preview/)
   assert.match(text,/all four are approved/)
+  assert.match(text,/status:"review".*each garment/)
+  assert.match(text,/one specialist responsible for each fit/)
+  assert.match(text,/agents:\[\].*waiting|agents:\[\].*wait and next action/)
   assert.match(text,/review-sheet/)
 })
 

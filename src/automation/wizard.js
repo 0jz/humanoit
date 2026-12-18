@@ -2,6 +2,7 @@ import {CommandError} from './errors.js'
 import {hairStep} from './hair-guidance.js'
 import {headStep} from '../wizard/head.js'
 import {fitReferences,isFittingBranch} from '../wizard/model.js'
+import {workActivity} from '../wizard/status.js'
 import {maxEncoded} from './wizard-protocol.js'
 
 // One bounded upload per capture grant, discarded with the paired session.
@@ -43,9 +44,14 @@ export async function dispatchWizard(command,ctx,name,args,options){
     // Hints are computed on read. Never change the saved workflow when masking a grant.
     const nodes=files?{...result.state.nodes}:Object.fromEntries(
       Object.entries(result.state.nodes).map(([id,{scanFile,scanId,...node}])=>[id,node]))
+    const now=Date.now()
     for(const id of Object.keys(nodes)){
       const referenceViews=fitReferences(nodes,id)
       if(referenceViews)nodes[id]={...nodes[id],referenceViews}
+      if(nodes[id].status==='working'){
+        const activity=workActivity(nodes[id],now)
+        nodes[id]={...nodes[id],activity,agents:activity==='working'?nodes[id].agents:[]}
+      }
     }
     const hair=hairStep(result.state,files)
     if(hair)nodes.hair={...nodes.hair,nextStep:hair}
@@ -64,7 +70,7 @@ export async function dispatchWizard(command,ctx,name,args,options){
   // request matched views without renegotiating tools or sending image data.
   if(slot==='fit-preview'){
     if(!isFittingBranch(nodeId)||!capture||args.chunk)
-      throw new CommandError('Use fit-preview with capture:{} on Body, Head, Hair or Clothing.')
+      throw new CommandError('Use fit-preview with capture:{} on Body, Head, Hair, Clothing or an apparel item.')
     return command('humanoit_wizard_update',{wizardId,revision,event:{type:'fitPreview',nodeId}},signal)
   }
   const legacyTriptych=slot==='comparison'&&nodeId==='head'&&capture?.angle==='triptych'&&capture.focus==='head'

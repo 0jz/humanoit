@@ -15,10 +15,14 @@ const titles={
 }
 export const fitSources=Object.freeze({body:'body',head:'face',hair:'hair',clothing:'dressed'})
 const branches=Object.keys(fitSources)
-export const isFittingBranch=id=>branches.includes(id)
+const piece=id=>/^apparel-\d+$/.test(id)
+// A piece has its own decision, but uses the dressed reference pair. Only
+// the four top-level branches join at Assembly.
+export const captureBranchId=id=>piece(id)?'clothing':id
+export const isFittingBranch=id=>branches.includes(captureBranchId(id))
 export function fitReferences(nodes,id){
   if(!isFittingBranch(id)||!finished(nodes.previews))return
-  const prefix=fitSources[id],{outputs}=nodes.previews
+  const prefix=fitSources[captureBranchId(id)],{outputs}=nodes.previews
   const front=outputs[prefix+'-front'],side=outputs[prefix+'-side']
   if(front&&side)return {front,side}
 }
@@ -29,8 +33,9 @@ const identifier=/^[a-zA-Z0-9_-]{1,80}$/
 const requiresApproval=id=>['ideation','previews','result'].includes(id)
 // Restored workflows may have used "done" for previews before user review
 // was required. Preserve ongoing fits. New progress events cannot do this.
-const finished=node=>node.status==='approved'||node.status==='done'&&!isFittingBranch(node.id)
-const piece=id=>id.startsWith('apparel-')
+// Historic pieces in an already approved outfit retain their completion.
+// A new "done" request for any fit goes through isBranchReview instead.
+const finished=node=>node.status==='approved'||node.status==='done'&&!branches.includes(node.id)
 
 function createNode(id,title){
   return {id,title,status:id==='ideation'?'ready':'locked',summary:'',agents:[],messages:[],outputs:{}}
@@ -100,8 +105,10 @@ export function restoreBranchDecisions({nodes}){
   // A legacy completion is not an artist decision. Hold existing final
   // work intact until the four decisions arrive, including any sign-off.
   let changed=false
-  for(const id of branches){
-    const node=nodes[id]
+  for(const node of Object.values(nodes)){
+    if(!isFittingBranch(node.id))continue
+    // Leave historic outfits that the artist already accepted intact.
+    if(piece(node.id)&&nodes.clothing.status==='approved'&&node.status==='done')continue
     if(node.status==='review'&&!node.outputs['review-sheet']&&!node.legacyReview){
       node.legacyReview=true
       changed=true
@@ -158,7 +165,7 @@ function requireEvidence(nodes,node,tripo){
     check(!missing.length,'Missing preview images: '+missing.join(', ')+'.')
   }
   if(node.id==='clothing')
-    check(Object.values(nodes).every(n=>!piece(n.id)||finished(n)),'Finish each garment first.')
+    check(Object.values(nodes).every(n=>!piece(n.id)||finished(n)),'Wait for user approval of each garment first.')
   if(node.id==='result'){
     check(Object.keys(node.outputs).length,'Publish a final image first.')
     check(!node.rejectedOutputs,'Publish the revised final image before review.')
@@ -242,6 +249,7 @@ export function reduceWizard(state,event){
     checkSubmission(state,event)
     check(fitReferences(nodes,node.id)&&images.length===1,'Compare the approved front and left views first.')
     node.outputs={...node.outputs,'fit-preview':images[0]}
+    node.reportedAt=event.time??Date.now()
     return next
   }
   if(type==='compare'){
@@ -262,8 +270,25 @@ export function reduceWizard(state,event){
         node.status='ready'
         node.summary='Rejected. Read the latest feedback and submit a revised comparison.'
         delete node.legacyReview
+        if(piece(node.id)){
+          const outfit=nodes.clothing
+          // A previously presented outfit includes the rejected piece.
+          // Preserve the other makers' results, chat and any user pause.
+          const key=outfit.status==='paused'?'resumeStatus':'status'
+          if(['review','approved','done'].includes(outfit[key])){
+            outfit[key]='ready'
+            outfit.summary='Recheck the outfit after the revised '+node.title+'.'
+            outfit.agents=[]
+            delete outfit.legacyReview
+          }
+          if(outfit.outputs['review-sheet']||outfit.outputs['fit-preview']){
+            const {'review-sheet':sheet,'fit-preview':preview,...outputs}=outfit.outputs
+            outfit.outputs={...outputs,'previous-outfit':preview||sheet}
+          }
+        }
         holdFinal(nodes,true)
       }else{
+        if(node.id==='clothing')requireEvidence(nodes,node,state.tripo)
         check(node.legacyReview||node.outputs['review-sheet'],'Review the comparison first.')
         node.status='approved'
         delete node.legacyReview
@@ -322,8 +347,13 @@ export function reduceWizard(state,event){
       const status=isBranchReview(event)?'review':event.status??'working'
       check(['working','review','done','error'].includes(status),'Invalid progress status.')
       if(!isBranchReview(event)&&(status==='review'||status==='done'))requireEvidence(nodes,node,state.tripo)
-      if(event.agents!==undefined)node.agents=roster(event.agents)
+      node.agents=roster(event.agents??[])
       if(event.summary!==undefined)node.summary=field(event.summary)
+      // An explicit empty roster hands this step back while it waits.
+      // Older coordinators can still report a working step without a roster.
+      if(status==='working'&&event.agents?.length===0)node.waiting=true
+      else delete node.waiting
+      node.reportedAt=event.time??Date.now()
       node.status=status
       unlock(nodes)
       break
@@ -338,6 +368,7 @@ export function reduceWizard(state,event){
       check(images.length===1,'Choose one output image.')
       node.outputs={...node.outputs,[slot]:images[0]}
       node.status='working'
+      node.reportedAt=event.time??Date.now()
       if(node.rejectedOutputs&&!Object.values(node.rejectedOutputs).includes(images[0]))delete node.rejectedOutputs
       if(node.id==='previews'){
         // A paired provider job may still be replacing its second view.

@@ -26,6 +26,11 @@ test('the stdio service advertises the complete wizard schema and process guide'
   assert.match(contents[0].text,/humanoit_head_overview/)
   assert.match(contents[0].text,/"slot":"fit-preview","capture":\{\}/)
   assert.match(contents[0].text,/face-front.*face-side/)
+  assert.match(contents[0].text,/"nodeId":"apparel-23","status":"review","agents":\[\]/)
+  assert.match(contents[0].text,/specialist owns fitting, corrections, matched captures and delivery/)
+  const guide=await client.readResource({uri:'humanoit://guide'})
+  for(const text of [contents[0].text,guide.contents[0].text])
+    assert.match(text,/Reserve `done` for Assembly only/)
   const {resources}=await client.listResources()
   for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait']){
     const uri='humanoit://'+name
@@ -80,6 +85,29 @@ test('a poll strips internal fields and hides scan storage without mutating live
   assert.equal(state.nodes.body.scanId,scanId)
 })
 
+test('a poll distinguishes blocked and silent makers without rewriting saved work',async()=>{
+  const state={...createWizard(),id:wizardId,revision,started:true}
+  const agents=[{id:'tailor',name:'Tailor',tokens:null,summary:'Sewing'}]
+  const id='apparel-6'
+  const piece=state.nodes[id]={...state.nodes.clothing,id,status:'working',agents,reportedAt:1}
+  const command=async()=>({id:wizardId,revision,state})
+  const read=async()=>{
+    const result=await dispatchWizard(command,{},poll,{wizardId},opts)
+    return commands[poll].outputSchema.parse(result).state.nodes[id]
+  }
+  const silent=await read()
+  assert.equal(silent.activity,'inactive')
+  assert.equal(silent.status,'working')
+  assert.deepEqual(silent.agents,[])
+  assert.equal(piece.agents,agents)
+  piece.waiting=true
+  assert.equal((await read()).activity,'queued')
+  delete piece.waiting
+  piece.reportedAt=Date.now()
+  assert.deepEqual((await read()).agents,agents)
+  assert.equal((await read()).activity,'working')
+})
+
 test('fit-preview requests go through the local two-angle capture only',async()=>{
   const writes=[]
   const command=async(name,args)=>{
@@ -94,8 +122,9 @@ test('fit-preview requests go through the local two-angle capture only',async()=
   await assert.rejects(call({nodeId:'head',slot:'comparison',chunk}),/fit-preview/)
   await assert.rejects(call({nodeId:'result',capture:{}}),/Body/)
   await assert.rejects(call({revision:revision-1,capture:{}}),/changed/)
-  for(const nodeId of ['body','head','hair','clothing'])await call({nodeId,capture:{}})
-  assert.deepEqual(writes,['body','head','hair','clothing'].map(nodeId=>({type:'fitPreview',nodeId})))
+  const fits=['body','head','hair','clothing','apparel-7']
+  for(const nodeId of fits)await call({nodeId,capture:{}})
+  assert.deepEqual(writes,fits.map(nodeId=>({type:'fitPreview',nodeId})))
 })
 
 test('partial uploads stay bound to one grant, target and revision and commit only when complete',async()=>{

@@ -23,7 +23,7 @@ const stages={
   result:[UserRoundCheck,'Review the assembled character and approve the final fit.']
 }
 const badges={
-  locked:LockKeyhole,ready:Play,handoff:Copy,copied:Check,waiting:Clock,
+  locked:LockKeyhole,ready:Play,handoff:Copy,copied:Check,waiting:Clock,queued:Clock,inactive:Clock,
   working:LoaderCircle,review:Eye,rejected:CircleX,approved:CircleCheck,done:CircleCheck,paused:Pause,error:CircleAlert
 }
 const sets=[['body','Body'],['dressed','Dressed'],['face','Bald head'],['hair','With hair']]
@@ -157,12 +157,14 @@ function Guide({copied}){
   </div>
 }
 
-function Activity({node}){
-  const count=node.agents.length
+function Activity({node,phase}){
+  const count=phase==='working'?node.agents.length:0
+  const label=phase==='inactive'&&node.reportedAt?'Last report '+clock.format(node.reportedAt):
+    phase==='queued'?'Next step':phase==='working'?'Progress':'Last report'
   return <details className="hw-activity">
     <summary>
       <ChevronRight size={14}/>
-      <strong>{count?count+(count===1?' agent':' agents'):'Progress'}</strong>
+      <strong>{count?count+(count===1?' agent':' agents'):label}</strong>
       {node.summary&&<span title={node.summary}>{node.summary}</span>}
     </summary>
     {node.summary&&<p>{node.summary}</p>}
@@ -312,10 +314,9 @@ export function NodeOverview({state,pieces,node,imageUrl,phase=node.status}){
   </div>
 }
 
-export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan}){
+export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan,phase=nodePhase(state,node)}){
   const {id,status,title,outputs}=node
   const [Icon,description]=stages[id]||[Shirt,'Fit this piece on the dressed character.']
-  const phase=nodePhase(state,node)
   const BadgeIcon=badges[phase]
   const [viewer,setViewer]=useState(null)
   const [reject,setReject]=useState(false)
@@ -323,7 +324,7 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan}){
   const active=state.started&&!state.paused
   const initial=id==='ideation'&&!state.started
   const fitting=isFittingBranch(id)
-  const reviewingFit=active&&fitting&&(status==='review'||status==='done')
+  const reviewingFit=active&&fitting&&status==='review'
   const preview=fitting&&!reviewingFit&&outputs['fit-preview']
   const sheet=preview||fitting&&outputs['review-sheet']
   const review=status==='review'&&active&&!fitting
@@ -426,14 +427,14 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan}){
                 <summary><ChevronRight size={14}/>Details{slots.length>0&&' and images'}</summary>
                 {details}
               </details>:details}
-              {hasActivity&&<Activity node={node}/>}
+              {hasActivity&&<Activity node={node} phase={phase}/>}
             </div>
             <Conversation node={node} thumbnail={thumbnail} state={state}/>
           </>}
       </div>
       {state.started&&<div className="hw-card-controls">
         {reviewingFit&&<FitDecision title={title} busy={busy} decide={action}/>}
-        {active&&fitting&&status==='approved'&&<div className="hw-card-decision hw-fit-reopen">
+        {active&&fitting&&(status==='approved'||status==='done')&&<div className="hw-card-decision hw-fit-reopen">
           <button type="button" className="hw-card-btn" disabled={busy} onClick={()=>action('reject')}>Request changes</button>
         </div>}
         {reviewPreviews&&!reject&&<p className="hw-review-note">{state.tripo?'Approval starts one paid Tripo head scan with your paired assistant.':'Approval unlocks Body, Head, Hair and Clothing.'}</p>}

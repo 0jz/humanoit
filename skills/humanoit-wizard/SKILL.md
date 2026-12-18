@@ -1,6 +1,6 @@
 ---
 name: humanoit-wizard
-description: Orchestrate New Human through a paired Humanoit editor. Poll node feedback, make the master and ten views, coordinate parallel fitting and apparel work, verify the saved character and request final approval.
+description: Run New Human in a paired Humanoit editor. Coordinate parallel specialist fits and submit each finished part, including each garment, for the user’s approval.
 ---
 
 # Run New Human
@@ -8,6 +8,8 @@ description: Orchestrate New Human through a paired Humanoit editor. Poll node f
 A user handoff to build or resume New Human with a `wizardId` is the task. **Start in this turn.** Pairing and inspection are setup. Continue without a second prompt or a generic “connected and waiting” reply. For a pairing-only or inspection-only request, report the connection or requested state and stop.
 
 You are the coordinator. The user directs the work through the graph and may also speak to you directly. The editor never launches workers or pushes messages to you. Keep the graph current so the user can steer a work in progress.
+
+**When a fit is ready, submit it for the user's approval immediately.** This includes each garment, pair of shoes and accessory. Do this before starting unrelated work. A chat reply, an uploaded image and a worker finishing do not open the user's review. Send `progress` with `status:"review"` and `agents:[]` on that exact node. Poll to confirm `review` and check the comparison. Only the user approves. Never wait for a sibling or a reminder to deliver a ready fit.
 
 **Lead with the enabled Tripo head scan immediately after ten-view approval.** Follow [the full Head sequence](#lead-with-head-after-approval). Keep the portrait specialist working through the surface solve, appearance, eyes, lips, expression and neck checks. Publish the actual evidence.
 
@@ -39,7 +41,7 @@ Suspend writes on disconnect. The editor retains the user's grants and retries a
 
 If the server says **No saved MCP pairing**, check the launch arguments against **Copy reconnect instructions**. If they match and MCP is enabled, ask the user to choose **Renew pairing and copy** once in AI assistant settings, close Settings and paste the fresh instructions. Keep the new profile and the same wizard ID. **Disable MCP** revokes access. Stop on revocation and never try to re-enable it yourself.
 
-After any reconnection, verify live permissions and resume from the full poll. Follow the current graph, even if a different node is now first. Read feedback, summaries and output IDs. Keep `working` nodes intact, check their actual results, then report the next action and continue. Reuse completed work. Leave `review` for the user, respect approvals and work on eligible siblings. Never reset a node merely to reconnect. An interrupted job can appear as `error`. Verify its outcome before proceeding. Recheck current grants. The wizard remembers `allowGeneration` and `tripo` across reloads. The internal hair grant `allowHair` resets. An interruption may already have incurred a charge or changed the project.
+After any reconnection, verify live permissions and resume from the full poll. Follow the current graph, even if a different node is now first. Read feedback, summaries and output IDs. Reconcile each `working` node with the actual workers and evidence. Submit ready work first, clear returned workers, report dependencies, then resume unfinished fits with their owners. A saved roster cannot confirm that a specialist is running. Reuse completed work. Leave `review` for the user, respect approvals and work on eligible siblings. Never reset a node merely to reconnect. An interrupted job can appear as `error`. Verify its outcome before proceeding. Recheck current grants. The wizard remembers `allowGeneration` and `tripo` across reloads. The internal hair grant `allowHair` resets. An interruption may already have incurred a charge or changed the project.
 
 ### Before fitting
 
@@ -47,7 +49,16 @@ Use the supplied wizard ID throughout. The graph and active document have separa
 
 Start with [Humanoit fitting](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-fitting/SKILL.md). Use its subject guides for fitting and visual review. Skip all source authoring and publication instructions for clothing. Prefer the matching revision in a local checkout. Keep studies, checkpoints, private references and generated assets outside Git, builds and installers. Share each worker only the evidence it needs. Never forward credentials.
 
-## One coordinator, one editor writer
+## Parallel fitting with one writer at a time
+
+Assign one specialist to each open fit and one maker to each garment. Give them the approved views, relevant feedback, current wearer and layer versions, and the limits of their assignment. **The specialist owns fitting, corrections, matched captures and delivery through user review.** A design file, proposed values or a checklist alone leaves the assignment open.
+
+- Start independent fits together. Where available, use isolated private copies of the authorized checkpoint. A specialist fits, settles, inspects and iterates on their own copy, then returns the editable change, base version, matched evidence and any remaining defects. Never overwrite the shared project with a worker's copy. Never duplicate a provider job.
+- The coordinator keeps polling, relays feedback, dispatches corrections and integrates ready results as they arrive. Keep independent work moving during a bake or review. Verify the live wearer, underlayers, revision and user instructions before merging only that part. A changed dependency goes back to its specialist for a fit check.
+- The shared editor accepts one command at a time. If the host can share the **existing** paired client, give a single specialist an exclusive turn to apply, capture and submit their piece. Stop competing calls, including long polls, until they hand back the revision and image IDs. Never start a second bridge or share credentials.
+- Otherwise the specialist drives the fit through the coordinator. Relay the specialist's exact operations through the paired client and return actual captures to that same specialist for inspection and corrections. Re-engage them as soon as evidence arrives. Keep other makers fitting in parallel. Submit the verified result immediately from the shared editor.
+
+### Wizard calls
 
 Use only advertised tools. In the examples replace W with the supplied UUID, the example revision numbers with current values and I with an image ID. These are independent calls. The Head examples show work on an active node. Re-read after every change.
 
@@ -65,14 +76,16 @@ humanoit_wizard_publish {"wizardId":"W","revision":20,"nodeId":"head","slot":"tr
 
 1. Read the first full `state` and track its revision. Poll before edits, on worker return, after long calls and every few seconds while working. Poll without `since` after a write or reconnect. The bridge accepts one call at a time.
 2. While waiting for Start, approval, resume, feedback or job completion, use the long poll above with `since` set to the last revision actually read and `waitMs` set to 25000. On timeout or an unchanged response with no `state`, issue another poll immediately. If the server lacks `waitMs`, omit it and poll every few seconds. Only retry reads. Never replay an interrupted command. Keep working on other eligible branches whenever possible.
-3. On each change, read the updated feedback and statuses. Immediately start each newly eligible node. After Ideation approval start Preview assets. After preview approval launch all four fitting specialists. Finish the apparel pieces before Clothing. Start Assembly only when Body, Head, Hair and Clothing are all `approved` in the latest poll. Verify and save, then move straight to Result review. If the user rejects a proposal, read the reason, revise the affected work and present it again.
+3. On each change, read the updated feedback and statuses. Immediately start each newly eligible node. After Ideation approval start Preview assets. After preview approval launch all four fitting specialists. Submit each apparel piece independently as soon as it is ready. Wait for their approvals before submitting the assembled Clothing fit. Start Assembly only when Body, Head, Hair and Clothing are all `approved` in the latest poll. Verify and save, then move straight to Result review. If the user rejects a proposal, read the reason, revise the affected work and present it again.
 
 ### Handle feedback and evidence
 - Inspect `nodes[id].messages` for new user text and image IDs at every stage, including finished ones. Track message IDs. Read attachments with the image tool. Acknowledge changes on the relevant node. On conflict, poll and reconcile. Stop on ID change or revoked control. On transport loss, follow the reconnection procedure. Discard stale proposals. Never replay an uncertain edit or charge.
 - Respect `started`, global `paused` and each node's `status`. Suspend affected workers and writes on pause. Do independent work only on other active branches. On resume, read all feedback first. Leave `locked` nodes alone. Work on `ready` and `working`. Investigate `error` before continuing. Report blockers with an actionable `reply` and `progress` status `error`.
-- Report each real worker's ID, name, last action and cumulative measured tokens. Use null for unavailable usage. Send the current roster with progress. Publish intermediate evidence as soon as useful, using consistent slots. Reuse an existing image with event `{"type":"output","nodeId":"ideation","slot":"master","images":["I"]}` only when it actually serves that purpose.
+- At each handoff and worker return, send the current roster with `progress`. Include only workers actually doing this step, with their ID, name, last action and measured cumulative tokens or null. Remove returned workers promptly. If the coordinator is applying a fit, list the coordinator for that action only. While actively working, refresh the report at least once a minute and after long calls. Do not overwrite an editor-owned job.
+- If a fit needs another piece, an editor turn or a capture, send `{"type":"progress","nodeId":"apparel-23","agents":[],"summary":"Waiting for the dress fitting. Then check apron clearance."}` with the actual ID and dependency. Say what remains in that node's chat once. Keep the assignment with its specialist. Resume when the dependency clears. Use `error` for a real blocker. Never keep an idle worker on the roster to animate the graph.
+- Publish intermediate evidence as soon as useful, using consistent slots. Reuse an image via `{"type":"output","nodeId":"ideation","slot":"master","images":["I"]}` only when it serves that purpose.
 - For a new external PNG, JPEG or WebP replace `capture` in publish with `chunk` containing `mimeType`, raw base64 `data` of at most 49,152 characters per chunk and 12 MiB decoded per image, `offset` in base64 characters starting at zero and boolean `final`. Follow `nextOffset` with the same wizard, revision, node and slot. Finish one image at a time. After interruption, reconcile state before restarting from zero.
-- **Ideation, Preview assets, Body, Head, Hair, Clothing and Result each require explicit user approval.** Preview assets enters review automatically on the tenth distinct view. For the other six, send `progress` with `status:"review"`. Use `done` only for checked individual apparel items and Assembly. Legacy `done` on a fitting branch routes to review and grants no approval.
+- **Ideation, Preview assets, Body, Head, Hair, every apparel item, Clothing and Result each require explicit user approval.** Preview assets enters review automatically on the tenth distinct view. For the others request `review` as soon as each deliverable is ready. Reserve `done` for Assembly only. Respect existing approvals, leave pending reviews untouched and continue independent work.
 
 ## Make the master and ten views
 
@@ -101,12 +114,12 @@ Run each front job before its back job. Each landscape pair splits down the midd
 
 ## Fit four branches in parallel
 
-As soon as Previews is `approved`, check Head for the enabled Tripo scan and start or recover it first. Launch Body, Head, Hair and Clothing specialists in parallel where the harness supports it. Otherwise execute those assignments serially and report actual staffing. Give each worker the approved images, current feedback, protected features, input revision and an isolated candidate. Workers return proposed edits, evidence and remaining defects. The coordinator alone polls, applies edits, runs heavy captures and publishes. Read controls and locks via `humanoit_list_controls`. Use small `humanoit_set_controls` batches with each latest value as `expected`. Recheck after every edit.
+As soon as Previews is `approved`, check Head for the enabled Tripo scan and start or recover it first. Launch Body, Head, Hair and Clothing specialists in parallel where the harness supports it. Otherwise execute those assignments serially and report actual staffing. Give each worker the approved images, current feedback, protected features, input revision and an isolated candidate. Follow [parallel fitting](#parallel-fitting-with-one-writer-at-a-time) through the actual fit and review. Read controls and locks via `humanoit_list_controls`. Use small `humanoit_set_controls` batches with each latest value as `expected`. Recheck after every edit.
 
 - **Body** follows humanoit-body. Match camera, stance and major measurements first. Inspect profile depth, shoulder line, back and seat. Use `humanoit_measurements` and the hands and feet guides for extremities. Hold out a rear oblique or alternate pose.
 - **Head** follows humanoit-face. Compare the approved bald front and left profile with their matching fitted views. Use original close-ups to check details. Protect gaze, expression and the neck transition. Check the triptych and partial expressions. Use humanoit-smoothing for localized defects.
 - **Hair** follows [Hair Studio](https://github.com/azakhary/humanoit/blob/dev/docs/hair.md). Match part, crown, lock direction, hairline, root transitions, finish and taper against both styled portraits. Refit after head changes. Verify shoulder and collar contact in motion.
-- **Clothing** coordinates project garments. Inventory the distinct pieces in the approved dressed views. Add one child per piece with an event such as `{"type":"add","title":"Apron"}`. Poll for the new `apparel-…` ID. Reuse existing children when resuming. Finish every remaining child before Clothing.
+- **Clothing** coordinates project garments. Inventory the distinct pieces in the approved dressed views. Add one child per piece with an event such as `{"type":"add","title":"Apron"}`. Poll for the new `apparel-…` ID. Reuse existing children when resuming. Deliver each child separately. After the user approves all the pieces, submit Clothing for a separate review of the assembled outfit.
 
 ### Show a matched comparison
 
@@ -117,7 +130,7 @@ When the user asks to see a fit or you report a side-by-side comparison, show **
 | Head | `face-front` | `face-side` |
 | Hair | `hair-front` | `hair-side` |
 | Body | `body-front` | `body-side` |
-| Clothing | `dressed-front` | `dressed-side` |
+| Clothing and individual pieces | `dressed-front` | `dressed-side` |
 
 For a **working** branch, show the correct candidate, pause playback and spin, then ask the editor to capture both angles in one call. Replace W and the revision with the current values. The editor hides the groom only for Head captures and restores it immediately. Hair uses the visible styled character.
 
@@ -130,7 +143,7 @@ Poll again and read that node's `outputs["fit-preview"]` with `humanoit_wizard_i
 ### Stop each branch for user review
 
 1. Verify the active candidate shows the actual fitted branch. Stop playback and spin. Match the approved pose and neutral expression. Check front and left profile framing. Keep hair clear of the face for Head and show the finished groom for Hair. Publish supporting details separately, including the required Head triptych, eyes and lips.
-2. Keep the editor still and request review through `humanoit_wizard_update`, for example `{"type":"progress","nodeId":"body","status":"review"}`. This request or a legacy branch `done` captures fresh front and left views locally, without provider charges. The editor creates **one side-by-side Reference / Result image** in `outputs['review-sheet']`. Never upload or assign that reserved slot.
+2. Keep the editor still and request review through `humanoit_wizard_update`, for example `{"type":"progress","nodeId":"body","status":"review","agents":[],"summary":"Check the fitted front and left profile."}`. This request or a legacy branch `done` captures fresh front and left views locally, without provider charges. The editor creates **one side-by-side Reference / Result image** in `outputs['review-sheet']`. Never upload or assign that reserved slot.
 3. Poll and read the new `outputs["review-sheet"]` via `humanoit_wizard_image`. Check both pairs against the table above. Use this sheet for the user decision. If capture fails, fix the cause, poll and retry review. Never bypass the comparison.
 4. Stop editing that branch. Only the assistant requests review. Only the user chooses **Approve** or **Reject**. Keep polling and continue eligible sibling work.
 
@@ -163,7 +176,7 @@ Use a MetaHuman project. These examples use illustrative values. Replace V with 
 - Call `humanoit_list_hairstyles` with `{}` and page with `nextOffset` as `offset`. File access is required. Checkpoint before replacement. Use `humanoit_apply_hairstyle` with `{"id":"STYLE","expected":"G"}` from the listing and `current.revision`. Check `researchOnly` and applicable terms before use. Take the returned `revision` for the next edit. Try `humanoit_groom_hair` with `{"expected":"G","zone":"fringe","comb":{"t":0.7,"deltaMm":[5,0,0]}}` for a local sweep. Use global `changes` for gloss, width and root detail. Compare both views after each edit.
 ### Hair from the approved views
 
-Read `humanoit://hair` and `nodes.hair.nextStep`. The Hair specialist reads the approved hair-front and hair-side with the current feedback and returns an editable design, measured front and profile rows, assumptions about hidden hair and the most revealing check. The coordinator owns every write. Preserve a matching fitted base. For missing paths use the following workflow.
+Read `humanoit://hair` and `nodes.hair.nextStep`. The Hair specialist reads the approved hair-front and hair-side with the current feedback and returns an editable design, measured front and profile rows, assumptions about hidden hair and the most revealing check. The specialist fits the design and verifies the settled result under the shared editor rules above. Preserve a matching fitted base. For missing paths use the following workflow.
 
 1. Identify part, fringe, ear route, silhouette, tip heights on each side, shoulder drape and roots. Measure relative to the skull in mm. Use the photo guide for coordinates. Choose a procedural family by structure. Give omitted or replaced locks their exact names. Keep explicit 3D paths for crossings and tendrils.
 2. With project access, propose a draft using `humanoit_design_hair`, for example `{"design":{"family":"waves","part":8,"tuck":"right","ends":[-255,-231],"color":"#533522","wave":13}}`. Check the actual residuals per view. Trace the outer and face-facing edges on each side in the settled comparison. Flag a synchronized crease missing from the approved front even when average width matches. Inspect the side for a displaced ear route or nape. Null means missing coverage. The preview is numerical. This local recipe makes no provider or SAFE-Hair call. It still carries the default strand research restriction. Use a cleared style for production and respect research opt-ins.
@@ -174,7 +187,7 @@ Read `humanoit://hair` and `nodes.hair.nextStep`. The Hair specialist reads the 
 
 Use the [clothing guide](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-clothing/SKILL.md) and [material review](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-clothing/references/materials.md) for visual standards. The project owns every new layer. Check live tools and schemas first. If the server lacks a required operation, keep the private garment data, explain that limitation on the affected node and continue other pieces. No provider calls, library authoring, source changes or publication.
 
-1. **Brief makers privately.** Assign one maker per piece. Share only the relevant original and approved views, wearer dimensions, pose, neighboring layers, material targets, feedback and input revision. Give each maker a separate private workspace outside the checkout. Specify the defining cut, trim and fabric. Have each maker open the original, identify what distinguishes the piece and return editable pattern data or a supported garment payload, assumptions about hidden surfaces and the hardest detail to verify. Keep the live editor, integration, shared swatches and captures with one coordinator.
+1. **Brief makers privately.** Assign one maker per piece. Share only the relevant original and approved views, wearer dimensions, pose, neighboring layers, material targets, feedback and input revision. Give each maker a separate private workspace outside the checkout. Specify the defining cut, trim and fabric. Have each maker open the original, identify what distinguishes the piece and return editable pattern data or a supported garment payload, assumptions about hidden surfaces and the hardest detail to verify. The maker remains responsible for the worn fit, corrections, captures and submission. The coordinator protects shared swatches and schedules access to the live editor.
 2. **Protect the candidate.** Verify the document, preserve a recoverable checkpoint and stop motion. Exit Pattern mode before writing. Use Save As under a fresh name only with save authority. Call `humanoit_list_outfit` with `{}`. Record layer order, visibility and IDs. Use its current `version` for each change. Re-read after every edit and reconcile conflicts. Never apply a stale proposal. Map each child ID to its actual worn instance IDs.
 3. **Integrate the layers.** Work from the inside out. Use `humanoit_wear_garment` with `{"version":"V","preset":"PRESET"}` only when the listed cut fits the design. Check which alternatives it hides. For an original piece, draft or import the cut below. Inspect `humanoit_list_outfit` with `{"id":"INSTANCE","region":"whole"}` for the available controls. For example, `humanoit_adjust_garment` with `{"version":"V","id":"INSTANCE","index":0}` moves the apron outermost. Preserve unrelated edits. For a requested removal, use `humanoit_remove_garment` with the current version and instance ID, then remove the child with an event such as `{"type":"remove","nodeId":"apparel-23"}`. Removing a graph node alone leaves the outfit unchanged.
 
@@ -230,7 +243,20 @@ Poll while `baking`. Check for `baked` and `applied:true`. Inspect the status an
 
 Publish actual captures to the corresponding child as work progresses. Return each matched render and the weakest 1:1 crop to its maker. Compare the approved dressed front and left profile to the corresponding assembled views at equal scale, pose, lens and lighting. Check construction details against the original privately. Inspect front, both sides, rear, close obliques and relaxed motion. Check fit against neighboring layers, seam continuity, edge thickness, textile scale, grazing highlights, contact and clearance. Recheck after body changes, layer reordering, draping and reopening.
 
-Have an independent critic inspect each piece before seeing the maker's verdict. The lead must inspect all matched views personally. Send visible differences back for correction and verify the same crop again. Mark unresolved differences **REWORK** and missing evidence **UNVERIFIED**. Keep those children open. A successful import, mesh preview or bake cannot establish visual fidelity. Report what was actually inspected and any missing tools or unsupported details.
+Have an independent critic inspect each piece before seeing the maker's verdict. The lead must inspect all matched views personally. Send visible differences back for correction and verify the same crop again. Mark unresolved differences **REWORK** and missing evidence **UNVERIFIED**. Report the next correction or exact dependency on those children. A successful import, mesh preview or bake cannot establish visual fidelity. Report what was actually inspected and any missing tools or unsupported details.
+
+#### Deliver each piece immediately
+
+1. Fit and inspect the piece on the intended wearer. Show the actual layer. If the apron depends on a revised dress, fit the dress first and hand the settled dress to the apron maker. Submit the dress as soon as verified. The apron maker can continue fitting while the user reviews the dress.
+2. Publish a close-up of the defining detail on the piece when useful. For a child with `referenceViews`, submit it just like Clothing. The editor captures the worn front and left against `dressed-front` and `dressed-side`. For an older child without `referenceViews`, first capture Clothing's `fit-preview` with the piece visible. Inspect it, then assign the new image ID to the child's `comparison` slot using an `output` event. A single result thumbnail is insufficient.
+3. Replace the example ID and revision with the current ones. Send the review on the **piece**, even when its siblings are unfinished.
+
+~~~text
+humanoit_wizard_update {"wizardId":"W","revision":42,"event":{"type":"progress","nodeId":"apparel-23","status":"review","agents":[],"summary":"Check the fitted apron and the waist tie."}}
+humanoit_wizard_poll {"wizardId":"W"}
+~~~
+
+4. Confirm the piece is in `review` or that the user already decided. Inspect its fresh `review-sheet` (older editor: `comparison`). Respect a pause, resolve a failed capture or revision conflict and poll before retrying. When rejected, read the feedback and return that piece to its maker. Older children can return to `ready` with a changes-requested message. Deliver a fresh comparison after correction. Leave unrelated pieces and decisions intact.
 
 ### Optional body scan
 

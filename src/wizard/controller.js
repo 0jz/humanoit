@@ -1,6 +1,6 @@
 import {CommandError} from '../automation/errors.js'
 import {projectStore} from '../app/project-catalog.js'
-import {checkSubmission,createWizard,fitReferences,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
+import {captureBranchId,checkSubmission,createWizard,fitReferences,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
 import {loadWizard,saveWizard} from './storage.js'
 import {generate,generationPlan} from './generation.js'
 import {checkHeadOrder} from './head.js'
@@ -204,9 +204,10 @@ async function submitComparison(ctx,event,options){
     import('../automation/review-capture.js'),import('./comparison.js')
   ])
   check()
-  const result=await captureBranch(ctx,nodeId,options)
+  const target=captureBranchId(nodeId)
+  const result=await captureBranch(ctx,target,options)
   check()
-  const file=await comparisonSheet({nodeId,reference,result,signal})
+  const file=await comparisonSheet({nodeId:target,reference,result,signal})
   const added=new Map()
   const next=await attach(state,{...event,files:[file]},added)
   check()

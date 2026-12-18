@@ -45,6 +45,7 @@ const event=z.discriminatedUnion('type',[
 const node=z.object({
   id:nodeId,title,status:z.enum(['locked','ready','working','error','paused','review','approved','done']),
   summary,agents:z.array(agent),outputs:z.record(z.string(),imageId),
+  activity:z.enum(['working','queued','inactive']).optional(),reportedAt:z.number().optional(),
   messages:z.array(z.object({
     id:z.string(),role:z.string(),text,images:z.array(imageId),time:z.number()
   })),
@@ -79,11 +80,11 @@ export const commands={
     outputSchema:z.strictObject({imageId,image:z.strictObject({mimeType,data:z.string().min(1).max(maxEncoded)})}),readOnly:true
   },
   humanoit_wizard_update:{
-    description:'Write progress, chat, output slots or apparel changes, restart a branch, fitPhotos for body or a photo-only head, fitPortrait for a frontal skin, complexion, brows, eyes, lighting or lips pass, retainHead to decline a measured mesh fit with a reason, fitHair for opted-in local SAFE-Hair research, or request an authorized paid generation or scan. The tenth preview triggers user review. Send review for Body, Head, Hair and Clothing with the fitted character visible. The editor captures the front and left beside their references. Only the artist approves. A rejected decision means revise from the latest feedback and request review again. Never send done for ideation, previews or result. Use the latest revision. Poll on conflict. Requires control and capture. Scan also requires project files.',
+    description:'Write progress, chat, output slots or apparel changes, restart a branch, fitPhotos for body or a photo-only head, fitPortrait for a frontal skin, complexion, brows, eyes, lighting or lips pass, retainHead to decline a measured mesh fit with a reason, fitHair for opted-in local SAFE-Hair research, or request an authorized paid generation or scan. The tenth preview triggers user review. Immediately submit each fitted part, including every garment, with status review and agents:[] while visible. Submit Clothing after all pieces are approved. Use done only for Assembly. Remove returned workers. For a dependency send progress with agents:[] and a waiting summary. The editor captures the front and left beside their references. Only the artist approves. A rejected decision means revise from the latest feedback and request review again. Use the latest revision. Poll on conflict. Requires control and capture. Scan also requires project files.',
     inputSchema:z.strictObject({...edit,event}),outputSchema:receipt
   },
   humanoit_wizard_publish:{
-    description:'For a fitting comparison use slot "fit-preview" and capture:{} on Body, Head, Hair or Clothing. The editor pairs the approved Preview assets with fresh front and left captures, keeping the node in progress. For Head use face-front and face-side, never an original photo. Publish the separate three-angle Head render as "triptych". Other slots accept capture (humanoit_capture settings) or an external image chunk (max 49152 base64 characters, offset starts at 0, continue at nextOffset until final). Requires control and capture.',
+    description:'For a fitting comparison use slot "fit-preview" and capture:{} on Body, Head, Hair, Clothing or an apparel child with referenceViews. The editor pairs the approved Preview assets with fresh front and left captures, keeping the node in progress. For Head use face-front and face-side, never an original photo. Publish the separate three-angle Head render as "triptych". Other slots accept capture (humanoit_capture settings) or an external image chunk (max 49152 base64 characters, offset starts at 0, continue at nextOffset until final). Requires control and capture.',
     inputSchema:z.strictObject({...edit,nodeId,slot,capture:controls.humanoit_capture.inputSchema.optional(),chunk:chunk.optional()})
       .refine(args=>!!args.capture!==!!args.chunk,'Choose one capture or chunk.'),
     outputSchema:receipt.extend({nextOffset:z.int().positive().optional()})
