@@ -21,7 +21,8 @@ For a new fit start with [the first ten minutes](references/first-pass.md). It g
 | Evidence or symptom | First move |
 | --- | --- |
 | Standing figure, proportions or multiple body views | [Body](../humanoit-body/SKILL.md). Check front, profile and rear oblique together. |
-| Line art, mismatched turnaround poses, ink or hair rendering | [Anime](../humanoit-anime/SKILL.md). Separate drawing calibration, face rig and viewport fill. |
+| Hairstyle, hairline, part, lock direction, dye or hair motion | [Hair](../humanoit-hair/SKILL.md). Check overall size, silhouette and shoulder fall in front and profile before individual locks or finish. |
+| Line art, mismatched turnaround poses, ink or illustrated hair rendering | [Anime](../humanoit-anime/SKILL.md). Separate drawing calibration, face rig and viewport fill. |
 | Ambiguous depth, reconstruction or custom scan | [Tripo and scan fitting](../humanoit-tripo/SKILL.md). Choose the native target and check both directions. |
 | Portrait, gaze, lips, isolated head or neck join | [Face](../humanoit-face/SKILL.md). Check profile, underside and partial expressions early. |
 | Dent, harsh break, cheek or under-jaw shadow | [Smoothing](../humanoit-smoothing/SKILL.md). Isolate the caster, material and surface first. |

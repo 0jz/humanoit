@@ -33,7 +33,7 @@ Use **Settings** beside the fill picker. Change one factor per matched pair.
 | --- | --- |
 | Black jaw wedge, doubled lip or brow streak | Look steeply up and down. Lower **Line weight** while keeping **Inner lines** fixed. If the mark vanishes, inspect projected contour coverage. If the mouth still forms a V, inspect lip depth and jaw motion from below. |
 | Painted shadow on the skull or neck | With highlights and ink down, orbit under fixed light, then hold the camera and change **Light direction**. Broad shadows should track the key. Inspect the face mask at the temples and continuity across the jaw. Separate **Back shading** from measured relief. |
-| Clothing stays photographic or hair disappears | Restore the real outfit and groom early. Compare Anime → Realistic → Anime at fixed pose. Set **Fabric texture** to zero and check that print, lace holes and trim survive. Check grouped locks, glasses and hairline on head tilt. Gaps in both fills need a fit check using the [clothing skill](../humanoit-clothing/SKILL.md). |
+| Clothing stays photographic or hair disappears | Restore the real outfit and groom early. Compare Anime → Realistic → Anime at fixed pose. Set **Fabric texture** to zero and check that print, lace holes and trim survive. Check grouped locks, glasses and hairline on head tilt. For gaps in both fills check the underlying [groom](../humanoit-hair/SKILL.md) or [clothing](../humanoit-clothing/SKILL.md). |
 
 For renderer work, use the [shared material pass](../../docs/reference-fit.md#adding-a-pipeline). Preserve original materials and groom data. Test the comparison figure and freshly loaded items too.
 

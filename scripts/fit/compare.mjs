@@ -17,11 +17,15 @@ export function comparePixels({images=globalThis.fitImages,options={}}){
   if(images.length!==2||images.some(im=>im.width!==width||im.height!==height||im.data.length!==4*width*height))
     throw Error('Expected two RGBA images with identical dimensions. Register the views before comparison.')
   if(!options||typeof options!=='object'||Array.isArray(options))throw Error('Expected comparison options object.')
-  const {regions={full:[0,0,width,height]},mask,threshold=128,rows=[]}=options
-  if(Object.keys(options).some(k=>!['regions','mask','threshold','rows'].includes(k))||
+  const {regions={full:[0,0,width,height]},mask,threshold=128,rows=[],outline,flow=false,mass}=options
+  if(Object.keys(options).some(k=>!['regions','mask','threshold','rows','outline','flow','mass'].includes(k))||
     ![undefined,'alpha','light','dark'].includes(mask)||!(Number.isInteger(threshold)&&threshold>0&&threshold<=255)||
     !Array.isArray(rows)||rows.some(y=>!Number.isInteger(y)||y<0||y>=height)||(!mask&&rows.length))
     throw Error('Use mask alpha, light or dark with threshold 1–255 for scan rows. Rows must be image y coordinates.')
+  if(typeof flow!=='boolean')throw Error('Use true or false for flow.')
+  if(outline!==undefined&&(!mask||!outline||typeof outline!=='object'||Array.isArray(outline)||
+    Object.keys(outline).some(k=>!['run','crests'].includes(k))))
+    throw Error('Use outline with a mask and optional run and crests.')
   if(!regions||typeof regions!=='object'||Array.isArray(regions)||!Object.keys(regions).length)
     throw Error('Provide named regions as [x,y,width,height].')
   const luma=(d,i)=>(2126*d[i]+7152*d[i+1]+722*d[i+2])/10000 // sRGB code values, not linear light
@@ -35,6 +39,100 @@ export function comparePixels({images=globalThis.fitImages,options={}}){
       throw Error('Expected integer [x,y,width,height] for '+name)
     const [x,y,w,h]=rect
     if(x<0||y<0||w<=0||h<=0||x+w>width||y+h>height)throw Error('Outside image or empty region: '+name)
+    // Count occupied pixels on each axis. A lone flyaway should not set the
+    // size of the entire cut. Use the same support threshold for both masks.
+    function extent(d){
+      if(!mask||!Number.isInteger(mass)||mass<1||mass>Math.min(w,h))
+        throw Error('Use a mask and a positive integer mass within both region dimensions.')
+      const cols=new Uint32Array(w),lines=new Uint32Array(h)
+      for(let v=0;v<h;v++)for(let u=0;u<w;u++){
+        if(!foreground(d,4*((v+y)*width+x+u)))continue
+        cols[u]++;lines[v]++
+      }
+      const occupied=n=>n>=mass
+      const left=cols.findIndex(occupied),top=lines.findIndex(occupied)
+      if(left<0||top<0)return null
+      const right=cols.findLastIndex(occupied),bottom=lines.findLastIndex(occupied)
+      return {left:x+left,right:x+right,top:y+top,bottom:y+bottom,width:right-left+1,height:bottom-top+1}
+    }
+    // Scan down a clean mask. Reject a clipped top and isolated flyaways.
+    function upperEdge(){
+      const {run=3,crests}=outline
+      if(!Number.isInteger(run)||run<1||run>=h)throw Error('Invalid outline run for '+name)
+      if(crests!==undefined&&(!Array.isArray(crests)||crests.length!==4||crests.some((v,i)=>
+        !Number.isInteger(v)||v<x||v>=x+w||(i&&v<=crests[i-1]))))
+        throw Error('Expected four increasing inclusive crest bounds inside '+name)
+      function edge(d,col){
+        let count=0
+        for(let row=y;row<y+h;row++){
+          count=foreground(d,4*(row*width+col))?count+1:0
+          if(count===run){
+            const start=row-run+1
+            return start===y?null:start
+          }
+        }
+        return null
+      }
+      function measure(d){
+        const top=Array.from({length:w},(_,i)=>edge(d,x+i))
+        if(!crests)return {top}
+        const [a,b,c,e]=crests
+        if(top.slice(a-x,e-x+1).includes(null))return {top,shape:null}
+        function peak(lo,hi){
+          const ys=top.slice(lo-x,hi-x+1)
+          const row=ys.reduce((v,r)=>Math.min(v,r))
+          const first=ys.indexOf(row),last=ys.lastIndexOf(row)
+          // A minimum on a window boundary could be the flank of another peak.
+          if(!first||last===ys.length-1||ys.slice(first,last+1).some(v=>v!==row))return null
+          return {col:lo+(first+last)/2,row}
+        }
+        const left=peak(a,b),right=peak(c,e)
+        if(!left||!right)return {top,shape:null}
+        const spacing=right.col-left.col
+        let dip=0
+        for(let u=Math.ceil(left.col);u<=right.col;u++){
+          const chord=left.row+(right.row-left.row)*(u-left.col)/spacing
+          dip=Math.max(dip,top[u-x]-chord)
+        }
+        return {top,shape:{leftX:left.col,leftY:left.row,rightX:right.col,rightY:right.row,spacing,dip}}
+      }
+      const a=measure(reference.data),b=measure(render.data)
+      let columns=0,sum=0,worst=null
+      for(let i=0;i<w;i++){
+        const dy=difference(a.top[i],b.top[i])
+        if(dy===null)continue
+        columns++;sum+=Math.abs(dy)
+        if(!worst||Math.abs(dy)>Math.abs(worst.dy))worst={x:x+i,dy}
+      }
+      const result={columns,total:w,meanAbsolute:columns?sum/columns:null,worst}
+      if(crests)Object.assign(result,{reference:a.shape,render:b.shape,delta:a.shape&&b.shape?delta(a.shape,b.shape):null})
+      return result
+    }
+    // The strand axis is perpendicular to the dominant brightness gradient.
+    // Double angles so dark-on-light and light-on-dark locks vote together.
+    function comb(){
+      const A=reference.data,B=render.data
+      const tensor=()=>({xx:0,xy:0,yy:0})
+      const a=tensor(),b=tensor()
+      function add(t,d,i){
+        const dx=luma(d,i+4)-luma(d,i-4),dy=luma(d,i+4*width)-luma(d,i-4*width)
+        t.xx+=dx*dx;t.xy+=dx*dy;t.yy+=dy*dy
+      }
+      let samples=0
+      const common=i=>foreground(A,i)&&foreground(B,i)
+      for(let v=y+1;v<y+h-1;v++)for(let u=x+1;u<x+w-1;u++){
+        const i=4*(v*width+u)
+        if(!common(i)||!common(i-4)||!common(i+4)||!common(i-4*width)||!common(i+4*width))continue
+        samples++;add(a,A,i);add(b,B,i)
+      }
+      function axis({xx,xy,yy}){
+        const length=Math.hypot(yy-xx,2*xy)
+        return {degrees:length?(Math.atan2(-2*xy,yy-xx)*90/Math.PI+180)%180:null,
+          coherence:xx+yy?length/(xx+yy):null}
+      }
+      const ref=axis(a),actual=axis(b),d=difference(ref.degrees,actual.degrees)
+      return {samples,reference:ref,render:actual,deltaDegrees:d===null?null:(d+270)%180-90}
+    }
     function profile(){
       const bins=new Uint32Array(256),rgb=[0,0,0]
       const bands=Array.from({length:4},()=>({n:0,Y:0,rg:0}))
@@ -71,12 +169,15 @@ export function comparePixels({images=globalThis.fitImages,options={}}){
         if(right!==null&&u>right+1)gaps.push(u-right-1)
         right=u
       }
-      return {left,right,width:left===null?0:right-left+1,gaps}
+      const result={left,right,width:left===null?0:right-left+1,gaps}
+      if(mass!==undefined)result.filled=result.width-gaps.reduce((sum,n)=>sum+n,0)
+      return result
     }
     function scan(row){
       const a=span(reference.data,row),b=span(render.data,row)
       return {row,reference:a,render:b,delta:{left:difference(a.left,b.left),right:difference(a.right,b.right),
-        width:b.width-a.width,gaps:a.gaps.length===b.gaps.length?a.gaps.map((g,i)=>b.gaps[i]-g):null}}
+        width:b.width-a.width,...(mass!==undefined?{filled:b.filled-a.filled}:{}),
+        gaps:a.gaps.length===b.gaps.length?a.gaps.map((g,i)=>b.gaps[i]-g):null}}
     }
     const a=profile(),b=profile()
     let common=0,union=0
@@ -91,6 +192,12 @@ export function comparePixels({images=globalThis.fitImages,options={}}){
     const ref=a.stats(),actual=b.stats()
     const report={common,reference:ref,render:actual,delta:common?delta(ref,actual):null}
     if(mask)Object.assign(report,{union,iou:union?common/union:null,rows:rows.filter(row=>row>=y&&row<y+h).map(scan)})
+    if(mass!==undefined){
+      const ref=extent(reference.data),actual=extent(render.data)
+      report.mass={reference:ref,render:actual,delta:ref&&actual?delta(ref,actual):null}
+    }
+    if(outline)report.outline=upperEdge()
+    if(flow)report.flow=comb()
     return [name,report]
   }
   return {width,height,regions:Object.fromEntries(Object.entries(regions).map(region))}

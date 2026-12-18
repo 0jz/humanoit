@@ -1,6 +1,6 @@
 # Working on Humanoit
 
-For character likeness, fitting and visual review, start with [Humanoit fitting](skills/humanoit-fitting/SKILL.md). Follow the relevant guide for [body](skills/humanoit-body/SKILL.md), [face](skills/humanoit-face/SKILL.md), [smoothing](skills/humanoit-smoothing/SKILL.md), [hands](skills/humanoit-hands/SKILL.md), [feet](skills/humanoit-feet/SKILL.md), [anime](skills/humanoit-anime/SKILL.md) or [Tripo and scans](skills/humanoit-tripo/SKILL.md). Keep study files private.
+For character likeness, fitting and visual review, start with [Humanoit fitting](skills/humanoit-fitting/SKILL.md). Follow the relevant guide for [body](skills/humanoit-body/SKILL.md), [face](skills/humanoit-face/SKILL.md), [hair](skills/humanoit-hair/SKILL.md), [smoothing](skills/humanoit-smoothing/SKILL.md), [hands](skills/humanoit-hands/SKILL.md), [feet](skills/humanoit-feet/SKILL.md), [anime](skills/humanoit-anime/SKILL.md) or [Tripo and scans](skills/humanoit-tripo/SKILL.md). Keep study files private.
 
 Read the [Humanoit clothing skill](skills/humanoit-clothing/SKILL.md) before assigning, creating, fitting, matching, reviewing or packaging Clothing Library garments, shoes or accessories. Makers, reviewers and the lead all apply its visual acceptance criteria.
 
