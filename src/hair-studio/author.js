@@ -31,9 +31,10 @@ function parse(recipe){
     rows.push(lock)
   }
   for(const item of locks){
-    fields(item,['name','mirror','points','width','depth','weight','stagger','rootLength','tint','pin'])
-    const {points,width=18,depth=7,weight=width,stagger=8,rootLength=0,tint=0,pin=0}=item
+    fields(item,['name','mirror','points','width','depth','weight','stagger','rootLength','tint','pin','variation'])
+    const {points,width=18,depth=7,weight=width,stagger=8,variation=0,rootLength=0,tint=0,pin=0}=item
     check(between(width,1,100)&&between(depth,1,60)&&between(weight,.01,1000),'invalid lock width, depth or weight.')
+    check(between(variation,0,1),'variation must be between 0 and 1.')
     check(between(stagger,0,40)&&between(rootLength,0,120)&&between(tint,0,1)&&between(pin,0,1),'invalid stagger, root length, tint or pin.')
     check(Array.isArray(points)&&between(points.length,2,64),'use 2–64 points per lock.')
     const path=points.map(p=>{
@@ -43,7 +44,7 @@ function parse(recipe){
     const root=path[0]
     check(between(root.length(),50,150)&&root.y>=-90,'start each path near the scalp, relative to its center in mm.')
     for(let i=1;i<path.length;i++)check(path[i].distanceTo(path[i-1])>=1,'consecutive points must be at least 1 mm apart.')
-    const lock={name:item.name,path,width,depth,weight,stagger,rootLength,tint,pin}
+    const lock={name:item.name,path,width,depth,weight,stagger,variation,rootLength,tint,pin}
     add(lock)
     if(item.mirror!==undefined)add({...lock,name:item.mirror,path:path.map(p=>new Vector3(-p.x,p.y,p.z))})
   }
@@ -78,16 +79,27 @@ function frames(path){
 // resulting rays to the actual scalp and settles each path on the outfit.
 function writeFiber(out,start,lock,stations,a,b,phase,rng){
   const micro=TAU*rng(),tip=(2*rng()-1)*Math.min(lock.stagger,stations[0].length*.12)
+  // Keep the original root distribution and random sequence. Neighbours
+  // share the guide phase, but each follower has its own bend and release.
+  const v=lock.variation,frequency=5+micro*1.55
+  const loose=Math.max(0,(Math.sin(micro*17+phase)-.98)*50)
   const p=new Vector3(),shift=new Vector3()
   for(let j=0;j<N;j++){
     const {center,tangent,axis,normal,u,length}=stations[j]
-    const taper=1-.78*smooth(.60,1,u)
+    const taper=1-(.78-.47*v)*smooth(.60,1,u)
     const free=smooth(0,.25,u)*Math.min(1,length/150)
     const drift=.08*free*Math.sin(9*u+phase)
     const noise=.02*free*Math.sin(21*u+micro)
     p.copy(center).addScaledVector(axis,lock.width*(a*taper+drift+noise))
       .addScaledVector(normal,lock.depth*(b*taper+.1*free*Math.cos(12*u+phase)-noise))
       .addScaledVector(tangent,tip*smooth(.55,1,u))
+    if(v&&j){
+      const strength=v*smooth(0,.12,u)*Math.min(1,length/140)
+      const lift=strength*(1.45+loose*11+2.8*smooth(.58,1,u))
+      p.addScaledVector(axis,lift*Math.sin(frequency*u+micro))
+        .addScaledVector(normal,lift*Math.sin(phase+micro*4+u*8))
+        .addScaledVector(normal,strength*2.1*Math.cos(13*u+phase))
+    }
     if(!j){
       const r=Math.hypot(p.x/84,p.y/111,p.z/105)
       check(r>.1,'root spread crosses the center of the scalp.')

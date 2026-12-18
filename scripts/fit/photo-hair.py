@@ -10,13 +10,21 @@ from mediapipe.tasks import python
 from mediapipe.tasks.python import vision
 from PIL import Image, ImageOps
 
+from hair_contours import compare_contours, suggest_cheek
 
-def measure(photo, face_model, segment_model, triptych=False):
+
+def measure(photo, face_model, segment_model, view=None):
     with Image.open(photo) as source:
         if source.width * source.height > 32_000_000:
             raise ValueError("Crop to a portrait under 32 MP.")
         source = ImageOps.exif_transpose(source).convert("RGB")
-        if triptych:
+        if view in ("approved", "fitted"):
+            # Hair fit-preview front panels, see src/wizard/comparison.js.
+            if source.size != (2400, 2400):
+                raise ValueError("Use the original 2400 x 2400 Hair fit-preview sheet.")
+            left = 40 if view == "approved" else 1208
+            source = source.crop((left, 100, left+1152, 1100))
+        elif view == "triptych":
             if source.width != 3*source.height:
                 raise ValueError("Expected three square preview tiles in one row.")
             source = source.crop((0, 0, source.height, source.height))
@@ -55,6 +63,21 @@ def measure(photo, face_model, segment_model, triptych=False):
             a, b = np.percentile(stripe, [2, 98]).round().astype(int)
             if a < -20 and b > 20:
                 front.append([level, int(a), int(b)])
+    # Keep dense face-level measurements separate from the sparse design.
+    # One side can be occluded even when the other has a continuous edge.
+    contours = {}
+    for name, sign in (("left", -1), ("right", 1)):
+        inner, outer = {}, {}
+        for level in range(50, -101, -10):
+            stripe = sign*x[mask & (abs(y-level) < 4) & (sign*x > 0)]
+            if len(stripe) > 10:
+                a, b = np.percentile(stripe, [2, 98])
+                if b > 20:
+                    outer[level] = float(b)
+                if a > 20:
+                    inner[level] = float(a)
+        contours[name+"Inner"] = inner
+        contours[name+"Outer"] = outer
     tips = []
     for side in [-1, 1]:
         visible = y[mask & (x*side > 23)]
@@ -79,7 +102,7 @@ def measure(photo, face_model, segment_model, triptych=False):
         print("Warning: cropped hair. Correct ends and outline manually.")
     # Inspect segmentation on the source before trusting the lower contours.
     rgb[mask] = .6*rgb[mask]+.4*np.array([0, 240, 195])
-    return spec, Image.fromarray(rgb)
+    return spec, Image.fromarray(rgb), contours
 
 
 def review(target, observed, design):
@@ -117,18 +140,31 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     for arg in ("photo", "face_model", "hair_model", "output"):
         cli.add_argument(arg, type=Path)
-    cli.add_argument("--review", type=Path, nargs=2, metavar=("DESIGN", "TRIPTYCH"),
-                     help="Measure a settled preview, then suggest a new design without applying it.")
+    modes = cli.add_mutually_exclusive_group()
+    modes.add_argument("--wizard", type=Path, metavar="DESIGN",
+                       help="Use the Hair fit-preview sheet in place of the photo. Compare its front pair.")
+    modes.add_argument("--review", type=Path, nargs=2, metavar=("DESIGN", "TRIPTYCH"),
+                       help="Measure a settled preview, then suggest a new design without applying it.")
     args = cli.parse_args()
     if any((p/".git").exists() for p in args.output.resolve().parents):
         cli.error("Keep studies outside Git.")
-    spec, overlay = measure(args.photo, args.face_model, args.hair_model)
+    spec, overlay, target = measure(args.photo, args.face_model, args.hair_model,
+                                    "approved" if args.wizard else None)
     os.umask(0o077)
     args.output.mkdir(mode=0o700)
-    if args.review:
-        design, views = args.review
-        observed, result = measure(views, args.face_model, args.hair_model, triptych=True)
+    if args.review or args.wizard:
+        design, views = args.review or (args.wizard, args.photo)
+        observed, result, actual = measure(views, args.face_model, args.hair_model,
+                                           "fitted" if args.wizard else "triptych")
         report, spec = review(spec, observed, json.loads(design.read_text()))
+        report.update(compare_contours(target, actual))
+        cheek = suggest_cheek(spec, report["contours"])
+        if cheek is not None:
+            spec["cheek"] = cheek
+        if report["missing"] or report["extra"]:
+            report["warnings"].append("Outline coverage differs. Check the crown and ends.")
+        for warning in report["warnings"]:
+            print("Check:", warning)
         (args.output/"review.json").write_text(json.dumps(report, indent=2)+"\n")
         result.save(args.output/"settled-mask.png")
         print("Shared rows:", report["sharedRows"], "mean edge error (estimated mm):", report["meanEdgeMm"])

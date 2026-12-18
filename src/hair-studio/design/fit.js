@@ -29,14 +29,51 @@ function summary(rows){
   return {meanMm:round(loss(rows)),uncovered:rows.filter(r=>r[1]===null||r[2]===null).length,
     rows:rows.map(row=>row.map(v=>v===null?v:round(v)))}
 }
-function fitAxis(locks,rows,axis,fixed){
+// A wall of hair must not turn sharply in unison at the bottom of a
+// constrained band. Project the proposed edit onto smooth *changes* in
+// slope along each descending lock. Keep intentional waves in the source.
+function smoothEdits(paths,axis,prior,straight){
+  for(const {points:p,name} of paths){
+    const freeFall=straight&&!/ (tuck|fringe) /.test(name)
+    const n=p.length
+    for(let pass=0;pass<18;pass++){
+      for(let k=1;k<n-1;k++){
+        const i=pass%2?k:n-1-k
+        const a=p[i-1],b=p[i],c=p[i+1],u=a[1]-b[1],v=b[1]-c[1]
+        if(u<3||v<3)continue
+        const side=Math.sign(b[axis])
+        const chord=(x,y)=>(x*v+y*u)/(u+v)
+        const target=chord(a[axis],c[axis])
+        const original=chord(prior.get(a),prior.get(c))-prior.get(b)
+        const correction=target-b[axis]-original
+        // Convert the allowed slope change to an offset from this chord.
+        const allowance=.036*u*v/(u+v)
+        let shift=correction-Math.max(-allowance,Math.min(allowance,correction))
+        if(freeFall&&Math.abs(b[axis])>30&&b[1]<76&&b[1]>-105){
+          // A smooth outward curve can follow the head. A local inward
+          // turn in a straight fall needs much stronger correction.
+          const pinch=side*(target-b[axis])
+          shift=side*(pinch>0?pinch:pinch*.055)*(1-smooth(38,76,b[1]))
+        }
+        b[axis]+=.8*shift
+      }
+    }
+  }
+}
+function fitAxis(locks,rows,axis,fixed,straight=false){
   const before=errors(locks,rows,axis)
   let current=before
   if(rows.length){
     // Smooth local changes over neighbouring stations. Keep the other view
     // invariant, preserve root points and never move explicit custom paths.
-    const movable=locks.filter(l=>!fixed.has(l.name)).flatMap(l=>l.points.slice(1))
-    const original=movable.map(p=>p[axis])
+    const paths=locks.filter(l=>!fixed.has(l.name))
+    const prior=new Map(paths.flatMap(l=>l.points.map(p=>[p,p[axis]])))
+    const movable=paths.flatMap(l=>l.points.slice(1))
+    const release=new Map()
+    if(straight)for(const {points} of paths){
+      const end=points.at(-1)[1]
+      for(const p of points)release.set(p,.14+.86*smooth(0,55,p[1]-end))
+    }
     for(let pass=0;pass<8;pass++){
       const prev=movable.map(p=>p[axis])
       for(let i=0;i<movable.length;i++){
@@ -47,11 +84,15 @@ function fitAxis(locks,rows,axis,fixed){
           const w=Math.exp(-(((y-p[1])/36)**2))
           shift+=w*(v<0?l:r);total+=w
         }
-        const k=smooth(30,88,Math.abs(v))*(1-smooth(80,115,p[1]))
-        const delta=v-original[i]-.78*k*shift/(.08+total)
-        const lower=p[1]>-80?-10:-34
-        p[axis]=original[i]+Math.sign(v)*Math.max(lower,Math.min(36,delta*Math.sign(v)))
+        // Front strands near the face have little influence on the outer edge.
+        const inner=straight?smooth(50,84,p[2])*(1-smooth(5,60,p[1])):0
+        const k=(1-.94*inner)*smooth(30,88,Math.abs(v))*(1-smooth(90,116,p[1]))
+        const delta=v-prior.get(p)-.78*k*shift/(.08+total)
+        const lower=-10-24*smooth(48,118,-p[1])
+        const extent=release.get(p)??1
+        p[axis]=prior.get(p)+Math.sign(v)*Math.max(lower*extent,Math.min(36*extent,delta*Math.sign(v)))
       }
+      smoothEdits(paths,axis,prior,straight)
       const next=errors(locks,rows,axis)
       if(loss(next)>=loss(current)){
         movable.forEach((p,i)=>{p[axis]=prev[i]})
@@ -69,7 +110,19 @@ export function designHair(input){
   const base=library(spec)
   if(omit.some(k=>!base.some(l=>l.name===k)))throw Error('Unknown omitted lock. Inspect the group list first.')
   const locks=base.filter(l=>!omit.includes(l.name)&&!fixed.has(l.name)).concat(custom)
-  const front=fitAxis(locks,spec.front??[],0,fixed)
+  const straight=['bob','straight'].includes(spec.family)&&(spec.wave??1)<=4
+  // Deform the inner sweep before fitting, so the slope constraint
+  // also applies to adjustments suggested by the settled photo review.
+  if(spec.cheek){
+    for(const lock of locks){
+      if(fixed.has(lock.name)||!/(frame|side|support|detail)/.test(lock.name))continue
+      for(const p of lock.points.slice(1)){
+        const weight=smooth(25,70,p[2])*(1-smooth(78,98,Math.abs(p[0])))
+        p[0]+=Math.sign(p[0])*spec.cheek*weight*smooth(-47,34,-p[1])*(1-smooth(33,110,-p[1]))
+      }
+    }
+  }
+  const front=fitAxis(locks,spec.front??[],0,fixed,straight)
   const profile=fitAxis(locks,spec.profile??[],2,fixed)
   return {recipe:{name,seed,color,rootColor,accent,version:1,locks},front,profile}
 }

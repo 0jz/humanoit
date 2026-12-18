@@ -10,7 +10,7 @@ const applied=z.strictObject({revision:token,groups,researchOnly:z.boolean(),vis
 const limit=(min,max)=>z.number().min(min).max(max)
 export const commands={
   humanoit_design_hair:{
-    description:'Propose a new editable cut from a design, no project edit. Read humanoit://hair first. Use scalp-relative mm from approved portraits. Returns a single-use proposal, lock names and estimated signed edge errors before settling. No row means unmeasured. Requires project access.',
+    description:'Propose a new editable cut from a design, no project edit. Read humanoit://hair first. Use scalp-relative mm from approved portraits. Returns a single-use proposal, lock names and estimated signed edge errors before settling. No row means unmeasured. After settling check both edges on each side for extra bends. Use cheek for face clearance. Requires project access.',
     inputSchema:z.strictObject({design:designSchema}),
     outputSchema:z.strictObject({proposal:token,groups,front:fit,profile:fit,researchOnly:z.literal(true)}),readOnly:true
   },

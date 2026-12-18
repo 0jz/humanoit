@@ -6,6 +6,7 @@ const mm=z.number().min(-850).max(850)
 const title=z.string().min(1).max(64).regex(/^[^\x00-\x1f\x7f]+$/)
 const row=z.tuple([mm,mm,mm]).refine(([,a,b])=>b>a)
 const path=z.strictObject({
+  variation:z.number().min(0).max(1).optional(),
   name:title,points:z.array(z.tuple([mm,mm,mm])).min(2).max(64),
   width:z.number().min(1).max(100),depth:z.number().min(1).max(60),
   weight:z.number().min(.01).max(1000).optional(),rootLength:z.number().min(0).max(120).optional(),
@@ -13,6 +14,7 @@ const path=z.strictObject({
 })
 export const designSchema=z.strictObject({
   family:z.enum(families),name:title.optional(),seed:z.int().min(0).max(4294967295).optional(),
+  variation:z.number().min(0).max(1).optional(),
   part:z.number().min(-48).max(48).optional().describe('Part X in mm, positive to viewer right.'),
   fringe:z.enum(['open','curtain','wispy','blunt']).optional(),
   tuck:z.enum(['none','left','right','both']).optional().describe('Ear exposed in the front image.'),
@@ -24,6 +26,7 @@ export const designSchema=z.strictObject({
   rootLength:z.number().min(0).max(100).optional(),gloss:z.number().min(0).max(100).optional(),
   front:z.array(row).max(32).optional().describe('Rows of [height, left X, right X] in scalp-relative mm.'),
   profile:z.array(row).max(32).optional().describe('Rows of [height, back Z, front Z] in mm, positive toward nose.'),
+  cheek:z.number().min(-15).max(18).optional().describe('Face-frame clearance at cheek level in mm.'),
   opening:z.number().min(-15).max(26).optional(),turnIn:z.number().min(-16).max(36).optional(),
   tipFullness:z.number().min(0).max(100).optional(),width:z.number().min(30).max(210).optional(),
   strandDepth:z.number().min(0).max(100).optional(),frizz:z.number().min(0).max(100).optional(),

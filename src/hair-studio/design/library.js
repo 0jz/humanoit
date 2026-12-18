@@ -12,10 +12,12 @@ export function library(spec){
   const {family,tuck,fringe='open',part=family==='crop'?24:0,lift=10,spread=0,forward=0}=spec
   const [end,amp,cycle]=defaults[family]
   const {ends=[end,end],backEnd=Math.min(...ends),wave=amp,period=cycle}=spec
+  const bob=family==='bob',short=family==='crop'
+  const cap=bob||family==='straight'
   const locks=[]
   function add(name,points,width,depth,weight=width,pin=.48,stagger=14){
     const index=locks.length
-    locks.push({name,points,width,depth,weight,pin,stagger,
+    locks.push({name,points,width,depth,weight,pin,stagger,variation:spec.variation??(bob ? .75 : 0),
       tint:index%5===2?.24:index%7===1?.13:0,
       rootLength:(spec.rootLength??0)*(.83+.16*sin(index*1.37))})
   }
@@ -23,7 +25,6 @@ export function library(spec){
   const turnIn=spec.turnIn??(family==='bob'?23:0)
   const gathered=['ponytail','bun','braid'].includes(family)
   const tie=family==='bun'?[0,89,-99]:[0,family==='braid'?-81:35,-122]
-  const bob=family==='bob',short=family==='crop'
   for(const s of [-1,1]){
     const side=s<0?'Left':'Right',expose=tuck==='both'||tuck===side.toLowerCase()
     const bottom=ends[s<0?0:1]
@@ -45,7 +46,9 @@ export function library(spec){
         const z=lerp(z0,b*(116+volume*.6),k*k)+b*8*sin(t*PI)-gap*k*k*.85
         const y=(y0+top*smooth(0,.28,t))*h+sin(PI*t)*(9+11*abs(b))+
           (front?10:0)*k+(short?16:0)*k
-        points.push([x,y,z])
+        // Pull the upper arc in gradually so side smoothing leaves a rounded crown.
+        const flatten=cap?sin(t*PI)*(1-smooth(.28,.7,t))*(front?7:3):0
+        points.push([x*(cap?1-.15*smooth(33,95,y):1),y-flatten,z])
       }
       const name=side+' '+(tucked?'tuck':front?'frame':ear?'side':'back')+' '+(i+1)
       if(gathered){
@@ -92,7 +95,7 @@ export function library(spec){
       const start=points.at(-1),isFront=front&&!tucked
       const target=isFront?bottom:backEnd
       const stagger=bob?7:family==='layers'?38:25
-      const endY=min(-75,target+stagger*(.5+.5*sin(phase*1.8))+(bob&&!front?9:0))
+      const endY=min(-75,target+stagger*(.5+.5*sin(phase*1.8))+(bob&&!front?2:0))
       const steps=min(56,max(5,Math.ceil((start[1]-endY)/min(35,period/6))))
       for(let j=1;j<=steps;j++){
         const t=j/steps,y=lerp(start[1],endY,t),down=smooth(-10,98,-y),drape=smooth(51+4*i,205+5*i,-y)
@@ -100,9 +103,10 @@ export function library(spec){
         const w=wave*smooth(0,83,-y)*(.76+.24*sin(phase))
         const x=abs(start[0])+down*(isFront?11:3)*a+drape*(isFront?12-17*a:5*a)
         const z=bob?start[2]-down*b*6:isFront?lerp(start[2],88+forward+25*b+14*sin(i*1.3),drape):lerp(start[2],-92-26*abs(b),drape)
-        const roll=(turnIn+wave*.12*cos(i))*smooth(.5,1,t)*(isFront?1:a*.75)
+        const amount=bob?(isFront?1.4:a*.87):(isFront?1:a*.75)
+        const roll=(turnIn+wave*.12*cos(i))*smooth(bob ? .52 : .5,1,t)*amount
         points.push([s*(x+w*sin(bend)-roll),y,
-          z+w*cos(bend)*.67+(bob?-9*b*smooth(.5,1,t):0)])
+          z+w*cos(bend)*.67+(bob?-(9+max(0,-b)*turnIn*.66)*b*smooth(.5,1,t):0)])
       }
       add(name,points,front?23:26,front?11:14,front?24:20,.5,bob?8:19)
       if(i%2===0){
@@ -117,7 +121,7 @@ export function library(spec){
     if(bob&&!expose){
       for(let j=0;j<5;j++){
         const z=36-10*j
-        const y=min(-90,bottom+9+5*sin(j))
+        const y=min(-90,bottom+3+5*sin(j))
         add(side+' bend '+j,[[s*64,63,21-j*6],[s*79,48,z*.8],[s*89,0,z*.83],
           [s*94,y*.45,z*.88],[s*97,y*.68,z],[s*89,y*.85,z+3],[s*(95-turnIn+3*sin(j)),y,z+9]],24,13,13,.45,8)
       }
@@ -133,8 +137,8 @@ export function library(spec){
         path.push([x*82,i<5?-1:-45,z*103])
       }else{
         if(expose&&i<5)path.splice(1,2,[s*81,32,9],[s*85,-13,-42])
-        const tail=path.at(-1),limit=min(-68,backEnd+(bob?12:34+18*sin(i)))
-        path.push([tail[0],-55,tail[2]-10],[tail[0]*(bob?.85:.97),limit,tail[2]-(bob?3:30)])
+        const tail=path.at(-1),limit=min(-68,backEnd+(bob?4:34+18*sin(i)))
+        path.push([tail[0],-55,tail[2]-10],[tail[0]*(bob ? .71 : .97),limit,tail[2]-(bob?3+min(0,b)*turnIn:30)])
       }
       add(side+' support '+(i+1),path,24,9,13,.69,7)
     }

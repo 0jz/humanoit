@@ -55,3 +55,18 @@ When advertised, use humanoit_design_hair with {"design":{"family":"bob","part":
 ~~~
 
 Inspect both masks. Review review.json for shared and missing rows, left/right errors and tip deltas. Positive means farther right or higher. The scale assumes 92 mm between the outer eye corners, so values are estimates. Compare trials over common rows and report missing coverage. If registration is sound, try the new check1/design.json in a fresh folder. It corrects modest edge and tip errors. It cannot diagnose an incorrect part, hidden locks or a wrong family. Keep the previous candidate when the side view or the interior gets worse.
+
+For Wizard, use the original 2400 × 2400 Hair fit-preview sheet and the design that produced the fitted result. The script measures the approved and fitted front panels. Still inspect the profile pair on the unmodified sheet and show the whole sheet for review.
+
+~~~sh
+"$PY" -B scripts/fit/photo-hair.py "$SHEET" "$FACE" "$HAIR" "$H/check-wizard" --wizard "$H/v1/design.json"
+~~~
+
+### Check sides before accepting a width match
+
+Trace each outside edge and each edge against the face from temple to eye, cheek and jaw. Check whether many strands change direction together. Compare the same heights on the reference. A low mean over shared rows can hide a visible dent, missing coverage or a bend inside the hair.
+
+- In `review.json` read `warnings` and all four `contours`. Positive radial errors mean farther from the face center on either side. The check samples every 10 mm. At each center it compares the inward offset from the line joining points 40 mm above and below with the same offset in the reference. `excessDipMm` reports the largest extra inward bend. At 3 estimated mm the script flags it for inspection. An incomplete window or missing edge needs manual review. Bangs, asymmetric cuts, different face shapes and mask errors can affect this check.
+- For a smooth fall use bob or straight with wave 0…4. Keep actual waves and tucks when present. If the silhouette matches and the opening closes at cheek level, increase **cheek** (−15…18 mm) on the generated frame before changing overall width. The review proposes this adjustment only for an open, untucked straight fall with consistent errors on both sides. For a one-sided defect adjust the named frame paths. Recheck the settled profile and nape.
+- If a crease remains inside both contours, compare a diagnostic copy with the front rows omitted. A bend that disappears points to outline fitting. If it remains, inspect the generated paths, ear routing and head contact. Never accept a numerical improvement that introduces a new wave.
+- **variation** 0…1 adds seeded strand separation and fuller tips. Generated bobs default to 0.75. Other families and explicit paths default to zero. Set it per path for an override. Adjust it after fixing the shape.

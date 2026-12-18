@@ -65,3 +65,38 @@ test('MCP advertises executable hair tools, offline help and an agent prompt',as
     assert.ok(messages[0].content.text.includes(name))
   }
 })
+
+test('a straight sloping target does not kink the cheek locks or flatten intentional waves',()=>{
+  const front=Array.from({length:10},(_,i)=>[80-i*20,-74-4*i,74+4*i])
+  for(const family of ['bob','straight','waves']){
+    const {recipe}=designHair({family,front})
+    for(const side of ['Left','Right']){
+      const lock=recipe.locks.find(l=>l.name===side+' frame 5')
+      const p=lock.points.filter(([,y])=>y<50&&y>-86)
+      const slopes=p.slice(1).map(([x,y],i)=>(Math.abs(x)-Math.abs(p[i][0]))/(p[i][1]-y))
+      const turn=Math.max(...slopes.slice(1).map((s,i)=>s-slopes[i]))
+      assert.ok(family==='waves'?turn>.1:turn<.05, family+' '+side+' '+slopes)
+    }
+  }
+})
+
+test('cheek adjustment preserves custom routes, scalp anchors and depth',()=>{
+  const custom={name:'Right frame 1',points:[[15,97,45],[52,57,65],[70,-31,69]],width:12,depth:6}
+  const spec={family:'bob',locks:[custom]}
+  const raw=designHair(spec).recipe.locks
+  const moved=designHair({...spec,cheek:9}).recipe.locks
+  assert.deepEqual(moved.at(-1),custom)
+  assert.deepEqual(moved.map(l=>l.points[0]),raw.map(l=>l.points[0]))
+  assert.deepEqual(moved.map(l=>l.points.map(p=>p.slice(1))),raw.map(l=>l.points.map(p=>p.slice(1))))
+  assert.notDeepEqual(moved[0].points,raw[0].points)
+})
+
+test('follower variation is seeded, opt-in on raw paths and bounded',()=>{
+  const lock={name:'Route',points:[[12,102,30],[71,40,55],[83,-90,57]],width:12,depth:6}
+  const build=v=>authorHair({version:1,seed:7,name:'Test',locks:[{...lock,...v}]}).data.fibers
+  const base=build({}),loose=build({variation:1})
+  assert.deepEqual(base,build({variation:0}))
+  assert.deepEqual(loose,build({variation:1}))
+  assert.notDeepEqual(loose,base)
+  assert.throws(()=>build({variation:1.1}))
+})
