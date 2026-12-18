@@ -48,6 +48,14 @@ Choose **Hair → Hairstyle → Shadow Blonde · Layered Waves** and preview **S
 
 **Studio** shows the expression with hair and skin. **Clay** makes it easier to judge cheek volume without color. **Wire** shows how the mesh bends around the mouth. For broader changes, switch to **Face → Sculpt** and <kbd>Alt</kbd>-click a landmark to pin it while moving its neighbors.
 
+## Smooth a bump on the face
+
+Open **Face → Shape → Surface smoothing** or **Face → Precision → Smooth**. Start with the 12 mm brush at 40% strength. Press on exposed skin for a small correction, hold to let it settle, or drag to cover a larger area. Release and press again for another pass. Turn on **Mirror** to treat both sides independently. Hold <kbd>Alt</kbd> and drag to rotate.
+
+Each stroke is one **Undo** step. Press <kbd>Esc</kbd> during a stroke to cancel it. **Restore** brings back the underlying surface in one spot. **Clear local smoothing** removes all local strokes and keeps regional sliders and paint. **Reset all smoothing** clears both.
+
+The brush edits the neutral face beneath expressions. It respects pinned points and protects the lip opening, eyelids and neck attachment. The edits travel with the project and face preset. Save normally after checking the surface in **Clay** and **Studio**.
+
 ## Fit a pair of hands
 
 On a character using the installed character package, open **Hands → Shape → Hand identity**. Choose **Tapered almond** on one side or both. Turn on **Include finger pose** to transfer the gesture too. To inspect the paired pose under its own lighting, choose **Open crossed hands study**. The editor keeps your current project open and adds a new Petite project tab. A standard camera view leaves the portrait crop.

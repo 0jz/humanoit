@@ -69,8 +69,29 @@ try{
   for(const [i,tile] of before.entries())assert.notEqual(tile,after[i])
   await page.evaluate(()=>humanoit.travel(-1))
   assert.deepEqual(await values(),initial)
+  // Pick directly from a close-up. A preview, a stale pick and a revoked
+  // capture grant must all leave the character and undo history alone.
+  const point={focus:'mouth',x:.25,y:.52},brush={point,passes:4}
+  const saved=await page.evaluateHandle(()=>({
+    head:JSON.stringify(humanoit.s.head),surface:humanoit.model.positions.slice(),depth:humanoit.undo.length
+  }))
+  const unchanged=()=>page.evaluate(s=>s.head===JSON.stringify(humanoit.s.head)&&
+    s.depth===humanoit.undo.length&&s.surface.every((v,i)=>v===humanoit.model.positions[i]),saved)
+  const draft=await run('smooth_face',{...brush,preview:true})
+  assert(!draft.applied&&draft.count>0&&draft.peakMm>0)
+  assert((await call('smooth_face',{...brush,expectedVertex:draft.vertex===0?1:0})).isError)
+  assert(await unchanged())
+  const edit=await run('smooth_face',{...brush,expectedVertex:draft.vertex})
+  assert.deepEqual(edit,{...draft,applied:true})
+  assert(await page.evaluate(s=>humanoit.undo.length===s.depth+1&&
+    s.surface.some((v,i)=>v!==humanoit.model.positions[i]),saved))
+  await page.evaluate(()=>humanoit.travel(-1))
   await page.evaluate(()=>humanoit.assistant.setPermission('capture',false))
   assert((await call('capture',options)).isError)
+  assert((await call('smooth_face',brush)).isError)
+  assert.deepEqual(await run('smooth_face',{vertex:draft.vertex,passes:4,preview:true}),draft)
+  assert(await unchanged())
+  await saved.dispose()
   console.log('Refinement passed')
 }finally{
   await client.close()

@@ -87,6 +87,7 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_open_panel | Control Body, Hair or Clothing navigation |
 | humanoit_set_hair_color | Control the applied hairstyle tint |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
+| humanoit_smooth_face | Smooth or restore a local patch of facial skin with editor control. Image points also require viewport capture access. |
 
 The [assistant guide](../mcp/SKILL.md) is available as `humanoit://guide` and an MCP prompt.
 
@@ -113,6 +114,20 @@ const {image} = await runEditorCommand(ctx, access, 'humanoit_capture',
 ```
 
 Run `node scripts/qa/mcp-refinement.mjs` with Chrome and a development server running on port 5848. Override the editor URL with `HUMANOIT_URL`. This check uses the local character pack and does not save the project or renders.
+
+### Smooth a spot on the face
+
+Use `humanoit_capture` with `{"focus":"mouth"}` for a close view of the lips and surrounding skin. Choose exposed skin. Divide the horizontal distance from the left by the image width and the vertical distance from the top by the image height. For example, preview a point 25% across and 52% down with `humanoit_smooth_face`.
+
+```json
+{"point":{"focus":"mouth","x":0.25,"y":0.52},"radiusMm":12,"strength":40,"passes":1,"preview":true}
+```
+
+The preview returns the welded `vertex`, number of vertices moved (`count`), largest displacement in millimetres (`peakMm`) and `applied:false`. Repeat the call with `preview:false` and the returned vertex ID in `expectedVertex` to commit only if the same vertex is still under the point. Capture again to check the result. A missed, protected or changed point is rejected. A brush with nothing to change returns zero movement and leaves Undo untouched.
+
+- Match the capture's `focus` (`head` by default, `mouth` or `eyes`), `side`, `angle`, `width` and `height` inside `point`. For one eye, use the same `left` or `right` side as the capture. Supported angles are `front`, `threeQuarter`, `45`, `left` and `right`. For the 1536 × 512 triptych above, resolve each tile separately. For example `{"point":{"angle":"threeQuarter","width":512,"height":512,"x":0.4,"y":0.6},"preview":true}` uses the middle tile.
+- Use `radiusMm` from 2 to 40, `strength` from 1 to 100 percent and `passes` from 1 to 32. The defaults are 12, 40 and 1. Set `mirror:true` to include the opposite side. The default `mode` is `smooth`. Use `restore` to reduce earlier local brush edits while keeping regional sliders and paint.
+- A known editable `vertex` ID can replace `point` and `expectedVertex`. This only needs editor control. One applied call creates one undo checkpoint, even with multiple passes or mirroring. The brush does not save the project.
 
 ## Optional Stripe donations
 

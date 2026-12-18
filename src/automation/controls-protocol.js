@@ -19,6 +19,16 @@ const capture={
   focus:z.enum(['full','far','head','eyes','mouth','torso','hips','handPair','hands','legs','feet']),
   side:z.enum(['left','right','both']),width:size,height:size
 }
+const coordinate=z.number().min(0).max(1)
+const faceVertex=int.lt(24049) // Welded head range, checked again against the fitted skin.
+const facePoint=z.strictObject({
+  x:coordinate.describe('Fraction from the left of the capture or tile.'),
+  y:coordinate.describe('Fraction from the top of the capture or tile.'),
+  focus:z.enum(['head','mouth','eyes']).default('head'),
+  side:capture.side.default('both'),
+  angle:z.enum(['front','threeQuarter','45','left','right']).default('front'),
+  width:size.default(1024),height:size.default(1024)
+})
 export const commands={
   humanoit_list_controls:{
     description:'Search character sliders by ID, label or group. Returns current values, ranges and units. For exact reads pass ids. Requires control.',
@@ -32,6 +42,23 @@ export const commands={
     description:'Apply character sliders together as one undoable edit. Use IDs and units from humanoit_list_controls. Pass expected from the latest read to reject stale batches. Body measurements set pins. Sculpt edits enable sculpt. Requires control.',
     inputSchema:z.strictObject({changes:z.array(change.extend({expected:z.number().optional()})).min(1).max(128)}),
     outputSchema:z.strictObject({applied:z.array(change).max(128)})
+  },
+  humanoit_smooth_face:{
+    description:'Smooth a local patch of facial skin or restore earlier brush work. One undoable edit. Requires control. Supply either a welded vertex or a point on exposed skin in a humanoit_capture image (also requires capture permission). Match the head, mouth or eyes focus, side and image dimensions. For a triptych use one tile and its angle. Preview first to check the location and displacement without editing.',
+    inputSchema:z.strictObject({
+      vertex:faceVertex.optional().describe('Editable face vertex ID, for example from a preview.'),
+      point:facePoint.optional(),
+      expectedVertex:faceVertex.optional().describe('For point edits, reject the edit if the pick differs from this preview vertex.'),
+      radiusMm:z.number().min(2).max(40).default(12),strength:z.number().min(1).max(100).default(40),
+      mirror:z.boolean().default(false),passes:z.number().int().min(1).max(32).default(1),
+      mode:z.enum(['smooth','restore']).default('smooth'),preview:z.boolean().default(false)
+    }).refine(({vertex,point,expectedVertex})=>point?vertex===undefined:vertex!==undefined&&expectedVertex===undefined,
+      'Use exactly one vertex or point. Only a point accepts expectedVertex.'),
+    outputSchema:z.strictObject({
+      vertex:faceVertex,count:int.describe('Number of distinct vertices moved across all passes.'),
+      peakMm:z.number().nonnegative().describe('Largest displacement in millimetres across all passes.'),
+      applied:z.boolean()
+    })
   },
   humanoit_measurements:{
     description:'Read the current measurement CSV values plus named landmarks in posed model space (millimetres, Y up). Requires control.',

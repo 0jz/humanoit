@@ -37,9 +37,9 @@ export const commands={
   }
 }
 
-export function permission(name){
+export function permission(name,args){
   if(name==='humanoit_inspect')return 'inspect'
-  if(name==='humanoit_capture')return 'capture'
+  if(name==='humanoit_capture'||name==='humanoit_smooth_face'&&args?.point)return 'capture'
   if(Object.hasOwn(files,name)||Object.hasOwn(fit,name))return 'files'
   return 'control'
 }
