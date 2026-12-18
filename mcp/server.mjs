@@ -8,7 +8,8 @@ import {pairedEditor} from './paired-editor.mjs'
 
 const bridge=createBridge(process.argv[2])
 const guide=await readFile(new URL('./SKILL.md',import.meta.url),'utf8')
-const server=new McpServer({name:'humanoit',version:'0.1.0'},{instructions:guide})
+const {version}=JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8'))
+const server=new McpServer({name:'humanoit',version},{instructions:guide})
 // A copied profile identifies this editor's configuration across restarts.
 // Existing hosts configured with only an origin retain their own client name.
 server.server.oninitialized=()=>{
