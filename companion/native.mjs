@@ -58,8 +58,10 @@ export function nativeRuntime({platform=process.platform,arch=process.arch,env=p
     if(!backend&&optimizer==='metal')args.push('--metal-optimizer')
     if(!backend&&progress)args.push('--progress')
     const imports=backend?[source,path.join(root,'metal/src')]:[source]
+    const childEnv={...base,NEDO_PATH:source,PYTHONPATH:metal?'':imports.join(path.delimiter)}
+    if((backend==='auto'||backend==='cuda')&&env.HUMANOIT_CUDA_GRAPH==='1')childEnv.HUMANOIT_CUDA_GRAPH='1'
     return {program:path.join(root,metal?'metal/.venv':'venv',python),args,
-      options:{windowsHide:true,env:{...base,NEDO_PATH:source,PYTHONPATH:metal?'':imports.join(path.delimiter)}}}
+      options:{windowsHide:true,env:childEnv}}
   }
 
   const assets=paths.speech

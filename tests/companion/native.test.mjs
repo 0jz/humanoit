@@ -42,6 +42,19 @@ test('Windows probes the same isolated venv and dispatches only the working devi
   assert.equal(bakeCommand(null,true).args.at(-1),'--progress')
 })
 
+test('CUDA graph opt-in is shared by the probe and garment job only',()=>{
+  for(const value of [undefined,'0','1','yes']){
+    const {bakeCommand,voiceCommand}=nativeRuntime({...windows,env:{...windows.env,HUMANOIT_CUDA_GRAPH:value}})
+    for(const device of ['auto','cuda','cpu','metal',null]){
+      const {env}=bakeCommand(device).options
+      const enabled=value==='1'&&(device==='cuda'||device==='auto')
+      assert.equal(env.HUMANOIT_CUDA_GRAPH,enabled?'1':undefined)
+      assert.ok(!env.PYTHONPATH.includes('unsafe'))
+    }
+    assert.equal(voiceCommand.options.env.HUMANOIT_CUDA_GRAPH,undefined)
+  }
+})
+
 test('Mac uses Metal only after a successful solve, falls back to a separately tested CPU',async()=>{
   for(const metal of [true,false]){
     const calls=[]
