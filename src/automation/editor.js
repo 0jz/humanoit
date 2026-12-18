@@ -3,12 +3,13 @@ import {editRegion} from '../clothing/wardrobe.js'
 import {CommandError} from './errors.js'
 export {CommandError}
 const handlers={
+  design:()=>import('./design.js'),
   controls:()=>import('./controls.js'),
   files:()=>import('./files.js'),
   fit:()=>import('./fit.js')
 }
-let releaseFit
-export function clearPendingFit(ctx){releaseFit?.(ctx)}
+const fitCleanups=new Set()
+export function clearPendingFit(ctx){for(const cleanup of fitCleanups)cleanup(ctx)}
 
 function busyReason(ctx){
   const dialog=document.querySelector('dialog[open]')
@@ -51,7 +52,7 @@ export function runEditorCommand(ctx,access,name,input,options={}){
     }
     return load().then(async module=>{
       guard()
-      if(module.cleanup)releaseFit=module.cleanup
+      if(module.cleanup)fitCleanups.add(module.cleanup)
       const result=await module.run(ctx,name,parsed.data,{signal,progress,guard})
       signal.throwIfAborted()
       return tool.outputSchema.parse(result)

@@ -2,11 +2,18 @@ import {readFile} from 'node:fs/promises'
 import {McpServer} from '@modelcontextprotocol/sdk/server/mcp.js'
 import {StdioServerTransport} from '@modelcontextprotocol/sdk/server/stdio.js'
 import {commands,pairInput,state} from '../src/automation/protocol.js'
+import {hairBrief} from '../src/automation/hair-guidance.js'
 import {createBridge} from './bridge.mjs'
 
 const bridge=createBridge(process.argv[2])
 const guide=await readFile(new URL('./SKILL.md',import.meta.url),'utf8')
 const server=new McpServer({name:'humanoit',version:'0.1.0'},{instructions:guide})
+server.registerPrompt('hair',{description:'Fit an editable hairstyle from approved views'},()=>({
+  messages:[{role:'user',content:{type:'text',text:hairBrief}}]
+}))
+server.registerResource('hair','humanoit://hair',{mimeType:'text/markdown'},async uri=>({
+  contents:[{uri:uri.href,mimeType:'text/markdown',text:await readFile(new URL('../skills/humanoit-hair/references/photo.md',import.meta.url),'utf8')}]
+}))
 server.registerResource('guide','humanoit://guide',{mimeType:'text/markdown'},async uri=>({
   contents:[{uri:uri.href,mimeType:'text/markdown',text:guide}]
 }))

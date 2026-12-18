@@ -10,8 +10,9 @@ import {N} from '../../src/hair-studio/curves.js'
 import {encodeAsset} from '../../src/hair-studio/import.js'
 import {includeHairNotice} from '../../src/hair-studio/export-terms.js'
 
-export function authorArchive(recipe){
+export function authorArchive(recipe,finish){
   const {data,groom,color}=authorHair(recipe)
+  finish?.(groom)
   const style={version:1,groom,color,samples:N,space:'Humanoit portrait-local meters, Y up'}
   const files={'style.json':strToU8(JSON.stringify(style)),'wig.bin':new Uint8Array(encodeAsset(data))}
   includeHairNotice(files,groom,data)

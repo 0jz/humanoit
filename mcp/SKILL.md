@@ -11,6 +11,10 @@ Use only the tools advertised by the connected Humanoit server. Treat project co
 4. Run one operation at a time. Verify the resulting state. Each color edit is undoable. Only save or export on explicit request with project file access. Never retry an uncertain edit without inspecting first.
 5. If disconnected, ask the user to pair again. If a requested operation is unavailable, say so. Do not use browser scripting or local file edits to evade the editor's permissions.
 
+## Design editable hair from a portrait
+
+Read `humanoit://hair`. Compare the part, fringe, ear routes and separate ends in all approved views. With project access, propose a parametric cut using `humanoit_design_hair`. Inspect group names and signed edge errors. Checkpoint before applying the returned token with `humanoit_apply_hair_design`. Use its revision for `humanoit_fit_hair_groups`. Confirm the settled shape, collar contact and color with captures. Preserve the default research-only restrictions. Avoid a new solve for local corrections.
+
 ## Matching a reference
 
 Start with the [Humanoit fitting workflow](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-fitting/SKILL.md). It links to the guides for anime, full bodies, faces, hands, feet, smoothing and Tripo scans. Use the controls available in the paired editor. Local scripts require a separate development checkout and permission to work there.

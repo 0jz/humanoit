@@ -7,6 +7,8 @@ description: Create, match, repair and review editable Humanoit hairstyles from 
 
 Start with [Humanoit fitting](../humanoit-fitting/SKILL.md). Preserve the exact project, style, thumbnail and terms. Work on a private copy outside the checkout. Keep the requested face, body, pose, outfit and lights fixed. For an illustrated finish, check [Anime](../humanoit-anime/SKILL.md) separately from the underlying groom.
 
+**New cut from a photo?** Start with the [photo script, nine procedural families and paired editor recipe](references/photo.md). Use the fast draft to test the silhouette and known routes before detailing. Keep the original on a separate checkpoint.
+
 **Start at thumbnail size.** Could you recognize the cut from its flat silhouette, with no highlights or individual strands? For a likeness task, fix overall size, length, volume and distribution before spending time on individual locks or finish. For a color-only request, preserve the shape.
 
 ## Choose the starting point

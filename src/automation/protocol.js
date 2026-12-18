@@ -1,6 +1,7 @@
 import {z} from 'zod'
 
 import {commands as controls} from './controls-protocol.js'
+import {commands as design} from './design-protocol.js'
 import {commands as files} from './files-protocol.js'
 import {commands as fit} from './fit-protocol.js'
 import {mcpPorts} from '../../companion/ports.mjs'
@@ -19,6 +20,7 @@ function group(handler,entries){
 }
 export const commands={
   ...group('controls',controls),...group('files',files),...group('fit',fit),
+  ...group('design',design),
   humanoit_inspect:{
     description:'Check access, active panel, hair and garment IDs and colors. No filenames or images.',
     inputSchema:z.strictObject({}),readOnly:true
@@ -38,6 +40,7 @@ export const commands={
 }
 
 export function permission(name,args){
+  if(Object.hasOwn(design,name))return 'files'
   if(name==='humanoit_inspect')return 'inspect'
   if(name==='humanoit_capture'||name==='humanoit_smooth_face'&&args?.point)return 'capture'
   if(Object.hasOwn(files,name)||Object.hasOwn(fit,name))return 'files'
