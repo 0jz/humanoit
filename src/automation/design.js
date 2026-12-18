@@ -36,9 +36,12 @@ export async function run(ctx,name,args,{guard}){
     try{
       plan=designHair(args.design)
       authorHair(plan.recipe)
-    }catch{throw new CommandError('Invalid lock recipe. Check omissions, unique names, group count, root positions and path spacing.')}
+    }catch(error){
+      if(/^Unknown curl group|^No curlable locks/.test(error.message))throw new CommandError(error.message)
+      throw new CommandError('Invalid lock recipe. Check omissions, unique names, group count, root positions and path spacing.')
+    }
     return {proposal:remember(ctx,args.design),groups:plan.recipe.locks.map(l=>l.name),
-      front:plan.front,profile:plan.profile,researchOnly:true}
+      front:plan.front,profile:plan.profile,curls:plan.curls,warnings:plan.warnings,researchOnly:true}
   }
   if(name==='humanoit_apply_hair_design'){
     const {design}=verify(ctx,args.proposal,guard)

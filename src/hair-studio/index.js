@@ -337,7 +337,7 @@ export function hairStudio(body,parent){
     const {cut,density,length,part,volume,curl,clump,frizz,hold,zones,edits}=s
     if(!Number.isInteger(density)||density<1||density>20000||!knownCut(cut))throw Error('Invalid hair preset or strand count.')
     const geometryEdits=edits.filter(e=>e.op!=='Tint'&&e.op!=='Untint')
-    const next=JSON.stringify([cut,density,length,part,volume,curl,clump,frizz,hold,zones,geometryEdits,s.endHeight,s.tipVariation])
+    const next=JSON.stringify([cut,density,length,part,volume,curl,clump,frizz,hold,zones,geometryEdits,s.curlGuides,s.endHeight,s.tipVariation])
     const layers=m.preview?null:surfaces(m)
     const signature=layers?surfaceFit(fitKey,layers,matrix):fitKey
     const edited=key!==next||!base.prev||roots.some((x,i)=>Math.abs(x-base.prev[i])>.00001)
@@ -352,7 +352,7 @@ export function hairStudio(body,parent){
     const styled=style(base,s,roots)
     const fibers=children(base,styled,s)
     const follow=cut==='custom'&&!base.strandOnly&&s.fit?.follow?{base,groom:s}:null
-    stats=settle(styled,fibers,field,follow)
+    stats=settle(styled,fibers,field,follow,s.curlGuides)
     trimFibers(base,fibers,s)
     fitKey=signature
     if(!edited&&view&&identical(current.out,styled.out)&&identical(view.fibers.out,fibers.out)){

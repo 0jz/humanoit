@@ -15,6 +15,8 @@ const start=performance.now()
 const {recipe,...report}=designHair(spec)
 const archive=authorArchive(recipe,g=>finishDesign(g,spec))
 report.buildMs=Math.round(performance.now()-start)
+for(const warning of report.warnings)console.warn(warning)
+if(report.curls.changed)console.log('Curled locks',report.curls.changed,'pitch limited',report.curls.limited)
 report.groups=recipe.locks.map(l=>l.name)
 report.note='Approximate lock envelopes before body contact. Missing rows cost 50 mm per edge. Verify the fitted result.'
 await mkdir(dest,{mode:0o700})

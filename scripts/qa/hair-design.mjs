@@ -29,8 +29,15 @@ try{
     const after=humanoit.undo.length
     await humanoit.travel(-1)
     const undone=!humanoit.s.look.groom.edits.some(e=>e.op==='Shape')
-    return {denied,replay,stale,scoped,visible,undone,preview:pending-before,edits:after-before}
+    const {current}=await call('list_hairstyles',{})
+    const curl=()=>call('curl_hair',{expected:current.revision,curl:{groups:[group],preset:'hollywood'}})
+    const result=await curl()
+    const curled=result.changed===1&&humanoit.s.look.groom.curlGuides.every(id=>look.groom.lockGroups[0].guides.includes(id))
+    const curlStale=await refused(curl)
+    await humanoit.travel(-1)
+    const curlUndone=!humanoit.s.look.groom.curlGuides
+    return {denied,replay,stale,scoped,visible,undone,curled,curlStale,curlUndone,preview:pending-before,edits:after-before}
   })
   console.log(state)
-  assert.deepEqual(state,{denied:true,replay:true,stale:true,scoped:true,visible:true,undone:true,preview:0,edits:2})
+  assert.deepEqual(state,{denied:true,replay:true,stale:true,scoped:true,visible:true,undone:true,curled:true,curlStale:true,curlUndone:true,preview:0,edits:2})
 }finally{await browser.close()}

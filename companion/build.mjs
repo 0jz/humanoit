@@ -45,7 +45,7 @@ const sources=[
   'skills/humanoit-hair/references/photo.md','mcp/SKILL.md',...['wizard','fitting','face','tripo','smoothing'].map(name=>'skills/humanoit-'+name+'/SKILL.md'),
   'skills/humanoit-fitting/references/first-pass.md','skills/humanoit-face/references/style.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
   'public/hair-solver/NOTICE.txt','public/hair-solver/LICENSE',
-  ...['index.html','Humanoit.txt','Unreal-Engine.txt','OpenRigLogic.txt','NixieFX.txt','BodyParts3D.txt',
+  ...['index.html','GroomLab-LICENSE.txt','GroomLab-NOTICE.txt','Humanoit.txt','Unreal-Engine.txt','OpenRigLogic.txt','NixieFX.txt','BodyParts3D.txt',
     'MediaPipe.txt','Native-Web.txt','SeparableSSS.txt','Dependencies.txt'].map(file=>'public/licenses/'+file)
 ]
 

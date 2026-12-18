@@ -9,6 +9,8 @@ test('hair handoff and poll match the active node and available grants',async()=
   assert.match(instructions,/face-facing edges/)
   assert.match(instructions,/--review/)
   assert.match(instructions,/--wizard/)
+  assert.match(instructions,/humanoit_curl_hair/)
+  assert.match(instructions,/--curl-probe/)
   const state={started:true,nodes:{previews:{status:'approved',outputs:{'hair-front':'a','hair-side':'b'}},hair:{status:'working'}}}
   const read=async files=>(await dispatchWizard(async()=>({state}),{},'humanoit_wizard_poll',{},
     {guard(){},files,signal:new AbortController().signal})).state.nodes.hair.nextStep

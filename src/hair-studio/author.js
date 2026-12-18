@@ -31,7 +31,7 @@ function parse(recipe){
     rows.push(lock)
   }
   for(const item of locks){
-    fields(item,['name','mirror','points','width','depth','weight','stagger','rootLength','tint','pin','variation'])
+    fields(item,['name','mirror','points','width','depth','weight','stagger','rootLength','tint','pin','variation','curled'])
     const {points,width=18,depth=7,weight=width,stagger=8,variation=0,rootLength=0,tint=0,pin=0}=item
     check(between(width,1,100)&&between(depth,1,60)&&between(weight,.01,1000),'invalid lock width, depth or weight.')
     check(between(variation,0,1),'variation must be between 0 and 1.')
@@ -44,7 +44,8 @@ function parse(recipe){
     const root=path[0]
     check(between(root.length(),50,150)&&root.y>=-90,'start each path near the scalp, relative to its center in mm.')
     for(let i=1;i<path.length;i++)check(path[i].distanceTo(path[i-1])>=1,'consecutive points must be at least 1 mm apart.')
-    const lock={name:item.name,path,width,depth,weight,stagger,variation,rootLength,tint,pin}
+    check(item.curled===undefined||typeof item.curled==='boolean','invalid curl contact option.')
+    const lock={name:item.name,curled:item.curled,path,width,depth,weight,stagger,variation,rootLength,tint,pin}
     add(lock)
     if(item.mirror!==undefined)add({...lock,name:item.mirror,path:path.map(p=>new Vector3(-p.x,p.y,p.z))})
   }
@@ -157,6 +158,7 @@ export function authorHair(recipe){
   const groom={...settings('custom'),title:name,fit:{...fitDefaults,follow:false},strandOnly:true,pending:false,
     density:count,clump:0,frizz:0,hold:rootHold(fibers),renderMode:'strands',strandDetail:true,
     lockGroups,rootOffsets,rootLength:0,rootColor,accent,edits}
+  if(rows.some(l=>l.curled))groom.curlGuides=lockGroups.flatMap((g,i)=>rows[i].curled?g.guides:[])
   validateGroom(groom,true)
   validateGroomAsset(groom,data)
   return {groom,data,color,name}

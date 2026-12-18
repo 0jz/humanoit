@@ -44,7 +44,7 @@ test('reject invalid designs and enforce MCP grants and tokens',()=>{
   for(const input of [{family:'other'},{family:'bob',path:'x'},{family:'bob',front:[[0,10,-5]]},{family:'crop',part:90}])
     assert.ok(!designSchema.safeParse(input).success)
   assert.throws(()=>designHair({family:'waves',omit:['Typo']}))
-  for(const name of ['humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups']){
+  for(const name of ['humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups','humanoit_curl_hair']){
     assert.equal(permission(name),'files')
     assert.equal(commands[name].inputSchema.safeParse({}).success,false)
   }
@@ -59,7 +59,7 @@ test('MCP advertises executable hair tools, offline help and an agent prompt',as
   const {tools}=await client.listTools()
   const {contents}=await client.readResource({uri:'humanoit://hair'})
   const {messages}=await client.getPrompt({name:'hair'})
-  for(const name of ['humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups']){
+  for(const name of ['humanoit_design_hair','humanoit_apply_hair_design','humanoit_fit_hair_groups','humanoit_curl_hair']){
     assert.ok(tools.some(tool=>tool.name===name))
     assert.ok(contents[0].text.includes(name))
     assert.ok(messages[0].content.text.includes(name))

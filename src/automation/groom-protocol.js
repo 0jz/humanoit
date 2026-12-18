@@ -1,4 +1,5 @@
 import {z} from 'zod'
+import {curlSchema} from '../hair-studio/design/schema.js'
 
 const revision=z.uuidv4()
 const id=z.string().min(1).max(96)
@@ -16,7 +17,7 @@ const finish=shape.extend({
   rootFeather:z.number().min(1).max(80),rootColor:color
 }).partial()
 const current=z.strictObject({
-  revision,cut:z.string().max(64),visible:z.boolean(),color:color.nullable(),researchOnly:z.boolean(),
+  revision,groups:z.array(z.string()).max(128),cut:z.string().max(64),visible:z.boolean(),color:color.nullable(),researchOnly:z.boolean(),
   trim:z.strictObject({mm:z.number(),maxMm:z.int().nonnegative()}).nullable(),
   settings:finish.nullable(),zones:z.strictObject({fringe:shape,sides:shape,back:shape})
 })
@@ -34,6 +35,11 @@ export const commands={
   humanoit_apply_hairstyle:{
     description:'Replace the active hairstyle with a listed style, binding it to the head. Undoable. The none choice removes hair. Check researchOnly before using or exporting. Requires project access.',
     inputSchema:z.strictObject({id,expected:revision}),outputSchema:current
+  },
+  humanoit_curl_hair:{
+    description:'Add coherent curls to existing visible hair, including custom paths, in one undoable edit. List hairstyles for current.revision and groups. Scope by name or zone. Omit groups to protect short locks. Pitch and radius in mm, start and flatness 0–1. Repeated calls stack. Capture both settled views. Requires project access.',
+    inputSchema:z.strictObject({expected:revision,zone:z.enum(['all','fringe','sides','back']).default('all'),curl:curlSchema}),
+    outputSchema:z.strictObject({current,changed:z.int(),limited:z.int()})
   },
   humanoit_groom_hair:{
     description:'Change applied Hair Studio sliders or comb guides in one undo step. Zones accept length, volume, curl, part (sweep) and hold. Other settings are global. Root lengths use mm. Enable strandDetail for dye and strand detail. Requires project access.',

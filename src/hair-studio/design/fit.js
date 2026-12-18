@@ -1,4 +1,5 @@
 import {smooth} from '../../portrait/surface.js'
+import {curlPaths} from '../lock-curl.js'
 import {library} from './library.js'
 import {designSchema} from './schema.js'
 
@@ -124,7 +125,16 @@ export function designHair(input){
   }
   const front=fitAxis(locks,spec.front??[],0,fixed,straight)
   const profile=fitAxis(locks,spec.profile??[],2,fixed)
-  return {recipe:{name,seed,color,rootColor,accent,version:1,locks},front,profile}
+  const warnings=[]
+  if(fixed.size===locks.length)
+    warnings.push('All locks are explicit. Family, wave, period, turnIn and outline fitting cannot change them. Use curl or edit the named paths.')
+  const curls=spec.curl?curlPaths(locks,spec.curl):{changed:0,limited:0}
+  if(curls.changed){
+    front.after=summary(errors(locks,spec.front??[],0))
+    profile.after=summary(errors(locks,spec.profile??[],2))
+    if(curls.limited)warnings.push('Curl pitch increased on long locks to stay within the strand resolution.')
+  }
+  return {recipe:{name,seed,color,rootColor,accent,version:1,locks},front,profile,warnings,curls}
 }
 export function finishDesign(groom,spec){
   Object.assign(groom,{width:spec.width??42,gloss:spec.gloss??31,tipFullness:spec.tipFullness??43,rootFade:10,strandDepth:spec.strandDepth??62,frizz:spec.frizz??6,

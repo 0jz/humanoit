@@ -1,3 +1,4 @@
+import {curlPanel} from './curl-panel.js'
 import {button,info,readFile,section,slider,span} from '../app/ui.js'
 import {fitFields,fitShape} from './fit-shape.js'
 import {previewShape} from './lock-shape.js'
@@ -70,7 +71,7 @@ export function fitTools(ctx,ui,area,signal){
     info('Adjust the current shape by section or lock group. Release to fit and reset the slider. Esc cancels a drag.'),
     ...fields,load
   ],false,status)
-  area.append(box)
+  area.append(box,curlPanel(ctx,ui,ready))
   window.addEventListener('keydown',e=>{
     if(!drag||e.key!=='Escape')return
     e.preventDefault()

@@ -9,6 +9,8 @@ Start with [Humanoit fitting](../humanoit-fitting/SKILL.md). Preserve the exact 
 
 **New cut from a photo?** Start with the [photo script, nine procedural families and paired editor recipe](references/photo.md). Use the fast draft to test the silhouette and known routes before detailing. Keep the original on a separate checkpoint.
 
+**Curls missing or too flat?** Use [Curl locks and photo checks](references/photo.md#curl-locks) on the current groom. Named, hand-built paths ignore procedural wave settings. Check both the visible turns and the ends after shoulder contact.
+
 **Start at thumbnail size.** Could you recognize the cut from its flat silhouette, with no highlights or individual strands? For a likeness task, fix overall size, length, volume and distribution before spending time on individual locks or finish. For a color-only request, preserve the shape.
 
 ## Choose the starting point

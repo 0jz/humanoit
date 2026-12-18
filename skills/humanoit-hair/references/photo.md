@@ -70,3 +70,32 @@ Trace each outside edge and each edge against the face from temple to eye, cheek
 - For a smooth fall use bob or straight with wave 0…4. Keep actual waves and tucks when present. If the silhouette matches and the opening closes at cheek level, increase **cheek** (−15…18 mm) on the generated frame before changing overall width. The review proposes this adjustment only for an open, untucked straight fall with consistent errors on both sides. For a one-sided defect adjust the named frame paths. Recheck the settled profile and nape.
 - If a crease remains inside both contours, compare a diagnostic copy with the front rows omitted. A bend that disappears points to outline fitting. If it remains, inspect the generated paths, ear routing and head contact. Never accept a numerical improvement that introduces a new wave.
 - **variation** 0…1 adds seeded strand separation and fuller tips. Generated bobs default to 0.75. Other families and explicit paths default to zero. Set it per path for an override. Adjust it after fixing the shape.
+
+## Curl locks
+
+Identify the first bend, how many turns each visible lock makes, which ends turn in, and which roots stay smooth. Compare the approved front and profile after shoulder contact. Explicit paths override family, wave, period, turnIn and silhouette fitting. Check proposal warnings. Use one of the following routes for a coherent curl.
+
+- **Current project.** Checkpoint. Call `humanoit_list_hairstyles` for `current.revision` and `current.groups`. With file access and playback paused, call `humanoit_curl_hair` with the example below. Use exact group names for a local edit, or omit groups and use zone all, sides, back or fringe. Zones select scalp regions. Unnamed short locks ending above −55 mm are protected by default. Name a short lock explicitly to curl it. The result returns the new `current`, the changed group count and the count with limited resolution.
+- **New design.** Set the same `curl` object on the design for `humanoit_design_hair` or design-hair.mjs. The curl pass runs after outline fitting and can change explicit paths. Recheck residuals. The exported paths already include the curl.
+- **By hand.** Hair → Edit hairstyle → Curl locks. Choose Section and Lock group, adjust the preset, then Apply curls. Undo before another trial. The older Curl slider varies guides independently.
+
+~~~json
+{"expected":"CURRENT_REVISION","zone":"all","curl":{"preset":"hollywood","radius":13,"pitch":126,"start":0.47,"phase":125,"direction":"mirror","tip":0.92,"roll":20,"flatness":0.24,"variation":0.2,"keepLength":true}}
+~~~
+
+Presets are blowout, hollywood, beach, ringlets and coils. Radius and pitch are mm. Pitch is guide length per turn. Start is the fraction left smooth, 0–0.94. Phase in degrees sets the end of the turn. Direction is mirror, reverse, left or right. Flatness 0–1 changes a round helix to a planar wave. Tip 0–2 scales the final radius. Roll −35…45 mm turns ends out or in and lifts them. Variation 0–1 offsets whole locks. Keeping length shortens the hanging reach. Fine coils may need shorter locks because the editor samples 24 stations. The tool increases overly tight pitch and reports how many groups it limited.
+
+**Every live call adds another curl.** Undo or restore the checkpoint before comparing settings. List again after any manual edit. Inspect the settled profile for a straight tail, crossing ends or collar clipping. Adjust roll and phase on the back group separately if needed. Keep visual approval with the user.
+
+### Measure curls locally
+
+The browser and MCP curl controls work without external binaries. For image measurements use a trusted local build of the [Apache-2.0 GroomLab core](https://github.com/thekesslereffect/groomlab/tree/596391487a37e20f6216fed06666a637609be96e) (0.55.0). Use private paths outside Git for source, build and output. Read the upstream build and third-party notices. On macOS with CMake, Ninja and a C++17 compiler, build once or reuse an existing matching portable static build.
+
+~~~sh
+cmake -G Ninja -S "$SRC" -B "$BUILD" -DCMAKE_BUILD_TYPE=Release -DGROOMLAB_USE_TBB=OFF -DGROOMLAB_BUILD_TESTS=OFF -DGROOMLAB_BUILD_BLENDER_HELPER=OFF -DGROOMLAB_BUILD_PYTHON=OFF -DGROOMLAB_BUILD_CAPI=OFF -DGROOMLAB_BUILD_ALEMBIC=OFF -DGROOMLAB_BUILD_ARNOLD=OFF -DGROOMLAB_BUILD_PROCEDURAL=OFF -DGROOMLAB_BUILD_RENDERMAN=OFF
+cmake --build "$BUILD" --target groomlab_core
+sh scripts/fit/build-curl-probe.sh "$SRC" "$BUILD" "$H/probe"
+"$PY" -B scripts/fit/photo-hair.py "$SHEET" "$FACE" "$HAIR" "$H/check-curl" --wizard "$H/v1/design.json" --curl-probe "$H/probe/curl-probe"
+~~~
+
+Use the original Hair fit-preview sheet. With a single portrait or --review triptych only the front is scored. Read curls.json for direction swing, periodic share, image wavelength and warnings. These are estimates from the mask, sensitive to lighting, crop, fine texture and view. Compare the same crops. If supported, curl-trial.json is a separate suggestion retaining the original design. Its settings are bounded heuristics. Test them on a copy. Never apply directly from a score. No automatic suggestion means review the evidence manually. Keep the executable local and do not redistribute a linked binary without reviewing its dependencies.

@@ -9,6 +9,7 @@ import {cutBounds} from '../hair-studio/trim.js'
 import {validHairstyle} from '../platform/hairstyles.js'
 import {digest} from '../platform/web/projects.js'
 import {CommandError} from './errors.js'
+import {commitCurl,curlStroke} from '../hair-studio/lock-curl.js'
 import {settingNames} from './groom-protocol.js'
 
 const zones=['all','fringe','sides','back']
@@ -31,7 +32,7 @@ function current(ctx){
   const bounds=editable&&groom.strandOnly&&studio.asset?.fibers&&cutBounds(studio.asset)
   const values=editable&&{...settings(groom.cut),...detailDefaults,strandDetail:false,...groom}
   return {
-    revision:revision(ctx),cut:groom?.cut??look.hair,visible:look.hair==='studio'?!!studio.root.visible:
+    revision:revision(ctx),groups:groom?.lockGroups?.map(g=>g.name)??[],cut:groom?.cut??look.hair,visible:look.hair==='studio'?!!studio.root.visible:
       look.hair!=='none'&&look.showHair!==false&&(!look.head||look.head==='none'||look.clothing===false),
     color:look.hair==='none'?null:look.hairColor,
     trim:bounds&&bounds.max>bounds.min?{mm:(groom.endHeight??bounds.min)-bounds.min,maxMm:bounds.max-bounds.min}:null,
@@ -156,6 +157,24 @@ function groom(ctx,{changes,comb,zone,trimMm}){
 export async function run(ctx,name,args,options){
   if(ctx.s.engine!=='epic')throw new CommandError('Hair Studio requires the MetaHuman body.')
   const {guard,signal}=options
+  if(name==='humanoit_curl_hair'){
+    check(ctx,args.expected,guard)
+    const {look,attachments}=ctx.s,studio=ctx.stage.figure.studio
+    if(look.hair!=='studio'||!look.groom||look.groom.pending||!studio.root.visible||!studio.styled||studio.source?.visible)
+      throw new CommandError('Show the applied hairstyle before curling.')
+    if(researchHair(look.groom,studio.asset,attachments.groom?.id)&&preference('hideResearchHair'))
+      throw new CommandError('Research-only hair is hidden.')
+    const next=structuredClone(look.groom)
+    let edit
+    try{
+      edit=curlStroke(studio.styled,next.lockGroups,args.curl,{zone:zones.indexOf(args.zone)})
+      commitCurl(next,edit.stroke)
+      validateGroom(next,!!attachments.groom)
+    }catch(error){throw new CommandError(error.message)}
+    ctx.edit(s=>{s.look.groom=next},'commit',{panel:true})
+    if(ctx.s.look.groom!==next)throw new CommandError('The editor rejected the curl edit.')
+    return {current:current(ctx),changed:edit.changed,limited:edit.limited}
+  }
   if(name==='humanoit_groom_hair'){
     check(ctx,args.expected,guard)
     groom(ctx,args)

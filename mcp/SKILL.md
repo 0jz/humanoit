@@ -45,7 +45,7 @@ For a dress, apron, pumps or another custom piece, create or import the **worn l
 
 ## Design editable hair from a portrait
 
-Read `humanoit://hair`. Compare the part, fringe, ear routes and separate ends in all approved views. With project access, propose a parametric cut using `humanoit_design_hair`. Inspect group names and signed edge errors. A low mean can hide a crease. Trace the outside and the face opening from temple through cheek to jaw on both settled sides. Checkpoint before applying the returned token with `humanoit_apply_hair_design`. Use its revision for `humanoit_fit_hair_groups`. Confirm the settled shape, collar contact and color with captures. Preserve the default research-only restrictions. Avoid a new solve for local corrections.
+Read `humanoit://hair`. To curl existing or explicit locks use `humanoit_list_hairstyles` then `humanoit_curl_hair` with current.revision as expected. Each call adds an edit. Compare the part, fringe, ear routes and separate ends in all approved views. With project access, propose a parametric cut using `humanoit_design_hair`. Inspect group names and signed edge errors. A low mean can hide a crease. Trace the outside and the face opening from temple through cheek to jaw on both settled sides. Checkpoint before applying the returned token with `humanoit_apply_hair_design`. Use its revision for `humanoit_fit_hair_groups`. Confirm the settled shape, collar contact and color with captures. Preserve the default research-only restrictions. Avoid a new solve for local corrections.
 
 ## Matching a reference
 
