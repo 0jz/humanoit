@@ -1,6 +1,7 @@
 import test from 'node:test'
 import {nodePhase,reportLifetime,workflowLabel} from '../../src/wizard/status.js'
 import assert from 'node:assert/strict'
+import {isApparel,openDefects} from '../../src/wizard/apparel.js'
 import {createWizard,isFittingBranch,previewsComplete,previewSlots,reduceWizard,restoreBranchDecisions} from '../../src/wizard/model.js'
 
 function session(){
@@ -8,13 +9,31 @@ function session(){
   for(const id of ['ref','other','candidate','garment',...previewSlots])
     state.images[id]={id,name:id+'.png',mimeType:'image/png'}
   const send=(type,nodeId,options={})=>{
-    state=reduceWizard(state,{type,nodeId,time:1700000000000,...options})
+    state=reduceWizard(state,{type,nodeId,time:1700000000000,stamp:state.nodes[nodeId]?.apparel?.stamp,...options})
     return state
   }
   const output=(nodeId,slot,id='candidate')=>send('output',nodeId,{slot,images:[id]})
+  // These workflow tests exercise decisions and dependency changes.
+  // Supply a verified synthetic garment for each normal review request.
+  function verify(nodeId){
+    const layers=nodeId==='clothing'?Object.keys(state.nodes).filter(id=>id.startsWith('apparel-')):[nodeId]
+    const stamp='version-'+state.revision
+    send('apparelBrief',nodeId,{maker:'maker',features:layers.length?['edge']:[],weakest:layers.length?'edge':undefined,
+      layerIds:layers,motion:false,stamp})
+    send('fitPreview',nodeId,{images:['garment']})
+    if(!layers.length)return
+    send('apparelProof',nodeId,{kind:'detail',feature:'edge',images:['candidate']})
+    send('apparelProof',nodeId,{kind:'light',images:['other']})
+    const closes=openDefects(state.nodes[nodeId]).map(d=>d.revision)
+    for(const role of ['critic','maker','lead'])send('apparelVerdict',nodeId,{
+      role,reviewer:role,verdict:'PASS',notes:'Checked edge.',...(role==='lead'&&closes.length&&{closes,correction:'Raised bow.'})
+    })
+  }
   const progress=(nodeId,status)=>{
     const options={status}
     if(isFittingBranch(nodeId)&&['review','done'].includes(status)){
+      if(isApparel(nodeId)&&!(nodeId==='clothing'&&Object.values(state.nodes).some(n=>n.id.startsWith('apparel-')&&n.status!=='approved')))
+        verify(nodeId)
       const id='sheet-'+state.revision+'-'+nodeId
       state.images[id]={id,name:id+'.png',mimeType:'image/png'}
       options.images=[id]
@@ -228,7 +247,7 @@ test('makers can deliver separately and a rejected piece reopens only its depend
   progress(dress,'review')
   assert.equal(n(apron).status,'working')
   approve(dress)
-  assert.throws(()=>send('progress',apron,{status:'review'}),/fresh/)
+  assert.throws(()=>send('progress',apron,{status:'review'}),/brief/)
   assert.throws(()=>progress('clothing','review'),/approval of each garment/)
   progress(apron,'review')
   const first=n(apron).outputs['review-sheet']
@@ -246,7 +265,7 @@ test('makers can deliver separately and a rejected piece reopens only its depend
   assert.equal(n('clothing').outputs['review-sheet'],undefined)
   assert.equal(n('assembly').status,'locked')
   assert.equal(n('hair').status,'approved')
-  assert.throws(()=>send('progress',apron,{status:'review',images:[first]}),/fresh/)
+  assert.throws(()=>send('progress',apron,{status:'review',images:[first]}),/REWORK/)
   progress(apron,'review')
   assert.notEqual(n(apron).outputs['review-sheet'],first)
   assert.equal(n(apron).messages.at(-1).text,'Raise the bow')
@@ -258,7 +277,7 @@ test('makers can deliver separately and a rejected piece reopens only its depend
 })
 
 test('a returned specialist, an overdue report and a running job have distinct activity',()=>{
-  const {state,fit,send,n,add}=session()
+  const {state,fit,send,n,add,progress}=session()
   fit()
   const id=add('Apron'),now=Date.now()
   const agents=[{id:'maker',name:'Maker'}]
@@ -278,7 +297,7 @@ test('a returned specialist, an overdue report and a running job have distinct a
   send('progress',id,{time:now,agents,summary:'Checking the tie'})
   assert.equal(phase(0),'working')
   assert.equal(workflowLabel(state()),'1 in progress')
-  send('progress',id,{agents:[],status:'review',images:['candidate']})
+  progress(id,'review')
   assert.equal(phase(reportLifetime*2),'review')
 })
 
@@ -430,9 +449,17 @@ test('legacy garments need review only when their outfit still lacks a decision'
   assert.throws(()=>progress('clothing','review'),/approval of each garment/)
   send('compare',old,{images:['garment']})
   send('approve',old,{reviewImage:'garment'})
+  assert.equal(n(old).apparel.verdict,'UNVERIFIED')
+  assert.throws(()=>progress('clothing','review'),/no verified review/)
+  send('fitPreview','clothing',{images:['garment']})
+  send('acceptDraft','clothing',{reviewImage:'garment'})
+  assert.ok(n('clothing').apparel.draft)
+  send('restart',old)
+  progress(old,'review')
+  send('approve',old,{reviewImage:n(old).outputs['review-sheet']})
   progress('clothing','review')
   send('pause','clothing')
-  send('reject',old,{reviewImage:'garment'})
+  send('reject',old,{reviewImage:n(old).outputs['review-sheet']})
   assert.equal(n('clothing').status,'paused')
   send('resume','clothing')
   assert.equal(n('clothing').status,'ready')

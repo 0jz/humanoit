@@ -58,10 +58,12 @@ export function surfaceFamily(item){
 const closedShoes=new Set(['boots','buckles','strider','highTops'])
 export function underLayer(look,items){
   // Preview frames can reuse the last rendered appearance.
-  if(look.hairCover||look.closedFootwear){
+  if(look.hairCover||look.closedFootwear||look.meshTop||look.meshShorts){
     look={...look}
     delete look.hairCover
     delete look.closedFootwear
+    delete look.meshTop
+    delete look.meshShorts
   }
   if(look.clothing===false)return look
   const flags={meshTop:false,meshShorts:false,fittedStockings:false}
@@ -70,7 +72,14 @@ export function underLayer(look,items){
     if((closedShoes.has(item.type)||item.type==='projectShoes'&&item.geometry?.closed)&&item.regions?.whole&&
        Object.values(item.regions).every(r=>r.material?.opacity===1))flags.closedFootwear=true
     if(item.type==='beanie')flags.hairCover=item.regions?.whole?.fit
-    const key=definition(item)?.coverage
+    const template=definition(item)
+    // A sewn layer might be an apron, a collar or an entire dress. Only
+    // suppress a half of the Studio one-piece when explicitly replaced.
+    if(template?.surface==='loose'&&item.pattern){
+      if(item.baseCoverage==='top'||item.baseCoverage==='both')flags.meshTop=true
+      if(item.baseCoverage==='bottom'||item.baseCoverage==='both')flags.meshShorts=true
+    }
+    const key=template?.coverage
     if(key==='dress')flags.meshTop=flags.meshShorts=true
     else if(key)flags[key]=true
   }

@@ -11,7 +11,7 @@ import {CommandError} from './errors.js'
 
 // A brush point uses the very same projection and framing as its PNG.
 // Run the callback synchronously so no intermediate view is exposed.
-function captureViews(ctx,{width,height,angle,focus,side},visit){
+export function captureViews(ctx,{width,height,angle,focus,side},visit){
   const {stage,view}=ctx,{camera,renderer}=stage
   if(ctx.dom?.references?.active)throw new CommandError('Exit the reference board before capturing the character.')
   const current=angle==='current',spin=view.spin,aspect=camera.aspect
@@ -46,7 +46,7 @@ function captureViews(ctx,{width,height,angle,focus,side},visit){
   }
 }
 
-async function checkGarmentMotion(ctx,{version,angle},guard,progress){
+export async function checkGarmentMotion(ctx,{version,angle},guard,progress){
   const {s,origin,model,motion}=ctx
   const items=s.wardrobe?.items.filter(item=>item.visible&&item.pattern)??[]
   if(s.engine!=='epic'||s.look.clothing===false||!items.length)throw new CommandError('Show a sewn garment before testing motion.')
@@ -81,16 +81,20 @@ async function checkGarmentMotion(ctx,{version,angle},guard,progress){
   return {...result,version,times,angle,layers,image:{mimeType:'image/png',data:canvas.toDataURL('image/png').split(',')[1]}}
 }
 
-function capture(ctx,args){
+export function projectionKey(camera,width,height){
+  const values=[...camera.matrixWorld.elements,...camera.projectionMatrix.elements]
+  return [width,height,...values.map(v=>Number(v.toPrecision(10)))].join(',')
+}
+
+export function capture(ctx,args,verify){
   const {width,height}=args
   let canvas,cameraKey
   captureViews(ctx,args,(i,n)=>{
     const frame=photo(ctx)
+    verify?.(frame)
     if(args.angle==='current'){
       // The stage updates orthographic extents during rendering.
-      const {camera}=ctx.stage
-      const values=[...camera.matrixWorld.elements,...camera.projectionMatrix.elements]
-      cameraKey=[width,height,...values.map(v=>Number(v.toPrecision(10)))].join(',')
+      cameraKey=projectionKey(ctx.stage.camera,width,height)
     }
     if(n===1)canvas=frame
     else{
@@ -177,7 +181,10 @@ export function run(ctx,name,args,{signal,progress,guard=()=>signal.throwIfAbort
     case 'humanoit_smooth_face':
       progress(args.preview?'Previewing face brush…':'Applying face brush…')
       return smoothFace(ctx,args,guard)
-    case 'humanoit_check_garment_motion':return checkGarmentMotion(ctx,args,guard,progress)
+    case 'humanoit_check_garment_motion':
+      if(args.wizard)return import('../wizard/controller.js').then(({wizardCommand})=>
+        wizardCommand(name,args,signal,ctx,{signal,progress,guard}))
+      return checkGarmentMotion(ctx,args,guard,progress)
     case 'humanoit_capture':
       progress('Rendering viewport…')
       return capture(ctx,args)

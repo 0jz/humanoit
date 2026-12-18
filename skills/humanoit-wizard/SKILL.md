@@ -9,7 +9,7 @@ A user handoff to build or resume New Human with a `wizardId` is the task. **Sta
 
 You are the coordinator. The user directs the work through the graph and may also speak to you directly. The editor never launches workers or pushes messages to you. Keep the graph current so the user can steer a work in progress.
 
-**When a fit is ready, submit it for the user's approval immediately.** This includes each garment, pair of shoes and accessory. Do this before starting unrelated work. A chat reply, an uploaded image and a worker finishing do not open the user's review. Send `progress` with `status:"review"` and `agents:[]` on that exact node. Poll to confirm `review` and check the comparison. Only the user approves. Never wait for a sibling or a reminder to deliver a ready fit.
+**When a fit is ready, submit it for the user's approval immediately.** Show apparel drafts immediately. For every garment, pair of shoes, accessory and assembled look, **ready** requires [current evidence and three distinct reviews](#verify-the-worn-outfit). Do this before starting unrelated work. A chat reply, an uploaded image and a worker finishing do not open the user's review. Send `progress` with `status:"review"` and `agents:[]` on that exact node. Poll to confirm `review` and check the comparison. Only the user approves. Never wait for a sibling or a reminder to deliver a ready fit.
 
 **Lead with the enabled Tripo head scan immediately after ten-view approval.** Follow [the full Head sequence](#lead-with-head-after-approval). Keep the portrait specialist working through the surface solve, appearance, eyes, lips, expression and neck checks. Publish the actual evidence.
 
@@ -134,7 +134,7 @@ As soon as Previews is `approved`, check Head for the enabled Tripo scan and sta
 
 ### Show a matched comparison
 
-When the user asks to see a fit or you report a side-by-side comparison, show **one sheet with both matched angles**. This applies to the graph, specialist instructions and your chat response. Read the reference IDs from the approved `nodes.previews.outputs` or the branch's `referenceViews`. Keep a neutral pose and match orientation, scale and lighting. Never use the original photograph, master, fitting template, scan or an earlier candidate in either reference panel.
+When the user asks to see a fit or you report a side-by-side comparison, show **one sheet with both matched angles**. This applies to the graph, specialist instructions and your chat response. Read the reference IDs from the approved `nodes.previews.outputs` or the branch's `referenceViews`. For apparel, bind the visible piece with `apparelBrief` first. Keep a neutral pose and match orientation, scale and lighting. Never use the original photograph, master, fitting template, scan or an earlier candidate in either reference panel.
 
 | Branch | Front beside fitted front | Left profile beside fitted left profile |
 | --- | --- | --- |
@@ -198,15 +198,15 @@ Read `humanoit://hair` and `nodes.hair.nextStep`. For curl corrections, the coor
 
 ### Project garments
 
-Use the [clothing guide](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-clothing/SKILL.md) and [material review](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-clothing/references/materials.md) for visual standards. The project owns every new layer. Check live tools and schemas first. If the server lacks a required operation, keep the private garment data, explain that limitation on the affected node and continue other pieces. No provider calls, library authoring, source changes or publication.
+Before assigning work, read `humanoit://clothing` and `humanoit://clothing-materials` or the local [clothing guide](../humanoit-clothing/SKILL.md) and [material review](../humanoit-clothing/references/materials.md). Give both to every maker and reviewer. The Library development sections are out of scope. The project owns every new layer. Check live tools and schemas first. If the server lacks a required operation, keep the private garment data, explain that limitation on the affected node and continue other pieces. No provider calls, library authoring, source changes or publication.
 
-1. **Brief makers privately.** Assign one maker per piece. Share only the relevant original and approved views, wearer dimensions, pose, neighboring layers, material targets, feedback and input revision. Give each maker a separate private workspace outside the checkout. Specify the defining cut, trim and fabric. Have each maker open the original, identify what distinguishes the piece and return editable pattern data or a supported garment payload, assumptions about hidden surfaces and the hardest detail to verify. The maker remains responsible for the worn fit, corrections, captures and submission. The coordinator protects shared swatches and schedules access to the live editor.
+1. **Brief makers privately.** Assign one maker per piece. Share only the relevant original and approved views, wearer dimensions, pose, neighboring layers, material targets, feedback and input revision. Give each maker a separate private workspace outside the checkout. Before cutting, name the features that identify this piece in a close crop. For each, track the approved reference and coordinates, construction, first miss, correction and latest matched pair. Have each maker open the original, identify what distinguishes the piece and return editable pattern data or a supported garment payload, assumptions about hidden surfaces and the hardest detail to verify. The maker remains responsible for the worn fit, corrections, captures and submission. The coordinator protects shared swatches and schedules access to the live editor.
 2. **Protect the candidate.** Verify the document, preserve a recoverable checkpoint and stop motion. Exit Pattern mode before writing. Use Save As under a fresh name only with save authority. Call `humanoit_list_outfit` with `{}`. Record layer order, visibility and IDs. Use its current `version` for each change. Re-read after every edit and reconcile conflicts. Never apply a stale proposal. Map each child ID to its actual worn instance IDs.
 3. **Integrate the layers.** Work from the inside out. Use `humanoit_wear_garment` with `{"version":"V","preset":"PRESET"}` only when the listed cut fits the design. Check which alternatives it hides. For an original piece, draft or import the cut below. Inspect `humanoit_list_outfit` with `{"id":"INSTANCE","region":"whole"}` for the available controls. For example, `humanoit_adjust_garment` with `{"version":"V","id":"INSTANCE","index":0}` moves the apron outermost. Preserve unrelated edits. For a requested removal, use `humanoit_remove_garment` with the current version and instance ID, then remove the child with an event such as `{"type":"remove","nodeId":"apparel-23"}`. Removing a graph node alone leaves the outfit unchanged.
 
 #### Draft and fit a dress or apron
 
-Use the following as starting cuts. Replace V with the current outfit version. Preview checks triangulation only. After checking measurements and seam pairs, submit the chosen pattern again with `preview:false` to wear it. Use the returned instance `id` to edit that same layer. Reading or editing an existing pattern needs project file access.
+Use the following as starting cuts. Replace V with the current outfit version. Preview checks mesh construction and budget. After checking measurements and seam pairs, submit the chosen pattern again with `preview:false` to wear it. Use the returned instance `id` to edit that same layer. Reading or editing an existing pattern needs project file access.
 
 ~~~text
 humanoit_read_pattern {"kind":"dress"}
@@ -217,6 +217,10 @@ humanoit_set_pattern {"version":"V","name":"Apron panel","fabric":"woven","color
 Read a dress, shirt, skirt or custom block by `kind` or the worn pattern by `id`. Supply a full revised `pattern` to change the cut. Draft in mm with Y down. Each point owns the outgoing edge, including `pin` and optional quadratic control `cx,cy`. Match seam sides `a` and `b` by panel ID, zero-based edge and directed start and end fractions. Shape the neckline, waist, flare and hem to the reference. For the apron, size the panel to the actual wearer, locate the pinned edge along the waist, add any visible bib, ties and trim and check the dress underneath. Custom panels use physical sizes. World `offsetY` increases upward.
 
 **Pins follow the nearest skin triangle.** Pin the supporting waistband or shoulder spans sparingly. Sew pockets, bindings, cuffs, bows and other details to the fabric carrying them. Let hems, folds and tie ends move. Check every disconnected panel has a real support or join. Never pin an entire outline just to hold a still image together.
+
+Follow the [gathered wrap example](../humanoit-clothing/SKILL.md#work-a-gathered-wrap-dress-from-the-pattern-outward) in `humanoit://clothing`. Check lengths, support and pinning with `humanoit_inspect_sewing`. Preserve designed fullness. Refine the small panel with `spacing` and verify `meshBudget`. Check the plain shape before adjusting physical controls or the shader. Use `humanoit_garment_fit_map` to investigate strain and body proximity. If a painted layer shows through a V, isolate it and check `studioBase` before setting per-layer `baseCoverage`.
+
+For registered maps in a private `.garment.json`, in-place map edits, procedural textile generation and live shader checks, follow `humanoit://clothing-materials`. Use `humanoit_inspect_garment_material` on a visible panel. Verify scale, rotation and map status in the settled scene.
 
 #### Import a project garment or build shoes
 
@@ -252,39 +256,71 @@ humanoit_bake_garment {"version":"V","id":"INSTANCE"}
 humanoit_garment_bake_status {"id":"INSTANCE","job":"JOB"}
 ~~~
 
-Poll while `baking`. Check for `baked` and `applied:true`. Inspect the status and message on error, cancellation or a stale solve. After a disconnect, query status by instance alone before considering another solve. Keep checking wizard feedback. Use `humanoit_cancel_garment_bake` with the same instance and job on a cancellation request. Verify drape on the current cut, wearer, pose and underlayers.
-
-#### Check Dynamic before review
-
-For each sewn piece and again for the assembled outfit, stop playback and leave Pattern and References. Open Body or Clothing and read the latest outfit version. A static drape receipt only covers the fitting pose. With control and viewport captures enabled, use the running editor's Dynamic solver.
-
-~~~text
-humanoit_check_garment_motion {"version":"V","angle":"front"}
-humanoit_check_garment_motion {"version":"V","angle":"left"}
-~~~
-
-Inspect all three decoded frames in each returned PNG. Record the routine, backend, times and layer IDs. Check `pinnedEdges` against `edges` and inspect `pointPins` in the pattern. Rework blanket pinning, stretched sleeves, waist gaps, detached trims, jagged hems and fabric passing through another layer. Check the other side or back where needed. The tool restores the fitting pose. Keep these private checks separate from the matched approval images.
-
-Repeat after a change to the wearer, cut, drape, attachment or layer order. A cached check is valid for unchanged inputs. If this tool is unavailable, inspect the actual Body → Dynamic preview in the editor when accessible. If motion cannot be verified, report **UNVERIFIED** on the affected node and continue independent work. Do not submit a visibly broken or unverified sewn outfit as ready. Never claim three sampled times verified the entire loop.
+Poll while `baking`. Check for `baked` and `applied:true`. Inspect the status and message on error, cancellation or a stale solve. After a disconnect, query status by instance alone before considering another solve. Keep checking wizard feedback. Use `humanoit_cancel_garment_bake` with the same instance and job on a cancellation request. Verify drape on the current cut, wearer, pose and underlayers. A current applied bake is required for each sewn layer before PASS. Show early drafts while the piece is still being fitted. Renew the evidence after the bake changes the drape.
 
 #### Verify the worn outfit
 
-Publish actual captures to the corresponding child as work progresses. Return each matched render and the weakest 1:1 crop to its maker. Compare the approved dressed front and left profile to the corresponding assembled views at equal scale, pose, lens and lighting. Check construction details against the original privately. Inspect front, both sides, rear, close obliques and relaxed motion. Check fit against neighboring layers, seam continuity, edge thickness, textile scale, grazing highlights, contact and clearance. Recheck after body changes, layer reordering, draping and reopening.
+**Show drafts immediately. Submit only verified pieces for normal approval.** Follow these steps for each child and again on Clothing for the assembled outfit. Replace W, node IDs, instance IDs, names and revisions throughout. Poll after **every** write. Read the current `node.nextStep`, `node.apparel`, messages and decisions on resume. The outfit version V from `humanoit_list_outfit` and wizard revision are different.
 
-Have an independent critic inspect each piece before seeing the maker's verdict. The lead must inspect all matched views personally. Send visible differences back for correction and verify the same crop again. Mark unresolved differences **REWORK** and missing evidence **UNVERIFIED**. Report the next correction or exact dependency on those children. A successful import, mesh preview or bake cannot establish visual fidelity. Report what was actually inspected and any missing tools or unsupported details.
+1. Bind the actual visible layers of a working piece with `apparelBrief`. Use the real maker's name, distinct features up to 80 characters each and one exact feature name as `weakest`. Publish the full matched front and left immediately. Keep the previous and current evidence privately. Changing the brief starts fresh evidence.
+
+~~~text
+humanoit_wizard_update {"wizardId":"W","revision":30,"event":{"type":"apparelBrief","nodeId":"apparel-23","maker":"Dress maker","layerIds":["INSTANCE"],"features":["Left cap","Right cap","Wrap return","Cuff","Waist folds"],"weakest":"Left cap"}}
+humanoit_wizard_publish {"wizardId":"W","revision":31,"nodeId":"apparel-23","slot":"fit-preview","capture":{}}
+~~~
+
+2. Read the full sheet. Match dressed-front and dressed-side to the live front and left at equal scale, pose, lens, light and exposure. Pause spin and playback. Use Full shading without overlays. Exit Pattern and References. Capture one native `current` detail per declared feature **including the weakest**, then a separate `sweep` for the material. Use front or left in the wizard. When a single piece spans multiple layer IDs, capture at least one matched detail on every ID. A feature can repeat across layers. Check each proof’s `meta.layerId`. The following calls illustrate one feature.
+
+~~~text
+humanoit_capture_garment_detail {"id":"INSTANCE","version":"V","angle":"front","area":"shoulder","side":"left","size":1024,"lighting":"current","wizard":{"wizardId":"W","revision":32,"nodeId":"apparel-23","feature":"Left cap"}}
+humanoit_capture_garment_detail {"id":"INSTANCE","version":"V","angle":"front","area":"shoulder","side":"left","size":1024,"lighting":"sweep","wizard":{"wizardId":"W","revision":33,"nodeId":"apparel-23","feature":"Left cap"}}
+~~~
+
+Use `shoulder`, `cuff`, `wrap` or `hip` with the wearer's side. Check that the feature is actually visible. For a short sleeve, waist, shoe or arbitrary patch, replace `area` with e.g. `"roi":{"x":0.38,"y":0.4,"width":0.24,"height":0.18}`. Measure fractions from the top left of a full 1024 × 1152 capture at the same angle. Supply `wizard.referenceRoi` in the same format if the approved image needs an independent crop. Keep each wizard crop within half the width and height, with fractional aspect between 1:4 and 4:1. Use 512–1536 px per tile, up to 1024 for sweeps. Register on surrounding landmarks and preserve scale. Never stretch away a mismatch. Reuse the ROI and `expectedCameraKey` to check drift. Check pose and lighting separately.
+
+Wizard captures publish locally and return a revision. Poll and open each `apparel.proofs[].imageId` with `humanoit_wizard_image`. Check both sides, rear, close obliques and lowered arms separately. Compare fold starts, edge returns, repeat spacing, grazing highlight width, clearance and contact. Measure a signed miss and a neighboring feature that must stay fixed. Return the actual images to the maker. Keep the full sheet for context. Never upload, recycle or assign a reserved proof slot.
+
+#### Check Dynamic before review
+
+For each sewn piece and the assembled sewn outfit, stop playback and open Body or Clothing. Publish both directions to the correct node. Use the current outfit version and latest wizard revision each time.
+
+~~~text
+humanoit_check_garment_motion {"version":"V","angle":"front","wizard":{"wizardId":"W","revision":38,"nodeId":"apparel-23"}}
+humanoit_check_garment_motion {"version":"V","angle":"left","wizard":{"wizardId":"W","revision":39,"nodeId":"apparel-23"}}
+~~~
+
+Open both proofs and inspect all three decoded samples per angle. Record the routine, backend, times and layer IDs. Omit `wizard` for a standalone diagnostic with pin counts. Check `pinnedEdges` against `edges` and inspect `pointPins`. Inspect the actual arms lowering and loop transition in Dynamic where accessible. Reject blanket pinning, stretched sleeves, waist gaps, detached trim, jagged hems and layer crossings. Three samples cannot establish a clean loop. The tool restores the fitting pose. Recheck after changes to the wearer, cut, drape, attachment or layer order. Missing motion evidence means UNVERIFIED.
+
+#### Close every defect
+
+- Give an independent critic the approved views and current images first, without the maker's notes, previous verdicts or metrics. Ask where the original and the result differ, even at 1:1. The maker must also reject visible misses. The lead personally opens the same full views and all corrected crops for every piece and look.
+- Record visible misses as **REWORK** and missing proof or review as **UNVERIFIED** immediately with `humanoit_wizard_update`. Include the view, observed difference and needed fix. Example event
+
+~~~json
+{"type":"apparelVerdict","nodeId":"apparel-23","role":"critic","reviewer":"Garment critic","verdict":"REWORK","notes":"Left cap has one broad ridge where the front reference shows three. Restore the gathered span and compare the same crop."}
+~~~
+
+- On rejection or REWORK, change the garment. After either negative verdict, obtain the missing proof, renew the brief for changed inputs and repeat the full comparison, details, light and applicable motion. A stale proof or previous approval cannot clear a defect. Finish captures before PASS records. New proof requires new PASS records.
+- Record actual PASS findings in order, `critic`, `maker`, `lead`, with three distinct reviewers. The maker name must match the brief. Never sign for an absent reviewer. Only the final lead PASS can include `correction` and `closes`. Include both for every outstanding defect, using all `apparel.defects[].revision` values without `closedAt`. Omit both if none are open. Example lead event after reinspection
+
+~~~json
+{"type":"apparelVerdict","nodeId":"apparel-23","role":"lead","reviewer":"Coordinator","verdict":"PASS","notes":"Reopened both caps, V, cuff and waist pairs. Checked full views, light and both motion strips.","correction":"Added cap fullness. Three peaks now align and the cuff height held.","closes":[34]}
+~~~
 
 #### Deliver each piece immediately
 
-1. Fit and inspect the piece on the intended wearer. Show the actual layer. If the apron depends on a revised dress, fit the dress first and hand the settled dress to the apron maker. Submit the dress as soon as verified. The apron maker can continue fitting while the user reviews the dress.
-2. Publish a close-up of the defining detail on the piece when useful. For a child with `referenceViews`, submit it just like Clothing. The editor captures the worn front and left against `dressed-front` and `dressed-side`. For an older child without `referenceViews`, first capture Clothing's `fit-preview` with the piece visible. Inspect it, then assign the new image ID to the child's `comparison` slot using an `output` event. A single result thumbnail is insufficient.
-3. Replace the example ID and revision with the current ones. Send the review on the **piece**, even when its siblings are unfinished.
+Once `nextStep` indicates review is ready, keep that version visible and submit on the **piece** even when its siblings are unfinished. A dependent apron maker can continue fitting privately while the user reviews the dress.
 
 ~~~text
-humanoit_wizard_update {"wizardId":"W","revision":42,"event":{"type":"progress","nodeId":"apparel-23","status":"review","agents":[],"summary":"Check the fitted apron and the waist tie."}}
+humanoit_wizard_update {"wizardId":"W","revision":52,"event":{"type":"progress","nodeId":"apparel-23","status":"review","agents":[],"summary":"Check the gathered sleeve caps and folded wrap edge."}}
 humanoit_wizard_poll {"wizardId":"W"}
 ~~~
 
-4. Confirm the piece is in `review` or that the user already decided. Inspect its fresh `review-sheet` (older editor: `comparison`). Respect a pause, resolve a failed capture or revision conflict and poll before retrying. When rejected, read the feedback and return that piece to its maker. Older children can return to `ready` with a changes-requested message. Deliver a fresh comparison after correction. Leave unrelated pieces and decisions intact.
+Confirm `review` or an intervening user decision. Inspect the fresh `review-sheet`. Reconcile conflicts before retrying. On rejection read all feedback and rework the affected piece. If a required operation is missing, report UNVERIFIED and continue eligible work. Never substitute an earlier comparison or a legacy completion event.
+
+After each piece is approved, bind **all visible layer IDs** on Clothing. Check that every ID belongs to an approved child. Repeat the process for outfit features such as the waist crossing and apron clearance. For a genuinely empty outfit, name the maker, set `layerIds` and `features` to empty arrays, omit `weakest` and publish the matched preview. Follow `nextStep` for any remaining checks. Never hide a piece to qualify. Legacy garments outside the wardrobe require a draft exception while visible. A change to the active wearer, lighting, references or stack can invalidate review. Check the latest poll after any edit. After a piece is approved you can layer over it, then check the full outfit again. If an approved piece becomes stale, restart it before signing off on Clothing. Assembly and Result recheck the current approved outfit, including draft choices.
+
+Only the user can choose **Accept as shown** on an unfinished draft. If asked to keep a draft, show the current `fit-preview` and list exceptions. Respect the decision recorded by the editor. Preserve `apparel.draft`, exceptions and unfinished checks through Assembly and Result. An outfit containing a draft also needs the user's draft decision unless the piece is reworked and passes. Keep the quality verdict separate. Checking a save only proves what persisted.
 
 ### Optional body scan
 
@@ -294,6 +330,6 @@ When full-body depth needs a proxy and the user has authorized it, use `{"type":
 
 1. Confirm all four branches are still `approved` and Assembly is unlocked. Combine them on one character. Refit the neck, scalp, collars, layered pieces, footwear and contacts. Publish actual front and side captures of the dressed T-pose. Pair them with dressed-front and dressed-side. Check the master separately for design continuity. Verify the back and weakest detail. Check relaxed posture, blink and motion where applicable.
 2. Match camera, pose, lights, renderer and dimensions. For repeat captures use `angle:"current"` with identical cameraKey. For registered PNGs use the [measurement recipes](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-fitting/references/measure.md) in an authorized checkout. Run `node scripts/fit/compare.mjs --batch "$study/study.json" --pairs` with a private manifest for front and profile. Inspect the pairs, local edge gaps, gradients and protected features. Report unmeasured areas. A small residual cannot certify likeness.
-3. On a visible miss, dispatch the responsible worker with the offending crop and repeat affected checks. Have an independent critic inspect the result before reading metrics. Inspect it yourself. If blocked, state exactly what remains unverified.
+3. Carry any clothing draft exceptions forward unchanged. On a new visible miss, dispatch the responsible worker with the offending crop and repeat affected checks. Have an independent critic inspect the result before reading metrics. Inspect it yourself. If blocked, state exactly what remains unverified.
 4. Keep the verified working copy up to date. For a separate final file with explicit save authority use `humanoit_save_project` with a fresh name without extension, for example `{"name":"Character 01"}`. Check the returned file and project list. Verify a real reopen when possible. `humanoit_open_project` can merely select an existing tab. Report that distinction and recheck saved geometry, groom and clothing. Do not overwrite a source project or export without authorization.
 5. Finish Assembly. Publish the actual saved character to Result, including front and side views. Report filename, measurements, checks, limitations and any remaining uncertainty. Request Result review and keep polling for the decision. On rejection repair the owning branch and revalidate. Report acceptance only when Result is approved.

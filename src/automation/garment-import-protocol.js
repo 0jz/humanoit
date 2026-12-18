@@ -5,7 +5,7 @@ const version=z.uuidv4()
 const id=z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/)
 const region=z.string().min(1).max(80)
 const offset=z.int().min(0).max(Math.ceil(maxBytes/3)*4)
-const chunk=z.strictObject({
+export const chunk=z.strictObject({
   offset,data:z.string().min(1).max(49152).regex(/^[A-Za-z0-9+/]+={0,2}$/),final:z.boolean()
 })
 

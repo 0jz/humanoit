@@ -3,6 +3,9 @@ import test from 'node:test'
 import {runEditorCommand} from '../../src/automation/editor.js'
 import {normalizeWardrobe,packWardrobe} from '../../src/clothing/wardrobe.js'
 import {garmentPresets} from '../../src/clothing/atelier.js'
+import {meshPattern} from '../../src/clothing/pattern.js'
+import {garmentInput} from '../../src/clothing/nedo.js'
+import {drapeKey} from '../../src/clothing/drape.js'
 
 function editor(t){
   const previous=globalThis.document
@@ -154,6 +157,60 @@ const apron=()=>({
   ],
   seams:[{a:{panel:'bib',edge:2},b:{panel:'flounce',edge:0,start:.8,end:.2},strength:.8}],
   pins:[{panel:'bib',x:120,y:12}]
+})
+
+const physical=(key,value)=>({group:'physical',key,value})
+
+test('panel physics reaches the sewn solver, invalidates the drape and persists across saves',async t=>{
+  const {ctx,list,call,history}=editor(t)
+  const {id,version}=await call('set_pattern',{version:(await list()).version,pattern:apron(),fabric:'woven'})
+  const region='flounce'
+  const {details}=await list({id,region})
+  const fields=details.controls.filter(c=>c.group==='physical')
+  assert.deepEqual(fields.map(c=>[c.key,c.min,c.max,c.unit]),[
+    ['weight',10,1200,'g/m²'],...['warp','weft','shear','bend','damping'].map(key=>[key,0,100,'%'])
+  ])
+  const item=ctx.s.wardrobe.items[0]
+  const key=drapeKey('cut',item)
+  const before=structuredClone(item.regions.bib)
+  const changes=[physical('weight',320),physical('warp',100),physical('weft',60),
+    physical('shear',20),physical('bend',65),physical('damping',30)]
+  const result=await call('adjust_garment',{version,id,region,changes})
+  assert.equal(history.length,2)
+  assert.notEqual(result.version,version)
+  assert.notEqual(drapeKey('cut',item),key)
+  assert.deepEqual(item.regions.bib,before)
+  assert.deepEqual(result.details.controls.filter(c=>c.group==='physical').map(c=>c.value),changes.map(c=>c.value))
+
+  const pattern=meshPattern(item.pattern)
+  const anchor=new Float32Array([0,0,0,1,0,0,0,1,0])
+  const {input,maps}=garmentInput({anchor,triangles:[0,1,2]},[anchor],[{pattern,item,poses:[pattern.positions]}])
+  const particle=i=>input.fabric.slice(4*maps[0][i],4*maps[0][i]+4)
+  const welded=new Set(pattern.seams.flatMap(([a,b])=>[a,b]))
+  const free=pattern.panelIds.findIndex((panel,i)=>panel===1&&!welded.has(i))
+  assert.deepEqual(particle(free),[320,2,1,3])
+  assert.equal(particle(pattern.seams[0][0])[0],before.physical.weight)
+
+  await call('adjust_garment',{version:result.version,id,changes:[physical('damping',0)]})
+  const restored=normalizeWardrobe(packWardrobe(ctx.s.wardrobe)).items[0]
+  for(const panel of Object.values(restored.regions))assert.equal(panel.physical.damping,0)
+  assert.equal(restored.regions.flounce.physical.weight,320)
+  assert.equal(restored.regions.bib.physical.weight,before.physical.weight)
+})
+
+test('unsupported or invalid physical adjustments reject the entire batch',async t=>{
+  const {list,call,history}=editor(t)
+  const {id,version}=await call('set_pattern',{version:(await list()).version,pattern:apron()})
+  for(const [key,value] of [['friction',20],['selfCollision',false],['thickness',2],['warp',101],
+    ['bend',true],['weight',9],['weight',1201],['damping',0]]){
+    await assert.rejects(call('adjust_garment',{id,version,region:'bib',
+      changes:[physical('damping',35),physical(key,value)]}),/controls/)
+  }
+  const other=await call('wear_garment',{version,preset:'sandTop'})
+  const {details}=await list({id:other.added})
+  assert.ok(!details.controls.some(c=>c.group==='physical'))
+  await assert.rejects(call('adjust_garment',{id:other.added,version:other.version,changes:[physical('weight',120)]}),/controls/)
+  assert.equal(history.length,2)
 })
 
 test('sewn layers round-trip private pattern data, directed spans and independent panel materials',async t=>{

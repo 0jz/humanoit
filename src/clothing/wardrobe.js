@@ -3,8 +3,8 @@
 import {nightDesigns} from './night.js'
 import {meshRegions,readProjectGeometry} from './project-geometry.js'
 import {normalizeDrape} from './drape.js'
-import {createPattern,normalizePattern} from './pattern.js'
-import {normalizeMaterial,shaderDefaults} from './shader-settings.js'
+import {createPattern,normalizePattern,validateGathers} from './pattern.js'
+import {isTextile,materialFields,normalizeMaterial,shaderDefaults} from './shader-settings.js'
 import {normalizeZfab} from './wardrobe-zfab.js'
 import {fingers,toes} from '../extremities/controls.js'
 import {isBandStack,blankAccessory,readAccessory} from '../content/accessories.js'
@@ -34,8 +34,10 @@ export const fabrics={
 // One layer of nylon also clears the covered foot detail (up to 0.28 mm).
 export const stockingClearance=fabrics.hosiery.physical.thickness
 const percent=[0,100]
+// Only these properties enter the sewn pattern solver in nedo.garmentInput.
+export const patternPhysicalRanges={weight:[10,1200],warp:percent,weft:percent,shear:percent,bend:percent,damping:percent}
 const ranges={
-  physical:{weight:[10,1200],warp:percent,weft:percent,shear:percent,bend:percent,damping:percent,friction:percent,thickness:[.1,15]},
+  physical:{...patternPhysicalRanges,friction:percent,thickness:[.1,15]},
   fit:{thickness:[.5,4],roundness:percent,bandShadow:percent,clearance:[0,5],ease:[-50,100],length:[25,250],offset:[0,50],stretch:[25,200],height:percent,tilt:[-18,18],scale:[20,220],turn:[-180,180],inclination:[-15,15]},
   contact:{width:[4,80],ratio:[40,150],stiffness:[0,200],depth:[0,15],bulge:percent,grip:percent,recovery:[0,1000]},
   damage:{threshold:[101,500],rate:[.1,50],hold:[damageHold.min,damageHold.max]}
@@ -243,6 +245,12 @@ function copyDamage(item,{damageProfile,damageBake}){
   }
   if(damageBake!==undefined)item.damageBake=normalizeDamageBake(damageBake)
 }
+export function setBaseCoverage(item,value){
+  if(!item.pattern||!['none','top','bottom','both'].includes(value))throw Error('Invalid sewn garment base coverage.')
+  // Keep legacy archives unchanged and make clearing the override reversible.
+  if(value==='none')delete item.baseCoverage
+  else item.baseCoverage=value
+}
 function buildGarment(type,options,maps){
   if(!read(templates,type))throw Error('Unknown garment type.')
   const template=templates[type]
@@ -284,6 +292,7 @@ function buildGarment(type,options,maps){
     syncRegions(item)
     for(const panel of item.pattern.panels)normalizeRegion(item.regions[panel.id],read(options.regions,panel.id),maps)
   }
+  if(options.baseCoverage!==undefined)setBaseCoverage(item,options.baseCoverage)
   if(typeof options.region==='string'&&Object.hasOwn(item.regions,options.region))item.region=options.region
   return item
 }
@@ -370,6 +379,7 @@ export function defaultRegion(item,key=item.region){
 }
 export function resetRegion(item,key=item.region,defaults){
   if(key==='whole'){
+    delete item.baseCoverage
     item.regions=defaults??defaultRegions(item)
     syncRegions(item)
   }else item.regions[key]=defaults?.[key]??defaultRegion(item,key)
@@ -379,7 +389,13 @@ export function resetRegion(item,key=item.region,defaults){
 // version. A different finish starts from its own defaults.
 function newFinish(current,shader){
   const knitVersion=shader===current.shader?current.knitVersion:undefined
-  return normalizeMaterial({shader,color:current.color,knitVersion},current.shader)
+  const next={shader,color:current.color,knitVersion}
+  if(isTextile(shader)||isTextile(current.shader)){
+    for(const {type,key} of materialFields(current.shader,current.knitVersion)){
+      if(type==='texture'||key==='rotation'||key==='mapScale'||key==='weaveTiling')next[key]=current[key]
+    }
+  }
+  return normalizeMaterial(next,current.shader)
 }
 export function applyFabric(target,id){
   const preset=read(fabrics,id)
@@ -440,6 +456,8 @@ export function packWardrobe(wardrobe){
   if(wardrobe==null)return undefined
   const {maps,intern}=textureTable()
   const items=wardrobe.items.map(item=>{
+    // Check gather density on hidden layers too, without rebuilding a mesh.
+    if(item.pattern)validateGathers(item.pattern)
     const regions={}
     for(const [key,region] of Object.entries(item.regions)){
       const material={...region.material}
@@ -449,6 +467,7 @@ export function packWardrobe(wardrobe){
       regions[key]={...region,material}
     }
     const packed={...item,regions}
+    if(item.baseCoverage!==undefined)setBaseCoverage(packed,item.baseCoverage)
     copyDamage(packed,item)
     return packed
   })

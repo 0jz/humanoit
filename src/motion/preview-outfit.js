@@ -4,6 +4,11 @@
 export function motionOutfit(items,template){
   const streamed=template==='Sitting'||template==='Take'||template==='Footsie'
   return items.map(item=>{
+    // Studio one-piece visibility is evaluated from the live preview items.
+    if(item.baseCoverage){
+      item={...item}
+      delete item.baseCoverage
+    }
     const stocking=item.type==='stocking'
     if(!item.regions||item.type==='sunveil'||streamed&&!stocking)return item
     const {name,region,regions,drape,authoredDrape,...cut}=item

@@ -12,14 +12,16 @@ import {checkPattern} from './pattern.js'
 // One partial upload per editor grant. Only the final chunk can change the
 // project. Keep byte buffers outside the undo history and never read paths.
 const transfers=new WeakMap()
-function collect(transfer,{s,origin},{version,format,id,region,chunk}){
+export function discardUpload(transfer){transfers.delete(transfer)}
+export function collect(transfer,{s,origin},{version,format,id,region,chunk},mapKey){
   const {offset,data,final}=chunk
-  const key=JSON.stringify([version,format,id,region])
+  const key=JSON.stringify([version,format,id,region,mapKey])
   const upload=offset?transfers.get(transfer):{key,s,origin,parts:[],offset:0}
   transfers.delete(transfer)
   if(upload?.key!==key||upload.s!==s||upload.origin!==origin||upload.offset!==offset)
     throw new CommandError('Garment upload changed or interrupted. Start again at offset 0.')
   upload.offset+=data.length
+  if(mapKey&&upload.offset>1_500_000)throw new CommandError('Use a map up to 1.5 million encoded characters.')
   if(upload.offset>Math.ceil(maxBytes/3)*4||upload.parts.length>=8192)
     throw new CommandError('Use a garment file up to 32 MB and no more than 8192 chunks.')
   if(!final&&data.endsWith('='))throw new CommandError('Only the final chunk can contain base64 padding.')
@@ -29,7 +31,8 @@ function collect(transfer,{s,origin},{version,format,id,region,chunk}){
     return {version,nextOffset:upload.offset}
   }
   if(upload.offset%4)throw new CommandError('Incomplete garment upload. Supply the full base64 file.')
-  const binary=atob(upload.parts.join(''))
+  const encoded=upload.parts.join(''),binary=atob(encoded)
+  if(mapKey)return {binary,encoded}
   if(binary.length>maxBytes)throw new CommandError('Choose a garment file up to 32 MB.')
   return byteArray(binary)
 }
@@ -38,6 +41,18 @@ function byteArray(binary){
   const bytes=new Uint8Array(binary.length)
   for(let i=0;i<bytes.length;i++)bytes[i]=binary.charCodeAt(i)
   return bytes
+}
+
+export async function decodeMap(raw,header){
+  const mime=raw.startsWith('\x89PNG\r\n\x1a\n')?'png':raw.startsWith('\xff\xd8\xff')?'jpeg':
+    raw.startsWith('RIFF')&&raw.slice(8,12)==='WEBP'?'webp':null
+  if(!mime||header!==undefined&&header!=='data:image/'+mime+';base64')throw new CommandError('Invalid garment image format.')
+  const buffer=byteArray(raw)
+  const bitmap=await createImageBitmap(new Blob([buffer],{type:'image/'+mime})).catch(()=>null)
+  if(!bitmap)throw new CommandError('Could not decode a garment texture.')
+  const {width,height}=bitmap
+  bitmap.close()
+  return {width,height,mime}
 }
 
 async function readGarment(bytes,signal){
@@ -63,14 +78,7 @@ async function readGarment(bytes,signal){
     signal.throwIfAborted()
     const [header,payload]=map.split(',')
     const raw=atob(payload)
-    const mime=raw.startsWith('\x89PNG\r\n\x1a\n')?'png':raw.startsWith('\xff\xd8\xff')?'jpeg':
-      raw.startsWith('RIFF')&&raw.slice(8,12)==='WEBP'?'webp':null
-    if(!mime||header!=='data:image/'+mime+';base64')throw new CommandError('Invalid garment image format.')
-    const buffer=byteArray(raw)
-    const bitmap=await createImageBitmap(new Blob([buffer],{type:'image/'+mime})).catch(()=>null)
-    if(!bitmap)throw new CommandError('Could not decode a garment texture.')
-    const {width,height}=bitmap
-    bitmap.close()
+    const {width,height}=await decodeMap(raw,header)
     pixels+=width*height
     if(Math.max(width,height)>4096||pixels>32e6)
       throw new CommandError('Use garment maps up to 4096 px and 32 megapixels total.')
@@ -78,7 +86,7 @@ async function readGarment(bytes,signal){
   return item
 }
 
-function ready(ctx,version){
+export function ready(ctx,version){
   if(ctx.s.engine!=='epic')throw new CommandError('Choose a MetaHuman character to edit the outfit.')
   if(versionOf(ctx)!==version)throw new CommandError('Outfit changed. Read humanoit_list_outfit again.')
   if(ctx.motion?.active||ctx.motion?.dynamic||ctx.motion?.baking||ctx.clothing?.pattern)

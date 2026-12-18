@@ -19,6 +19,8 @@ test('the stdio service advertises the complete wizard schema and process guide'
   await client.connect(new StdioClientTransport({command:process.execPath,args:['mcp/server.mjs','http://127.0.0.1:5850']}))
   const {tools}=await client.listTools()
   for(const name of Object.keys(commands))assert.ok(tools.some(tool=>tool.name===name))
+  for(const name of ['capture_garment_detail','garment_fit_map','inspect_garment_material','set_garment_map',
+    'create_garment_maps','inspect_sewing'])assert.ok(tools.some(tool=>tool.name==='humanoit_'+name),name)
   const tool=tools.find(tool=>tool.name==='humanoit_wizard_image')
   assert.deepEqual(tool.outputSchema.required,['imageId'])
   const {contents}=await client.readResource({uri:'humanoit://wizard'})
@@ -44,7 +46,7 @@ test('the stdio service advertises the complete wizard schema and process guide'
   for(const term of ['humanoit_get_preview','humanoit_set_preview','animeFaceActive','fit-preview'])
     assert.ok(style.contents[0].text.includes(term))
   const {resources}=await client.listResources()
-  for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait','anime']){
+  for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait','anime','clothing','clothing-materials']){
     const uri='humanoit://'+name
     assert.ok(resources.some(r=>r.uri===uri),uri)
     const {contents}=await client.readResource({uri})

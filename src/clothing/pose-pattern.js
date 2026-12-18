@@ -6,13 +6,13 @@ import {covarianceRotation} from '../conform/alignment.js'
 // sleeve in the fitting pose would stay stretched throughout the loop.
 // Transport the welded surface once, before simulation, using as-rigid-as-
 // possible deformation with hard pin constraints. All units are metres.
-export function posePattern(rest,indices,pinned,targets){
+export function posePattern(rest,indices,pinned,targets,tacks=[]){
   const n=pinned.length,xyz=Float64Array.from(rest)
   const links=Array.from({length:n},()=>[])
   const seen=new Set(),sum=new Float64Array(n)
-  for(let k=0;k<indices.length;k+=3)for(let h=0;h<3;h++){
-    const i=indices[k+h],j=indices[k+(h+1)%3],id=Math.min(i,j)*n+Math.max(i,j)
-    if(i===j||seen.has(id))continue
+  function connect(i,j){
+    const id=Math.min(i,j)*n+Math.max(i,j)
+    if(i===j||seen.has(id))return
     seen.add(id)
     const x=rest[3*i]-rest[3*j],y=rest[3*i+1]-rest[3*j+1],z=rest[3*i+2]-rest[3*j+2]
     // Normalize for mesh density without letting tiny seam slivers dominate.
@@ -21,6 +21,11 @@ export function posePattern(rest,indices,pinned,targets){
     links[j].push({j:i,x:-x,y:-y,z:-z,w})
     sum[i]+=w;sum[j]+=w
   }
+
+  for(let k=0;k<indices.length;k+=3)for(let h=0;h<3;h++)connect(indices[k+h],indices[k+(h+1)%3])
+  // Transport an unpinned trim with its support into the first pose.
+  // Keep the initial separation here. NeDO applies the target length.
+  for(const [a,b] of tacks)connect(a,b)
 
   // Seed each connected piece with its nearest pin's translation. This
   // also moves long skirts with a distant waistband in a bounded solve.

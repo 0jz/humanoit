@@ -1,7 +1,8 @@
+import {inspectSewing} from './sewing.js'
 import {preparePattern,readPattern} from './pattern.js'
 import {addGarmentPreset,garmentPresets} from '../clothing/atelier.js'
-import {surfaceFamily,templates} from '../clothing/definitions.js'
-import {editRegion,moveGarment,packWardrobe,removeGarment} from '../clothing/wardrobe.js'
+import {surfaceFamily,templates,underLayer} from '../clothing/definitions.js'
+import {editRegion,moveGarment,packWardrobe,patternPhysicalRanges,removeGarment,setBaseCoverage} from '../clothing/wardrobe.js'
 import {materialControls} from '../clothing/shader-settings.js'
 import {CommandError} from './errors.js'
 
@@ -21,9 +22,13 @@ export function versionOf(ctx){
 }
 
 export function outfit(ctx){
+  const items=ctx.s.wardrobe?.items??[]
+  const look=underLayer(ctx.s.look,items)
   return {version:versionOf(ctx),clothing:ctx.s.look.clothing!==false,
-    layers:(ctx.s.wardrobe?.items??[]).map(item=>({
+    studioBase:{top:!look.meshTop,bottom:!look.meshShorts},
+    layers:items.map(item=>({
       id:item.id,type:item.type,visible:item.visible,color:item.regions.whole.material.color,
+      ...(item.pattern&&{baseCoverage:item.baseCoverage??'none'}),
       regions:Object.keys(item.regions),preset:item.preset,fitStatus:ctx.clothing?.restStatus?.(item.id)
     }))}
 }
@@ -60,7 +65,7 @@ function fitRanges(item,region){
 
 function details(item,region){
   if(!Object.hasOwn(item.regions,region))throw new CommandError('Choose a region from humanoit_list_outfit.')
-  const {fit,material}=item.regions[region]
+  const {fit,material,physical}=item.regions[region]
   const controls=[]
   for(const [key,range] of Object.entries(fitRanges(item,region)??{})){
     if(!Object.hasOwn(fit,key))continue
@@ -71,6 +76,11 @@ function details(item,region){
     }
     controls.push(control)
   }
+  if(item.pattern){
+    for(const [key,[min,max]] of Object.entries(patternPhysicalRanges)){
+      controls.push({group:'physical',key,value:physical[key],min,max,unit:key==='weight'?'g/m²':'%'})
+    }
+  }
   for(const {fields} of materialControls(material.shader,material.knitVersion)){
     for(const {key,type,min,max,unit} of fields){
       if(type==='texture'||!Object.hasOwn(material,key))continue
@@ -78,12 +88,22 @@ function details(item,region){
       controls.push({group:'material',key,value:material[key],min,max,unit})
     }
   }
-  return {id:item.id,region,controls}
+  return {id:item.id,region,shader:surfaceFamily(item)==='jewelry'?undefined:material.shader,controls}
 }
 
-function validate(item,{region,changes,index,visible},count){
-  if(index===undefined&&visible===undefined&&!changes.length)throw new CommandError('Specify changes, visibility or a layer index.')
+function validate(item,{region,shader,changes,index,visible,baseCoverage},count){
+  if(!shader&&!baseCoverage&&index===undefined&&visible===undefined&&!changes.length)
+    throw new CommandError('Specify changes, base coverage, visibility or a layer index.')
+  if(baseCoverage&&(!item.pattern||region!=='whole'))throw new CommandError('Set base coverage on a whole sewn garment.')
   if(index>=count)throw new CommandError('Choose an existing layer index.')
+  if(shader){
+    if(surfaceFamily(item)==='jewelry')throw new CommandError('This accessory uses a fixed metal finish.')
+    if(!Object.hasOwn(item.regions,region))throw new CommandError('Choose a region from humanoit_list_outfit.')
+    // Validate a combined edit against the new shader before touching the worn layer.
+    const target={...item.regions[region]}
+    item={...item,regions:{[region]:target}}
+    editRegion(item,region,'material','shader',shader)
+  }
   const available=details(item,region).controls
   const seen=new Set()
   for(const {group,key,value} of changes){
@@ -100,6 +120,7 @@ export function run(ctx,name,args){
   const items=s.wardrobe?.items??[]
   const item=items.find(i=>i.id===args.id)
   if(args.id&&!item)throw new CommandError('Unknown worn layer. Read humanoit_list_outfit again.')
+  if(name==='humanoit_inspect_sewing')return inspectSewing(item,versionOf(ctx))
   if(name==='humanoit_read_pattern')return readPattern(item,args,versionOf(ctx))
   if(name==='humanoit_list_outfit'){
     if(args.region&&!item)throw new CommandError('Choose a worn layer id to inspect a region.')
@@ -112,7 +133,7 @@ export function run(ctx,name,args){
   if(name==='humanoit_set_pattern'){
     if(!item&&items.length>=32)throw new CommandError('The outfit already has 32 layers.')
     pattern=preparePattern(s.wardrobe,item,args)
-    if(args.preview)return {version:args.version,id:item?.id,applied:false,vertices:pattern.vertices,triangles:pattern.triangles}
+    if(args.preview)return {version:args.version,id:item?.id,applied:false,vertices:pattern.vertices,triangles:pattern.triangles,meshBudget:pattern.meshBudget}
   }else if(name==='humanoit_wear_garment'){
     if(!presets.some(p=>p.id===args.preset))throw new CommandError('Choose a preset from humanoit_list_outfit.')
     if(items.length>=32)throw new CommandError('The outfit already has 32 layers.')
@@ -138,8 +159,10 @@ export function run(ctx,name,args){
       restore=clothing?.clearTests?.(item.id)
       if(clothing)clothing.draftSelection=null
     }else{
+      if(args.shader)editRegion(item,args.region,'material','shader',args.shader)
       for(const {group,key,value} of args.changes)editRegion(item,args.region,group,key,value)
       if(args.index!==undefined)moveGarment(state.wardrobe,item.id,args.index)
+      if(args.baseCoverage!==undefined)setBaseCoverage(item,args.baseCoverage)
       if(args.visible!==undefined)item.visible=args.visible
       if(args.visible)Object.assign(state.look,{clothing:true,shade:'studio'})
     }
@@ -149,7 +172,7 @@ export function run(ctx,name,args){
     restore?.()
     throw new CommandError('The editor rejected the outfit edit. Check the active project.')
   }
-  if(pattern)return {version:versionOf(ctx),id:pattern.staged.id,applied:true,vertices:pattern.vertices,triangles:pattern.triangles}
+  if(pattern)return {version:versionOf(ctx),id:pattern.staged.id,applied:true,vertices:pattern.vertices,triangles:pattern.triangles,meshBudget:pattern.meshBudget}
   const result=outfit(ctx)
   if(added)result.added=added
   if(name==='humanoit_adjust_garment')result.details=details(item,args.region)

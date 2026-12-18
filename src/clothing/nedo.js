@@ -1,4 +1,7 @@
+import {weld} from './pattern-weld.js'
 import {posePattern} from './pose-pattern.js'
+import {addEdgeElastic} from './edge-elastic.js'
+import {addGatherFolds} from './pattern-gathers.js'
 import {addPleats,hemCoverage} from './pleat-physics.js'
 import {requestBake} from './bake-request.js'
 import {garmentURL,rememberBackend,supportedBackend} from './cloth-host.js'
@@ -18,25 +21,7 @@ export function decodeMotion(result){
   return new Float32Array(bytes.buffer)
 }
 
-// Each pattern keeps its UV seams for rendering. Sewn vertices share a
-// single particle in the solver, including where multiple seams meet.
-export function weld(pattern){
-  const parent=Int32Array.from({length:pattern.positions.length/3},(_,i)=>i)
-  function root(i){
-    while(parent[i]!==i)i=parent[i]=parent[parent[i]]
-    return i
-  }
-  for(const [a,b,s] of pattern.seams)if(s?.strength!==0)parent[root(a)]=root(b)
-  const ids=new Map(),groups=[]
-  const map=parent.map((_,i)=>{
-    const r=root(i)
-    if(!ids.has(r))ids.set(r,groups.push([])-1)
-    const id=ids.get(r)
-    groups[id].push(i)
-    return id
-  })
-  return {map,groups}
-}
+export {weld}
 
 function gather(out,src,group){
   for(let d=0;d<3;d++){
@@ -79,7 +64,10 @@ export function garmentInput(body,frames,parts){
       const a=map[pattern.indices[i]],b=map[pattern.indices[i+1]],c=map[pattern.indices[i+2]]
       if(a!==b&&a!==c&&b!==c)faces.push(a,b,c)
     }
-    const start=transport?posePattern(rest,faces,fixedMask,initial):initial
+    const joins=[]
+    for(const [a,b,length,strength] of pattern.tacks??[])if(strength)
+      joins.push([map[a],map[b],length,12*strength])
+    const start=transport?posePattern(rest,faces,fixedMask,initial,joins):initial
     for(let i=0;i<start.length;i+=3){
       const y=start[i+1]
       low=Math.min(low,y);high=Math.max(high,y)
@@ -87,7 +75,11 @@ export function garmentInput(body,frames,parts){
     }
     for(const i of faces)indices.push(i+offset)
     for(let i=0;i<map.length;i++)map[i]+=offset
+    if(pattern.elastic?.length)addEdgeElastic(pattern,map,pinned,tacks)
+    if(pattern.gatherPress)addGatherFolds(pattern,map,folds)
     if(pattern.pleats)addPleats(pattern,map,folds,tacks)
+    // Same two-particle distance spring as a pleat stitch, up to 12 N/m.
+    for(const [a,b,length,k] of joins)tacks.push([a+offset,b+offset,length,k])
     return map
   })
   const targets=[]
@@ -115,7 +107,9 @@ export function garmentInput(body,frames,parts){
   }
   const input={count:frames.length,indices,pins,bodyIndices,fabric,body:encode(xyz),
     positions:encode(Float32Array.from(positions)),targets:encode(Float32Array.from(targets))}
+  if(folds.length>positions.length)throw Error('Too many crease constraints. Reduce pressed folds or overlapping seams.')
   if(folds.length)input.folds=folds
+  if(tacks.length>positions.length)throw Error('Too many stitch constraints. Reduce elastic, pleats or garment tacks.')
   if(tacks.length)input.tacks=tacks
   return {input,maps}
 }

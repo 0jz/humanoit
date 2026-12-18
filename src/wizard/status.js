@@ -10,6 +10,7 @@ export function workActivity(node,now=Date.now()){
 
 export function nodePhase(state,node,now){
   const {status}=node
+  if(status==='approved'&&node.apparel?.draft)return 'acceptedDraft'
   if(state.paused&&['ready','working','review'].includes(status))return 'paused'
   if(status==='working')return workActivity(node,now)
   if(status==='ready'&&node.decision==='rejected')return 'rejected'
@@ -33,6 +34,7 @@ export const phases={
   paused:{label:'Paused',color:'#c6a4ff'},
   rejected:{label:'Rejected',color:'#ff7870'},
   error:{label:'Needs attention',color:'#ff8077'},
+  acceptedDraft:{label:'Draft accepted',color:'#ffb869'},
   approved:{label:'Approved',color:'#76d7a0'},
   done:{label:'Complete',color:'#76d7a0'}
 }
@@ -42,7 +44,7 @@ export function workflowLabel(state,phase){
   const current=n=>phase?.[n.id]??nodePhase(state,n)
   const count=status=>nodes.filter(n=>current(n)===status).length
   if(state.paused)return 'Paused'
-  if(state.nodes.result.status==='approved')return 'Approved'
+  if(state.nodes.result.status==='approved')return count('acceptedDraft')?'Approved · Includes clothing draft':'Approved'
   if(!state.started)return state.instructionsCopied?'Instructions copied · Add references':'Add references to start'
   const rejected=nodes.filter(n=>current(n)==='rejected')
   if(rejected.length)return rejected.length===1?rejected[0].title+' rejected':rejected.length+' rejected'

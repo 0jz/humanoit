@@ -1,3 +1,4 @@
+import {apparelDecision,checkApparelEvidence,isApparel,isPiece as piece,proofSlot,restartApparel,updateApparel} from './apparel.js'
 import {checkHeadEvidence,faceViews} from './head.js'
 
 export const previewSlots=Object.freeze([
@@ -15,7 +16,6 @@ const titles={
 }
 export const fitSources=Object.freeze({body:'body',head:'face',hair:'hair',clothing:'dressed'})
 const branches=Object.keys(fitSources)
-const piece=id=>/^apparel-\d+$/.test(id)
 // A piece has its own decision, but uses the dressed reference pair. Only
 // the four top-level branches join at Assembly.
 export const captureBranchId=id=>piece(id)?'clothing':id
@@ -127,12 +127,23 @@ export function checkSubmission(state,event){
   const node=state.nodes[event.nodeId]
   check(isFittingBranch(event.nodeId)&&!state.paused&&active.includes(node?.status)&&!node.job,
     'Wait for the active fitting step or its review to finish.')
-  if(event.type!=='fitPreview')requireEvidence(state.nodes,node,state.tripo)
+  if(event.type!=='fitPreview'){
+    requireEvidence(state.nodes,node,state.tripo)
+    if(isApparel(node.id))checkApparelEvidence(state.nodes,node,event.stamp)
+  }
+}
+
+function resetOutfit(outfit,revision){
+  restartApparel(outfit,outfit.apparel,revision)
+  if(outfit.outputs['review-sheet']||outfit.outputs['fit-preview']){
+    const {'review-sheet':sheet,'fit-preview':preview,...outputs}=outfit.outputs
+    outfit.outputs={...outputs,'previous-outfit':preview||sheet}
+  }
 }
 
 // Invalidate only work derived from this decision. Keep feedback and the
 // original brief so an agent can reconstruct the next attempt after reload.
-function restart(nodes,id){
+function restart(nodes,id,revision){
   const reset=new Set([id])
   if(id==='clothing'){
     for(const key of Object.keys(nodes))if(piece(key))reset.add(key)
@@ -142,13 +153,15 @@ function restart(nodes,id){
     check(nodes.clothing.status!=='paused','Resume Clothing before restarting a garment.')
     reset.add('clothing')
   }
+  if(piece(id)&&!reset.has('clothing'))resetOutfit(nodes.clothing,revision)
   // The fixed nodes are stored in topological order, followed by garments.
   for(const key of [...Object.keys(titles),...Object.keys(nodes).filter(piece)]){
     if(dependencies(key).some(parent=>reset.has(parent)))reset.add(key)
   }
   for(const key of reset){
-    const {title,messages,outputs,resumeStatus}=nodes[key]
+    const {title,messages,outputs,resumeStatus,apparel}=nodes[key]
     nodes[key]={...createNode(key,title),messages}
+    restartApparel(nodes[key],apparel,revision)
     // A dependency changing must never silently resume a user's paused node.
     if(resumeStatus)nodes[key].resumeStatus='ready'
     if(key==='previews'&&outputs.template)nodes[key].outputs.template=outputs.template
@@ -202,7 +215,7 @@ export function reduceWizard(state,event){
   if(type==='template'){
     check(!state.paused&&nodes.previews.status!=='paused','Resume before changing the template.')
     check(images.length===1,'Choose one template image.')
-    restart(nodes,'previews')
+    restart(nodes,'previews',revision)
     nodes.previews.outputs.template=images[0]
     return next
   }
@@ -243,11 +256,23 @@ export function reduceWizard(state,event){
   }
   check(node.status!=='locked'&&node.status!=='paused','This node is locked or paused.')
 
+  if(['apparelBrief','apparelProof','apparelVerdict'].includes(type)){
+    updateApparel(nodes,node,event,revision)
+    return next
+  }
+  if(type==='acceptDraft'){
+    check(isApparel(node.id),'Choose a garment or Clothing.')
+    apparelDecision(nodes,node,event,revision)
+    node.status='approved'
+    unlock(nodes)
+    return next
+  }
   // An interim comparison and a submission are different decisions. Only
   // a new review capture can replace the sheet the artist acted on.
   if(type==='fitPreview'){
     checkSubmission(state,event)
     check(fitReferences(nodes,node.id)&&images.length===1,'Compare the approved front and left views first.')
+    if(isApparel(node.id))updateApparel(nodes,node,event,revision)
     node.outputs={...node.outputs,'fit-preview':images[0]}
     node.reportedAt=event.time??Date.now()
     return next
@@ -263,6 +288,12 @@ export function reduceWizard(state,event){
       const reject=type==='reject'
       check(node.status==='review'||node.status==='done'||reject&&node.status==='approved','This fit is not awaiting review.')
       check(event.reviewImage===node.outputs['review-sheet'],'This comparison changed. Check the latest image before deciding.')
+      if(isApparel(node.id)){
+        // Pre-gate pending reviews have no evidence record. Preserve the
+        // artist's decision without inventing a verified visual verdict.
+        if(!reject&&node.apparel)checkApparelEvidence(nodes,node,event.stamp)
+        apparelDecision(nodes,node,event,revision)
+      }
       if(reject){
         // The artist may already have explained the problem in this chat.
         if(event.text?.trim()||images.length)post(node,'user')
@@ -281,10 +312,7 @@ export function reduceWizard(state,event){
             outfit.agents=[]
             delete outfit.legacyReview
           }
-          if(outfit.outputs['review-sheet']||outfit.outputs['fit-preview']){
-            const {'review-sheet':sheet,'fit-preview':preview,...outputs}=outfit.outputs
-            outfit.outputs={...outputs,'previous-outfit':preview||sheet}
-          }
+          resetOutfit(outfit,revision)
         }
         holdFinal(nodes,true)
       }else{
@@ -312,7 +340,7 @@ export function reduceWizard(state,event){
     return next
   }
   if(type==='restart'){
-    restart(nodes,node.id)
+    restart(nodes,node.id,revision)
     return next
   }
   if(type==='add'||type==='remove'){
@@ -323,9 +351,14 @@ export function reduceWizard(state,event){
       check(title,'Name the garment.')
       check(Object.keys(nodes).filter(piece).length<64,'The wardrobe already has 64 pieces.')
       nodes[id]=createNode(id,title)
-    }else check(piece(node.id),'Only apparel nodes can be removed.')
+    }else{
+      check(piece(node.id),'Only apparel nodes can be removed.')
+      const layers=node.apparel?.boundLayers??node.apparel?.layerIds??[]
+      check(!layers.length||Array.isArray(event.worn)&&!layers.some(id=>event.worn.includes(id)),
+        'Remove the garment from the wardrobe before deleting its review history.')
+    }
     // Reopen the parent and its dependants, leaving other pieces intact.
-    restart(nodes,type==='add'?id:node.id)
+    restart(nodes,type==='add'?id:node.id,revision)
     if(type==='remove')delete nodes[node.id]
     return next
   }
@@ -334,6 +367,7 @@ export function reduceWizard(state,event){
     checkSubmission(state,event)
     check(images.length===1&&images[0]!==node.outputs['review-sheet'],'Capture a fresh reference and result comparison before review.')
     node.outputs={...node.outputs,'review-sheet':images[0]}
+    if(node.apparel)node.apparel={...node.apparel,preview:images[0]}
     delete node.outputs['fit-preview']
     if(node.decision==='rejected'&&!event.summary)node.summary='Revised fit ready for review.'
     delete node.decision
@@ -360,7 +394,7 @@ export function reduceWizard(state,event){
     }
     case 'output':{
       const slot=event.slot
-      check(typeof slot==='string'&&identifier.test(slot)&&!['template','review-sheet','fit-preview','__proto__','constructor','prototype'].includes(slot),
+      check(typeof slot==='string'&&identifier.test(slot)&&!proofSlot(slot)&&!['template','review-sheet','fit-preview','__proto__','constructor','prototype'].includes(slot),
         'Invalid output slot.')
       check(!isFittingBranch(node.id)||slot!=='comparison',
         'For a matched front and left comparison use humanoit_wizard_publish with slot "fit-preview" and capture:{}. Publish the Head triptych as "triptych".')

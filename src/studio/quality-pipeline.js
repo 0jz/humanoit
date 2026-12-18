@@ -39,7 +39,7 @@ export function qualityPipeline(renderer,restoreMaterials){
   const resolve=shader(resolveShader,{incoming:null,history:null,weight:1})
   const composite=shader(compositeShader,{
     image:null,viewDepth:null,glare:null,texel:new T.Vector2(),
-    lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),
+    lens:new T.Vector4(),grade:new T.Vector4(),fx:new T.Vector4(),projection:new T.Vector4(),gate:new T.Vector4(),
     perspective:true,indirectLight:true,smoothEdges:true,blur:0,blurLimit:0,blueFix:0,motion:new T.Matrix4()
   })
   const quad=new T.Mesh(geometry,present)
@@ -162,12 +162,18 @@ export function qualityPipeline(renderer,restoreMaterials){
     previous.copy(now)
     const proj=camera.projectionMatrix.elements
     const perspective=!!camera.isPerspectiveCamera
+    const crop=camera.view?.enabled?camera.view:null
+    if(crop)u.gate.value.set(crop.width/crop.fullWidth,crop.height/crop.fullHeight,
+      crop.offsetX/crop.fullWidth,1-(crop.offsetY+crop.height)/crop.fullHeight)
+    else u.gate.value.set(1,1,0,0)
     u.projection.value.set(proj[0],proj[5],proj[10],proj[14])
     u.perspective.value=perspective
     u.indirectLight.value=f.bGlobalIllumination&&pressure<3
     const focus=o.focus>0?o.focus*.01:orbit.getDistance()
-    const focal=.5*proj[0]*.02489
-    const circle=f.bDepthOfField&&perspective&&o.fstop>0?focal*focal*w/(.04978*o.fstop*Math.max(.001,focus-focal)):0
+    // A tiled still keeps the full lens and increases the sampling density.
+    const fraction=u.gate.value.x
+    const focal=.5*proj[0]*fraction*.02489
+    const circle=f.bDepthOfField&&perspective&&o.fstop>0?focal*focal*w/(.04978*fraction*o.fstop*Math.max(.001,focus-focal)):0
     u.lens.value.set(focus,circle,0,0)
     const tone=f.bTonemapper
     // Manual exposure uses a 1/60 s, ISO 100 camera when the physical lens

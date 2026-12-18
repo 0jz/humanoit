@@ -1,4 +1,5 @@
 import {CommandError} from './errors.js'
+import {apparelHints} from '../wizard/apparel-binding.js'
 import {hairStep} from './hair-guidance.js'
 import {headStep} from '../wizard/head.js'
 import {fitReferences,isFittingBranch} from '../wizard/model.js'
@@ -53,6 +54,7 @@ export async function dispatchWizard(command,ctx,name,args,options){
         nodes[id]={...nodes[id],activity,agents:activity==='working'?nodes[id].agents:[]}
       }
     }
+    await apparelHints(ctx,nodes)
     const hair=hairStep(result.state,files)
     if(hair)nodes.hair={...nodes.hair,nextStep:hair}
     const nextStep=headStep(result.state)

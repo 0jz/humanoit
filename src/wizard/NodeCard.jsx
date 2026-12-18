@@ -6,6 +6,8 @@ import {
   ScanFace, Shirt, Upload, UserRoundCheck, X, ZoomIn
 } from 'lucide-react'
 import {Composer,imageError} from './Composer.jsx'
+import {ApparelReview,DraftDecision,DraftExceptions} from './ApparelReview.jsx'
+import {isApparel,proofSlot} from './apparel.js'
 import {headStep} from './head.js'
 import {isFittingBranch} from './model.js'
 import {overviewContent} from './overview.js'
@@ -24,7 +26,7 @@ const stages={
 }
 const badges={
   locked:LockKeyhole,ready:Play,handoff:Copy,copied:Check,waiting:Clock,queued:Clock,inactive:Clock,
-  working:LoaderCircle,review:Eye,rejected:CircleX,approved:CircleCheck,done:CircleCheck,paused:Pause,error:CircleAlert
+  working:LoaderCircle,review:Eye,rejected:CircleX,approved:CircleCheck,acceptedDraft:Eye,done:CircleCheck,paused:Pause,error:CircleAlert
 }
 const sets=[['body','Body'],['dressed','Dressed'],['face','Bald head'],['hair','With hair']]
 const angles=['Front','Left','Back']
@@ -55,6 +57,7 @@ function Viewer({items,initial,imageUrl,close,reviewImage,children}){
   const dialog=useRef(null)
   const [index,setIndex]=useState(initial)
   const [zoom,setZoom]=useState(1)
+  const [loaded,setLoaded]=useState(null)
   const {id,label}=items[index]
   const url=imageUrl(id)
   function cycle(delta){
@@ -87,9 +90,10 @@ function Viewer({items,initial,imageUrl,close,reviewImage,children}){
         <IconButton label="Close preview" icon={X} onClick={close}/>
       </div>
       <div className="hw-viewer-scroll" key={id}>
-        {url?<img src={url} alt={label} style={{width:zoom*100+'%',height:zoom*100+'%'}}/>:'Preview unavailable'}
+        {url?<img src={url} alt={label} onLoad={()=>setLoaded(id)}
+          style={{width:zoom*100+'%',height:zoom*100+'%'}}/>:'Preview unavailable'}
       </div>
-      {url&&id===reviewImage&&children}
+      {url&&id===loaded&&id===reviewImage&&children}
     </dialog>,document.querySelector('.hw-root'))
 }
 
@@ -233,7 +237,7 @@ function ReviewSheet({outputs,thumbnail}){
   </div>
 }
 
-function Comparison({url,reviewing,portrait,previous,preview,open}){
+function Comparison({url,reviewing,portrait,previous,preview,draft,accepted,open}){
   const [side,showSide]=useState(false)
   if(reviewing)return <div className="hw-review-comparison">
     <button type="button" className="hw-compare-frame" aria-label="Inspect reference vs result" disabled={!url} onClick={open}>
@@ -248,9 +252,9 @@ function Comparison({url,reviewing,portrait,previous,preview,open}){
     </div>
   </div>
   return <button type="button" className="hw-comparison"
-    aria-label="Inspect reference vs result" disabled={!url} onClick={open}>
+    aria-label={draft?'Preview draft':'Inspect reference vs result'} disabled={!url} onClick={open}>
     {url?<img src={url} alt="" draggable={false}/>:<Images size={16}/>}
-    <strong>{preview?'Fit preview · Both angles':previous?'Previous comparison':'Reference vs result'}</strong>
+    <strong>{draft?'Preview draft':accepted?'Accepted draft':preview?'Fit preview · Both angles':previous?'Previous comparison':'Reference vs result'}</strong>
     <span><ZoomIn size={14}/>Enlarge</span>
   </button>
 }
@@ -327,16 +331,21 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan,phase
   const reviewingFit=active&&fitting&&status==='review'
   const preview=fitting&&!reviewingFit&&outputs['fit-preview']
   const sheet=preview||fitting&&outputs['review-sheet']
+  const apparel=isApparel(id)
+  const draft=apparel&&preview
+  const accepted=phase==='acceptedDraft'
   const review=status==='review'&&active&&!fitting
   const reviewPreviews=review&&id==='previews'
   const step=id==='head'&&headStep(state)
-  const slots=Object.entries(outputs).filter(([slot,image])=>slot!=='template'&&image!==sheet)
+  const slots=Object.entries(outputs).filter(([slot,image])=>slot!=='template'&&image!==sheet&&!proofSlot(slot))
   const hasActivity=node.agents.length>0||!!node.summary
   useEffect(()=>{setReject(false);setRestart(false)},[status,state.paused])
   function action(type){
     const event={type,nodeId:id}
+    if(type==='acceptDraft')event.reviewImage=preview
     if(fitting&&(type==='approve'||type==='reject'))event.reviewImage=outputs['review-sheet']
-    act(event).then(()=>{if(event.reviewImage)setViewer(null)}).catch(()=>{})
+    // The wizard reports stale comparisons outside the modal.
+    act(event).catch(()=>{}).finally(()=>{if(event.reviewImage)setViewer(null)})
   }
   function thumbnail(imageId,label,gallery){
     const url=imageUrl(imageId)
@@ -358,6 +367,9 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan,phase
     {template}
     <PreviewSet outputs={outputs} thumbnail={thumbnail} started={state.started}/>
   </>
+  const comparison=sheet&&<Comparison url={imageUrl(sheet)} reviewing={reviewingFit} portrait={id==='head'||id==='hair'}
+    draft={draft} accepted={accepted} previous={!reviewingFit&&node.decision==='rejected'} preview={preview}
+    open={()=>setViewer({items:[{id:sheet,label:title+(draft?' · Draft':accepted?' · Accepted draft':' · Approved views vs fitted result')}],initial:0})}/>
   const details=<>
     {step&&<div className="hw-head-step" title={step.action}>
       <ScanFace size={14}/><strong>{step.label}</strong>
@@ -420,9 +432,11 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan,phase
               {reviewingFit&&node.legacyReview&&!sheet&&<button className="hw-card-btn" disabled={busy}
                 title="Capture the current character beside the approved front and side views" onClick={()=>action('compare')}>
                 <Images size={15}/>Compare current fit</button>}
-              {sheet&&<Comparison url={imageUrl(sheet)} reviewing={reviewingFit} portrait={id==='head'||id==='hair'}
-                previous={!reviewingFit&&node.decision==='rejected'} preview={preview}
-                open={()=>setViewer({items:[{id:sheet,label:title+' · Approved views vs fitted result'}],initial:0})}/>}
+              {apparel&&status!=='locked'?<ApparelReview node={node} nodes={state.nodes} thumbnail={thumbnail}>
+                {comparison}
+              </ApparelReview>:comparison}
+              {(id==='result'||id==='assembly')&&state.nodes.clothing.apparel?.draft&&
+                <DraftExceptions apparel={state.nodes.clothing.apparel}/>}
               {sheet?(step||slots.length>0||id==='hair'||node.scanId)&&<details className="hw-assets">
                 <summary><ChevronRight size={14}/>Details{slots.length>0&&' and images'}</summary>
                 {details}
@@ -453,8 +467,9 @@ export function NodeCard({node,state,imageUrl,act,notify,busy,downloadScan,phase
             onSubmit={({text,files})=>act({type:review&&reject?'reject':'message',nodeId:id,text,files})}/>
       </div>}
     </>}
-    {viewer&&<Viewer {...viewer} imageUrl={imageUrl} close={()=>setViewer(null)} reviewImage={reviewingFit&&sheet}>
-      <FitDecision title={title} busy={busy} decide={action}/>
+    {viewer&&<Viewer {...viewer} imageUrl={imageUrl} close={()=>setViewer(null)} reviewImage={reviewingFit?sheet:draft}>
+      {reviewingFit?<FitDecision title={title} busy={busy} decide={action}/>:
+        <DraftDecision state={state} node={node} busy={busy} decide={action}/>}
     </Viewer>}
   </article>
 }

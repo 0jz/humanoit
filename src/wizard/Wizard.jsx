@@ -4,7 +4,8 @@ import {Activity,useEffect,useMemo,useRef,useState,useSyncExternalStore} from 'r
 import {Pause,Play,Plus,Workflow,X} from 'lucide-react'
 import {Graph} from './Graph.jsx'
 import {Setup} from './Setup.jsx'
-import {approveViews,compareExisting,dispatch,downloadScan,imageUrl,newWizard,openWizard,snapshot,subscribe} from './controller.js'
+import {approveApparel,approveViews,compareExisting,dispatch,downloadScan,imageUrl,newWizard,openWizard,snapshot,subscribe} from './controller.js'
+import {isApparel} from './apparel.js'
 import {wizardInstructions} from './handoff.js'
 import {nodePhase,reportLifetime,workflowLabel} from './status.js'
 import './wizard.css'
@@ -51,7 +52,10 @@ function Wizard({ctx,close}){
     pending(true)
     try{
       const approving=event.type==='approve'&&event.nodeId==='previews'
-      const next=await (approving?approveViews(ctx,state):event.type==='compare'?compareExisting(ctx,state,event.nodeId):
+      const apparel=event.type==='acceptDraft'||event.type==='approve'&&(isApparel(event.nodeId)||['assembly','result'].includes(event.nodeId))
+      const next=await (apparel?approveApparel(ctx,state,event):
+        approving?approveViews(ctx,state):
+        event.type==='compare'?compareExisting(ctx,state,event.nodeId):
         event.type==='new'?newWizard():dispatch(event))
       if(event.type==='reject'&&next.nodes[event.nodeId].decision==='rejected')
         notify(next.nodes[event.nodeId].title+' rejected. Your feedback and the other fits are saved.')

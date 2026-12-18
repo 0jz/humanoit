@@ -6,6 +6,10 @@ import {commands as files} from './files-protocol.js'
 import {commands as wizard} from './wizard-protocol.js'
 import {commands as outfit} from './outfit-protocol.js'
 import {commands as groom} from './groom-protocol.js'
+import {commands as garmentMaps} from './garment-maps-protocol.js'
+import {commands as garmentFit} from './garment-fit-protocol.js'
+import {commands as garmentCapture} from './garment-capture-protocol.js'
+import {commands as sewing} from './sewing-protocol.js'
 import {commands as garmentImport} from './garment-import-protocol.js'
 import {commands as garmentBake} from './garment-bake-protocol.js'
 import {commands as headfit} from './headfit-protocol.js'
@@ -27,6 +31,8 @@ function group(handler,entries){
 }
 export const commands={
   ...group('controls',controls),...group('files',files),...group('fit',fit),...group('headfit',headfit),
+  ...group('garmentMaps',garmentMaps),...group('garmentFit',garmentFit),
+  ...group('garmentCapture',garmentCapture),...group('outfit',sewing),
   ...group('garmentImport',garmentImport),...group('garmentBake',garmentBake),
   ...group('wizard',wizard),...group('outfit',outfit),...group('groom',groom),
   ...group('design',design),
@@ -51,6 +57,8 @@ export const commands={
 export function permission(name,args){
   if(Object.hasOwn(design,name))return 'files'
   if(name==='humanoit_inspect')return 'inspect'
+  if(Object.hasOwn(sewing,name))return 'files'
+  if(Object.hasOwn(garmentCapture,name)||Object.hasOwn(garmentFit,name))return 'capture'
   if(Object.hasOwn(wizard,name))return 'capture'
   if((name==='humanoit_read_pattern'||name==='humanoit_set_pattern')&&args?.id)return 'files'
   if(Object.hasOwn(groom,name)||Object.hasOwn(headfit,name))return 'files'

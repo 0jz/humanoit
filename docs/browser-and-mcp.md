@@ -40,7 +40,7 @@ If the first connection fails, check that the assistant called `humanoit_pair` w
 2. Choose **MCP**. Allow editor control and viewport captures to share the wizard conversation and images with the paired assistant. Project files are needed for scans and saves. Close Settings after pairing.
 3. Choose **Copy LLM instructions** and paste them into your trusted local assistant. If you already copied **Copy pairing and wizard instructions** in Settings, that message includes the build request. The [wizard guide](../skills/humanoit-wizard/SKILL.md) explains how the assistant reads the workflow and reports progress.
 4. Review the portrait, then the ten fitting views. Enabling Nano Banana allows paid image requests. If Tripo is enabled and the assistant has all three permissions, approving the ten views starts a paid head scan. Both choices persist for this wizard.
-5. Review each finished fit as it arrives. Compare the approved front and profile with the matching fitted views. Each garment has its own **Approve** and **Reject** buttons. Review the complete outfit under **Clothing** after approving its pieces. Final fitting waits for Body, Head, Hair and Clothing. The graph and attachments stay in this browser. With project file access, the copied instructions ask the assistant to keep one working copy and save each applied change. If file access is off, use **Save As** to keep a project file.
+5. Review each finished fit as it arrives. Compare the approved front and profile with the matching fitted views. Each garment has its own **Approve** and **Reject** buttons. You can also preview work in progress. If you want to keep an unfinished version, inspect the exceptions and choose **Accept as shown**. Only you can make this choice. The draft keeps its outstanding issues through the outfit and final result. Review the complete outfit under **Clothing** after approving its pieces. Final fitting waits for Body, Head, Hair and Clothing. The graph and attachments stay in this browser. With project file access, the copied instructions ask the assistant to keep one working copy and save each applied change. If file access is off, use **Save As** to keep a project file.
 
 ### Recover an interrupted edit
 
@@ -113,7 +113,17 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_measure_hair_guides | With project access and motion paused, inspect the settled centerlines and displacement of named locks. |
 | humanoit_fit_hair_groups | Adjust selected applied groups using the latest design revision. |
 | humanoit_set_garment_color | Control the dye across all regions of one garment |
-| humanoit_check_garment_motion | With control and capture access, check visible sewn clothing in Dynamic. Stop playback, open Body or Clothing and pass the current outfit version and an optional angle. Returns three decoded views, times, backend and pin counts. Restores the fitting pose without saving. |
+| humanoit_list_outfit | Read visible and hidden instance IDs, outfit version and active Studio base sections. Pass an instance and region for editable controls. |
+| humanoit_read_pattern / humanoit_set_pattern | Read a block, preview a mesh or apply a sewn pattern. Existing layers also require project files access. |
+| humanoit_inspect_sewing | With project files access, inspect seam lengths, ratios, support, pinning and disconnected panels. |
+| humanoit_adjust_garment | Change a region's fit, physical properties or optical finish, visibility, layer order or sewn base coverage. |
+| humanoit_import_garment | Import a private garment by data, including original patterns with embedded maps. |
+| humanoit_inspect_garment_material | Compare the stored finish, scale, orientation, live shader and active or fallback maps. |
+| humanoit_set_garment_map / humanoit_create_garment_maps | Apply or clear an authorized image override, or generate registered procedural maps locally. |
+| humanoit_bake_garment / humanoit_garment_bake_status | Start a sewn drape and verify that the current result was applied. |
+| humanoit_garment_fit_map | With capture access, inspect strain or relative body proximity on a sewn layer. Neither measures pressure or confirms clearance. |
+| humanoit_capture_garment_detail | With capture access, render a native crop or a fixed-camera light sweep. Include the wizard and feature to publish matched evidence. |
+| humanoit_check_garment_motion | With control and capture access, check visible sewn clothing in Dynamic. Stop playback, open Body or Clothing and pass the current outfit version and an optional angle. Returns three decoded views, times, backend and pin counts. With a wizard target, publishes the evidence and returns a revision. Restores the fitting pose without saving. |
 | humanoit_smooth_face | Smooth or restore a local patch of facial skin with editor control. Image points also require viewport capture access. |
 | humanoit_save_project | With project access, save a new copy by name or update the current file. Pass `expectedFile` with the exact working filename including extension to stop if the user switched projects. |
 
@@ -159,7 +169,7 @@ For `humanoit_fit_mesh`, see [scan registration](../skills/humanoit-tripo/SKILL.
 
 ### Submit a fit for approval
 
-After preview approval, Body, Head, Hair and Clothing can work in parallel. Assign a specialist to each fit and each garment. They fit and check separate private candidates while the coordinator schedules edits to the shared character one at a time. As soon as a piece is ready, show it in the editor, stop motion and send `progress` with `status:"review"` and `agents:[]` on that piece. Verify the new comparison on the next poll. The user approves each garment before the whole outfit. A legacy `done` request for a fit opens review. Use `done` only for Assembly.
+After preview approval, Body, Head, Hair and Clothing can work in parallel. Assign a specialist to each fit and each garment. They fit and check separate private candidates while the coordinator schedules edits to the shared character one at a time. Show drafts immediately. For apparel, complete the [clothing review](#review-project-clothing) before requesting normal approval. As soon as a piece passes, show it in the editor, stop motion and send `progress` with `status:"review"` and `agents:[]` on that piece. Verify the new comparison on the next poll. The user approves each garment before the whole outfit. A legacy `done` request for a fit opens review. Use `done` only for Assembly.
 
 Report the active roster on each handoff and at least once a minute while working. When waiting, send an empty roster with a summary that names the dependency and next step. The card shows **Waiting**. After two minutes without a report it shows **No recent update** for an active fit without an editor job. The poll exposes `activity` separately from the saved `status`. A stale report never resets the work or triggers another job.
 
@@ -168,6 +178,15 @@ For a comparison during fitting, call `humanoit_wizard_publish` with `wizardId`,
 On review, the editor captures the current character from the front and left. It pairs these captures with the matching approved references in one image, available in `outputs["review-sheet"]`. This slot is reserved for local captures. It requires no provider calls. A failed capture leaves the fit open. The artist can zoom the comparison and approve or reject it. Older completed passes have a **Compare current fit** action. Check the active project before using it.
 
 A rejection leaves the branch ready with `decision` set to `rejected`. Read the existing feedback and messages, revise that fit and submit it again. The other approvals, project, scans and previews stay available. **Request changes** on an approved branch also reopens that fit. Final fitting waits for all four user approvals.
+
+### Review project clothing
+
+The bundled server provides [clothing construction and review](../skills/humanoit-clothing/SKILL.md) at `humanoit://clothing` and [photographic material review](../skills/humanoit-clothing/references/materials.md) at `humanoit://clothing-materials`. Follow the [project examples](../skills/humanoit-wizard/SKILL.md#project-garments) for a custom piece. The project retains its patterns, overrides and embedded maps. Keep private files outside distribution.
+
+1. Record what makes the piece recognizable, then send `apparelBrief` with the current visible layer IDs, maker, defining features and weakest feature. Publish a matched `fit-preview`. Poll for `nextStep` and open defects.
+2. Capture each feature at native resolution and make a separate material light sweep. For sewn clothing include front and left Dynamic evidence. Pass the wizard target to the tools and inspect the published images via `humanoit_wizard_image`.
+3. The independent critic sees the approved references and fitted images before the maker's notes. Record visible misses as REWORK and missing checks as UNVERIFIED with `apparelVerdict`. Correct and repeat the checks. The critic, maker and lead each record PASS in that order. The lead personally checks every corrected crop and closes all open defects on this version. The editor checks for current evidence. People still judge likeness.
+4. Repeat for the complete outfit after the user decides each piece. A draft accepted as shown carries its exceptions into the outfit. Saving and reopening checks persistence only.
 
 ### Fit a wizard head
 

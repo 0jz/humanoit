@@ -1,3 +1,5 @@
+import {isApparel} from './apparel.js'
+import {bindApparel,ensureApprovedOutfit} from './apparel-binding.js'
 import {CommandError} from '../automation/errors.js'
 import {projectStore} from '../app/project-catalog.js'
 import {captureBranchId,checkSubmission,createWizard,fitReferences,isBranchReview,previewsComplete,reduceWizard,restoreBranchDecisions} from './model.js'
@@ -181,6 +183,77 @@ async function apply(event,signal){
 }
 export const dispatch=event=>enqueue(()=>apply(event))
 
+// This action is intentionally absent from the MCP event schema. The artist
+// can accept the visible draft without supplying any reviewer credentials.
+export function approveApparel(ctx,shown,event){
+  return enqueue(async()=>{
+    const node=state.nodes[event.nodeId]
+    if(shown.id!==state.id||shown.revision!==state.revision||!node||
+      !['acceptDraft','approve'].includes(event.type))throw Error('Check the latest garment comparison first.')
+    if(['assembly','result'].includes(node.id)&&event.type==='approve'){
+      await ensureApprovedOutfit(ctx,state.nodes)
+      return apply(event)
+    }
+    if(!isApparel(node.id))throw Error('Choose a garment or Clothing.')
+    if(!node.apparel&&event.type==='approve')return apply(event) // pending pre-evidence review
+    return apply(await bindApparel(ctx,state.nodes,event))
+  })
+}
+
+// Only captures made here can populate protected proof slots. A Dynamic
+// solve can take minutes. Leave feedback, pause and cancellation available
+// while it runs and discard the result on a concurrent edit.
+async function apparelCapture(name,args,signal,ctx,options){
+  const {wizardId,revision,nodeId,feature,referenceRoi}=args.wizard
+  const detail=name==='humanoit_capture_garment_detail'
+  const kind=detail?(args.lighting==='sweep'?'light':'detail'):'motion-'+args.angle
+  const request={type:'apparelProof',nodeId,feature,kind}
+  async function check(){
+    signal.throwIfAborted()
+    options.guard()
+    const node=state?.nodes[nodeId]
+    if(!node||state.id!==wizardId||state.revision!==revision||state.paused||node.job||
+      !['ready','working','error'].includes(node.status))
+      throw new CommandError('Wizard changed. Poll and check the active garment before capturing.')
+    const a=node.apparel
+    if(!a?.maker||!a.layerIds.length||detail&&(!a.layerIds.includes(args.id)||!a.features.includes(feature))||
+      !detail&&!a.motion)
+      throw new CommandError('Use the current apparelBrief layer, feature and evidence type.')
+    const event=await bindApparel(ctx,state.nodes,request)
+    if(event.stamp!==a.stamp)throw new CommandError('Garment changed. Publish a new fit-preview first.')
+    return event
+  }
+  try{
+    await enqueue(check)
+    const {previewFile}=await import('../automation/wizard.js')
+    let result,meta
+    if(detail){
+      const {captureGarmentDetail}=await import('../automation/garment-capture.js')
+      const refs=fitReferences(state.nodes,nodeId)
+      const ref=blobs.get(args.angle==='front'?refs?.front:refs?.side)
+      result=await captureGarmentDetail(ctx,args,options,ref)
+      meta={layerId:args.id,angle:args.angle,cameraKey:result.cameraKey,roi:result.roi,referenceRoi:referenceRoi??result.roi}
+    }else{
+      const {checkGarmentMotion}=await import('../automation/controls.js')
+      result=await checkGarmentMotion(ctx,args,options.guard,options.progress)
+      meta={angle:args.angle,backend:result.backend,routine:result.routine,times:result.times}
+    }
+    const file=previewFile(result.image,kind)
+    return await enqueue(async()=>{
+      const event=await check()
+      const added=new Map()
+      const next=await attach(state,{...event,meta,files:[file]},added)
+      await check()
+      await commit(next,added)
+      const {image,...metadata}=result
+      return {...metadata,id:wizardId,revision:next.revision}
+    })
+  }catch(error){
+    if(error.constructor===Error)throw new CommandError(error.message)
+    throw error
+  }
+}
+
 // Take the comparison in the same serialized operation as the handoff. The
 // caller can request review, but cannot supply or overwrite its evidence.
 async function submitComparison(ctx,event,options){
@@ -210,6 +283,8 @@ async function submitComparison(ctx,event,options){
   const file=await comparisonSheet({nodeId:target,reference,result,signal})
   const added=new Map()
   const next=await attach(state,{...event,files:[file]},added)
+  if(event.stamp&&(await bindApparel(ctx,state.nodes,event)).stamp!==event.stamp)
+    throw new CommandError('The garment changed during capture. Check the fit again.')
   check()
   return commit(next,added)
 }
@@ -413,7 +488,18 @@ function waitForChange({id,revision},waitMs,signal){
   })
 }
 
+const observed=new WeakMap()
+function editorChanged(ctx,workflow){
+  if(!ctx?.s||!Object.values(workflow.nodes).some(n=>n.apparel?.stamp))return false
+  const previous=observed.get(ctx)
+  const edit=ctx.undo?.at(-1)
+  observed.set(ctx,{project:new WeakRef(ctx.s),edit:edit&&new WeakRef(edit)})
+  return previous?.project.deref()!==ctx.s||previous?.edit?.deref()!==edit
+}
+
 export async function wizardCommand(name,args,signal,ctx,options={}){
+  if(name==='humanoit_capture_garment_detail'||name==='humanoit_check_garment_motion')
+    return apparelCapture(name,args,signal,ctx,options)
   const result=await enqueue(async()=>{
     signal.throwIfAborted()
     if(!state&&name==='humanoit_wizard_poll'){
@@ -425,7 +511,7 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
     if(name==='humanoit_wizard_poll'){
       // Return the full snapshot after a reload even when the dialog opened
       // first. The session-only research grant can change without a revision.
-      const changed=restored||args.since!==revision
+      const changed=editorChanged(ctx,state)||restored||args.since!==revision
       restored=false
       return {id,revision,...(changed&&{state})}
     }
@@ -439,7 +525,19 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
     if(revision!==args.revision)throw new CommandError('Wizard changed. Poll and check the latest feedback.')
     if(state.paused)throw new CommandError('The wizard is paused.')
     try{
-      const event=args.event
+      let event=args.event
+      if(event.type==='remove')event={...event,worn:(ctx.s?.wardrobe?.items??[]).map(i=>i.id)}
+      if(event.type==='progress'&&['assembly','result'].includes(event.nodeId)&&['review','done'].includes(event.status)){
+        await ensureApprovedOutfit(ctx,state.nodes)
+        options.guard?.()
+        signal.throwIfAborted()
+      }
+      if(isApparel(event.nodeId)&&(isBranchReview(event)||['apparelBrief','apparelVerdict','fitPreview'].includes(event.type))){
+        if(!state.nodes[event.nodeId])throw new CommandError('Unknown apparel node. Poll the current wizard.')
+        event=await bindApparel(ctx,state.nodes,event)
+        options.guard?.()
+        signal.throwIfAborted()
+      }
       const next=await (isBranchReview(event)||event.type==='fitPreview'?submitComparison(ctx,event,{guard(){},...options,signal}):
         Object.hasOwn(grants,event.type)?begin(event,signal,ctx):apply(event,signal))
       return {id,revision:next.revision}
@@ -454,7 +552,7 @@ export async function wizardCommand(name,args,signal,ctx,options={}){
     await waitForChange(result,args.waitMs,signal)
     signal.throwIfAborted()
     if(state.id!==result.id)throw new CommandError('The wizard changed. Copy the current wizard instructions.')
-    if(state.revision!==result.revision)return {id:state.id,revision:state.revision,state}
+    if(editorChanged(ctx,state)||state.revision!==result.revision)return {id:state.id,revision:state.revision,state}
   }
   return result
 }

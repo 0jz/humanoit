@@ -1,4 +1,5 @@
 import {fitReferences,fitSources,isFittingBranch,previewSlots} from './model.js'
+import {isApparel} from './apparel.js'
 
 const fitIds=Object.keys(fitSources)
 const primary=['front','side','left','back','dressed-front','dressed-side','dressed-back','final','master']
@@ -34,7 +35,8 @@ export function overviewContent(nodes,node,pieces){
   if(isFittingBranch(id)){
     const slot=outputs['fit-preview']?'fit-preview':'review-sheet'
     if(outputs[slot]){
-      const caption=slot==='review-sheet'&&node.decision==='rejected'?'Previous':undefined
+      const caption=slot==='review-sheet'&&node.decision==='rejected'?'Previous':
+        slot==='fit-preview'&&isApparel(id)?'Draft':undefined
       return {kind:'matched',images:[image(slot,outputs[slot])],caption}
     }
     if(id==='clothing'&&pieces.length){

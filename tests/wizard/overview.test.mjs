@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {createWizard,previewSlots} from '../../src/wizard/model.js'
 import {overviewContent} from '../../src/wizard/overview.js'
+import {nodePhase,phases,workflowLabel} from '../../src/wizard/status.js'
 
 test('the overview shows the brief, then the master and ten fixed views without the template',()=>{
   const {nodes}=createWizard()
@@ -63,4 +64,24 @@ test('the overview prioritizes unfinished clothing, tracks all approvals and hid
   nodes.result.status='review'
   nodes.result.outputs={brief:'ref',side:'left',front:'latest'}
   assert.deepEqual(read('result').images.map(item=>item.id),['latest','left'])
+})
+
+test('the graph distinguishes a clothing draft from a verified approval, including after user acceptance',()=>{
+  const state=createWizard()
+  const {nodes}=state
+  state.started=true
+  const piece=nodes['apparel-1']={id:'apparel-1',status:'working',outputs:{'fit-preview':'pair'}}
+  nodes.clothing.status='working'
+  assert.equal(overviewContent(nodes,piece,[]).caption,'Draft')
+  piece.status='approved'
+  piece.outputs={'review-sheet':'pair'}
+  piece.apparel={draft:true,verdict:'REWORK'}
+  const row=overviewContent(nodes,nodes.clothing,[piece.id]).rows[0]
+  assert.equal(nodePhase(state,row),'acceptedDraft')
+  assert.equal(phases[nodePhase(state,piece)].label,'Draft accepted')
+  nodes.result.status='approved'
+  assert.match(workflowLabel(state),/clothing draft/)
+  piece.apparel={draft:false,verdict:'PASS'}
+  assert.equal(nodePhase(state,piece),'approved')
+  assert.equal(workflowLabel(state),'Approved')
 })

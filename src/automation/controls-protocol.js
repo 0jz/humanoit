@@ -113,13 +113,17 @@ export const commands={
     }),readOnly:true
   },
   humanoit_check_garment_motion:{
-    description:'Check the visible sewn outfit in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns a PNG of three decoded poses, solver and pinned edge counts. Inspect the image before review. Requires control and viewport capture.',
-    inputSchema:z.strictObject({version:z.uuidv4(),angle:z.enum(['front','left','right','back','threeQuarter']).default('front')}),
+    description:'Check the visible sewn outfit in the current Body Dynamic routine. Open Body or Clothing and stop playback first. Returns three decoded poses, solver and pin counts. With wizard, publish front then left as review evidence and read the resulting images using wizard_image. Requires control and viewport capture.',
+    inputSchema:z.strictObject({
+      version:z.uuidv4(),angle:z.enum(['front','left','right','back','threeQuarter']).default('front'),
+      wizard:z.strictObject({wizardId:z.uuid(),revision:z.int().nonnegative(),nodeId:z.string().regex(/^(clothing|apparel-\d+)$/)}).optional()
+    }).refine(a=>!a.wizard||['front','left'].includes(a.angle),'Use front or left for wizard motion evidence.'),
     outputSchema:z.strictObject({
+      id:z.uuid().optional(),revision:z.int().nonnegative().optional(),
       version:z.uuidv4(),routine:z.string(),backend:z.enum(['metal','cpu','cuda']),cached:z.boolean(),
       times:z.array(z.number()).length(3),angle:z.string(),
       layers:z.array(z.strictObject({id,edges:int,pinnedEdges:int,pointPins:int})),
-      image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)})
+      image:z.strictObject({mimeType:z.literal('image/png'),data:z.string().max(24*1024*1024)}).optional()
     })
   },
   humanoit_capture:{
