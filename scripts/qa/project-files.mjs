@@ -42,6 +42,7 @@ try{
   // Vite still needs the installed read-only assets when projects use a temporary home.
   process.env.HUMANOIT_EPIC_ROOT=epicRoot
   process.env.HOME=process.env.USERPROFILE=home
+  delete process.env.HUMANOIT_HOME
   assert.equal(homedir(),home)
   const projects=join(home,'Humanoit','Projects')
   await mkdir(projects,{recursive:true})
