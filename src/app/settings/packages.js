@@ -47,6 +47,14 @@ export function packagesPage(){
         const record=data?.groups[id]
         // Decorative thumbnails aren't needed for a functioning installation.
         const missing=record?.missing.filter(key=>!key.startsWith('Runtime/thumbs/'))
+        if(id==='footsie2'||id==='footsie2-profile'){
+          const state=!record?'Unchecked':missing.length?'Optional':'Installed'
+          const notice=attr(h('a','','Sources and local use'),{href:item.terms,target:'_blank',rel:'noopener'})
+          return h('li','',h('details','',h('summary','',item.title+' · '+state),
+            info(item.use),notice,
+            missing?.length?info('Import from the Humanoit source folder and reopen the workspace.'):null,
+            missing?.length?h('code','','node scripts/packages.mjs import-'+id+' "/path/to/'+(id==='footsie2'?'runtime':'fit')+'"'):null))
+        }
         if(id==='textiles'&&missing?.length)
           return h('li','',h('details','',h('summary','',item.title+' · Optional'),
             info(item.use+' Place the nine verified PNGs in Addons/textiles under your private pack. The clothes also work without them.')))
@@ -60,5 +68,5 @@ export function packagesPage(){
   }
   if(web)window.addEventListener('humanoit-companion-disconnected',()=>{if(content.isConnected&&!content.closest('[hidden]'))load()},{signal})
   return {id:'packages',title:'Packages',scope:'This computer',fields:[],content,load,dispose:()=>lifetime.abort(),
-    aliases:'install local assets models MetaHuman hair SAFE-Hair face pose MediaPipe stockings skin momentum clothing textiles jewelry accessories rings anklets'}
+    aliases:'install local assets models MetaHuman hair SAFE-Hair face pose MediaPipe stockings skin momentum clothing footsie feet standing anatomy textiles jewelry accessories rings anklets'}
 }

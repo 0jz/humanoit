@@ -40,6 +40,7 @@ test('previous Companion keeps its existing routes without probing unsupported l
 
 test('starter IDs and the independently versioned Humanoit library stay consistent',()=>{
   assert.equal(names.asian,'Petite')
+  assert.equal(names.anime,'Anime')
   assert.equal(presets.neutral.label,'Neutral')
   assert.deepEqual(starter.feet.map(f=>f.id),['defined-instep','soft-porcelain','forefoot-contact'])
   assert.deepEqual(starter.hands.map(h=>h.id),['tapered-almond'])
@@ -49,7 +50,11 @@ test('starter IDs and the independently versioned Humanoit library stay consiste
   assert.ok(ids.has('motoJacket'))
   assert.equal(ids.size,starter.garments.length)
   assert.deepEqual(starter.bodies[0].outfit,['sandShorts','sandTop'])
-  for(const id of starter.bodies[0].outfit)assert.ok(ids.has(id))
+  for(const body of starter.bodies){
+    for(const id of body.outfit)assert.ok(ids.has(id))
+    if(body.face)assert.ok(starter.faces.some(face=>face.id===body.face))
+    if(body.hair?.packageId)assert.ok(libraryItems.some(item=>item.kind==='hairstyle'&&item.id===body.hair.packageId))
+  }
   const reserved=new Set(['procedural'])
   for(const item of libraryItems){
     assert.ok(/^[a-z0-9-]{1,80}$/.test(item.id))
@@ -176,4 +181,26 @@ test('first setup offers the official face and hairstyle as separate verified pa
   assert.deepEqual(faceRecipe(face,bytes).head,data.head)
   assert.throws(()=>faceRecipe(hair,bytes),/does not match/)
   assert.throws(()=>faceRecipe({...face,version:99},bytes),/does not match/)
+})
+
+test('local faces use a pinned private portrait and cannot be downloaded or published',async t=>{
+  const {localFacePackages,faceRecipe,verifiedFile}=await import('../../src/content/character-library.js')
+  const item=localFacePackages.find(item=>item.id==='lexi')
+  assert.ok(item&&!item.starter&&!item.distributable)
+  assert.ok(!libraryItems.includes(item))
+  const manifest=Buffer.from(contentManifest(item)),record=manifestRecord(item.revision)
+  assert.equal(manifest.length,record.bytes)
+  assert.equal(createHash('sha256').update(manifest).digest('hex'),record.sha256)
+  for(const pin of [record,...JSON.parse(manifest).files])assert.ok(!libraryObjects.has(objectName(pin)))
+  const root=await mkdtemp(join(tmpdir(),'local-face-'))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const store=libraryStore({root,pack:root,download:()=>assert.fail('unexpected network request')})
+  await assert.rejects(store.check(item.revision))
+  await assert.rejects(store.install(item.revision,()=>{},new AbortController().signal),/Local import only/)
+  const data={format:'humanoit-face-1',id:item.id,version:1,head:{preset:'neutral'},look:{},lighting:{}}
+  const bytes=thumb=>Buffer.from(JSON.stringify({...data,thumb}))
+  const portrait='data:image/jpeg;base64,QQ=='
+  await assert.rejects(verifiedFile(item.keys[0],bytes(portrait)),/verification/)
+  assert.throws(()=>faceRecipe(item,bytes('https://example.invalid/preview.jpg')),/portrait/)
+  assert.equal(faceRecipe(item,bytes(portrait)).thumb,portrait)
 })

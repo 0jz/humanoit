@@ -13,6 +13,7 @@ const features={
   cloth:['Cloth baking','Companion fits cloth to your character using a local solver.'],
   garment:['Garment baking','Companion tests your GPU and CPU to find a working garment solver on this computer.'],
   voice:['Voice baking','Companion animates your character from audio using your local MetaHuman speech models.'],
+  wizard:['New Human','Generating images sends references to Google. Optional scans send approved views to Tripo. Both can incur charges.'],
   keys:['Provider settings','Companion stores your API keys on this computer. Generating with Google or Tripo can incur charges.'],
   hair:['Hair generation','SAFE-Hair processes portraits on this computer. Generating a portrait with Nano Banana sends your prompt and any reference image to Google and may incur charges.'],
   lips:['Lip texture generation','Companion uses your local settings. Generating a texture sends the chart to Google and can incur charges.'],
@@ -20,6 +21,7 @@ const features={
 }
 const routes={
   cloth:['/api/clothing/bake'],garment:['/api/clothing/nedo/garment'],voice:['/api/voice/bake'],
+  wizard:['/api/humanoit/wizard/generate','/api/humanoit/wizard/scan','/api/humanoit/wizard/poll'],
   keys:['/api/humanoit/keys'],lips:['/api/forma-lips/status','/api/forma-lips/height'],
   hair:['/api/forma-hair/status','/api/forma-hair/concept','/api/forma-hair/shape','/api/forma-hair/poll',
     '/api/forma-hair/safe-start','/api/forma-hair/safe-poll','/api/forma-hair/safe-setup']
@@ -251,7 +253,7 @@ export function createConnection(){
   }
   async function ensure(key,{signal,interactive=true,startup=false}={}){
     if(!Object.hasOwn(features,key)||signal?.aborted)return false
-    if(!interactive&&!enabled(key)&&key!=='packages'&&key!=='connection')return false
+    if(!interactive&&!enabled(key)&&key!=='packages'&&key!=='connection'&&key!=='mcp')return false
     await Promise.all([restore(),access.ready])
     if(signal?.aborted)return false
     if(grant&&!validGrant(grant)){

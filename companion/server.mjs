@@ -21,12 +21,15 @@ const routes=new Map([
   ['/api/forma-hair/safe-poll',['POST']],
   ['/api/forma-lips/status',['GET']],
   ['/api/forma-lips/height',['POST']],
+  ['/api/humanoit/wizard/generate',['POST']],
+  ['/api/humanoit/wizard/scan',['POST']],
+  ['/api/humanoit/wizard/poll',['POST']],
   ['/api/humanoit/keys',['GET','POST']]
 ])
 const forwarded=['accept','content-type','cache-control','x-forma','x-humanoit']
 const allowedHeaders=[...forwarded,'authorization','pragma']
 const identity={protocol:1,service:'humanoit-companion'}
-const selectedStatus=/^\/v1\/status\?feature=(cloth|garment|voice|keys|hair|lips|mcp|connection|packages)$/
+const selectedStatus=/^\/v1\/status\?feature=(cloth|garment|voice|keys|wizard|hair|lips|mcp|connection|packages)$/
 
 export function editorOrigin(value){
   const url=new URL(value)

@@ -16,6 +16,14 @@ export const groups={
     use:'Legacy body rig and studio shading. Repack the v1.2.2 rig locally.'},
   anatomy:{title:'Facial anatomy',publisher:'BodyParts3D',license:'CC BY 4.0',terms:'./licenses/BodyParts3D.txt',
     use:'Skull geometry for tissue simulation. Run the atlas converter locally.'},
+  footsie2:{title:'Footsie 2 · Standing study',publisher:'Humanoit · private authoring',revision:'footsie2-take01-02-v2',
+    license:'Authorized local use only',terms:'./licenses/index.html#footsie2',
+    source:'Local Footsie 2 runtime, fitted Tripo reconstruction, BodyParts3D 20130619 adaptation and HappyWan motion',
+    use:'Optional anatomy, skin maps and standing motion. Use only an authorized copy of the private study.'},
+  'footsie2-profile':{title:'Footsie 2 · Fitted identity',publisher:'Humanoit · private authoring',revision:'footsie2-profile-v1',
+    license:'Authorized local use only',terms:'./licenses/index.html#footsie2',
+    source:'Local Humanoit fit to the private Footsie 2 study',
+    use:'Optional identity and surface fit. Use only an authorized copy of the private fit.'},
   textiles:{title:'After Hours textile detail',publisher:'Humanoit · private authoring',revision:'after-hours-textiles-v1',
     license:'Local use only · distribution pending review',terms:'https://ai.google.dev/gemini-api/terms',
     source:'Local material swatches generated with Google Nano Banana from user-supplied references',
@@ -35,6 +43,7 @@ export function matchesHash(record,size,hash){
     fileVersions(record).some(pin=>pin.bytes===size&&pin.sha256===hash)
 }
 export const entries=Object.entries(files)
+export const footsieKeys=entries.filter(([,record])=>record.group==='footsie2'||record.group==='footsie2-profile').map(([key])=>key)
 export const textileKeys=entries.filter(([,record])=>record.group==='textiles').map(([key])=>key)
 export const packageBase='/api/humanoit/packages'
 export const fileRoute=key=>packageBase+'/file/'+key
@@ -87,7 +96,7 @@ export function inventory(present){
 }
 
 // Only these add-ons can be requested by their legacy asset URLs.
-export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')))
+export const addonPaths=new Map(entries.filter(([key])=>key.startsWith('Addons/')&&(!/\.(txt|json)$/.test(key)||key.startsWith('Addons/accessories/')||footsieKeys.includes(key)))
   .map(([key])=>[key.slice('Addons/'.length),key]))
 export const atlasKey='Addons/anatomy/atlas.json'
 export const contactKey='Addons/stockings/contact.txt'

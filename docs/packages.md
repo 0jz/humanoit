@@ -35,7 +35,7 @@ After `npm ci`, run `npm run packages:check` to verify the active Companion inst
 
 Use `npm run packages:import -- "/path/to/pack"` for a complete source pack or `npm run packages:import-parts -- "/path/to/pack"` for an authorized subset. Both copy verified files into a **new** Epic source directory. An optional second argument selects another new destination. They reject linked files and existing destinations. Preserve the original files and notices.
 
-Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Humanoit/PrivateAssets/Companion/Packages`. The latter can be overridden with `HUMANOIT_PACKAGES_ROOT`. The verified input cache is `character-5.9/sources`. Each converter writes to private staging and verifies its results before replacing a group. Close the editor and Companion before moving installed data. The separate portrait hair folder is described in the [Companion guide](companion.md#optional-models-and-solvers).
+Companion installs to `~/Humanoit/PrivateAssets/Companion/Imported` and `~/Humanoit/PrivateAssets/Companion/Packages`. `HUMANOIT_HOME` moves both, along with everything else Companion installs. See [where Companion keeps files](companion.md#where-companion-keeps-files). The latter can be overridden with `HUMANOIT_PACKAGES_ROOT`. The verified input cache is `character-5.9/sources`. Each converter writes to private staging and verifies its results before replacing a group. Close the editor and Companion before moving installed data. The separate portrait hair folder is described in the [Companion guide](companion.md#optional-models-and-solvers).
 
 ## File inventory
 
@@ -55,12 +55,49 @@ The [publisher manifest](../services/character-pins.json) identifies 23 inputs f
 | Lip relief | The editor generates a 512 × 256 height field. A custom lip map takes precedence until you remove it. |
 | Legacy Momentum | [Meta MHR v1.2.2](../public/body/NOTICE.txt). Prepared rig, ambient occlusion and skin maps. `scripts/body/pack.py` repacks the rig from local licensed inputs. It does not create both studio maps. |
 | Stocking detail | Sakura Rabbit’s Stocking Tears project. Weave, folds, tear masks and contact data are local only. Rights review pending. No automatic download. Basic tears work without this package. |
+| [Footsie 2](#footsie-2) | Optional private standing study, fitted identity and surface detail. Local import only. |
 | [After Hours textile detail v1](#after-hours-textile-detail) | Optional local maps for clothing, hats, belts and footwear. The included garment recipes work independently. |
 | Photo to 3D hair | [SAFE-Hair setup](companion.md#optional-models-and-solvers) verifies publisher files and builds its own local reference template. **Internal noncommercial research only** with the current inputs. Read the [model and dataset terms](../public/licenses/SAFE-Hair.txt). Do not distribute the USC data or derived template. |
 | Cloth, speech, optional motion | Cloth setup fetches pinned NeDO dependencies. Speech requires licensed local models and the matching mapping. Keep additional motion libraries and research rigs private. See [native setup](companion.md). |
 | Online generation | Google and Tripo requests send selected inputs to their services. Provider account and usage terms apply. These are separate from local package downloads. |
 
 The [catalog](../services/package-catalog.mjs) describes groups and managed sources. The [file inventory](../services/pack-files.json) pins every prepared path, byte count, group and digest. [Hair inputs](../services/safe-hair-assets.mjs) have their own manifest. The local services expose exact routes only. The browser never supplies a download URL, archive member, shell command or destination. The web worker forwards read requests to the active tab and verifies returned bytes. Its Companion grant stays in the tab. A paired editor is trusted with the listed files and other authorized Companion services. Only use a dedicated origin you trust.
+
+### Footsie 2
+
+In **Settings → Integrations → Packages → External packages**, expand **Footsie 2 · Standing study** or **Footsie 2 · Fitted identity** to see the status and [local use notice](../public/licenses/index.html#footsie2). Keep the original notices with your authorized copy. These optional packages have no public download. Keep inputs, converted data, projects containing that data and comparison images outside the source tree and distributable builds.
+
+From the editor source directory, import either or both authorized sets with the corresponding command.
+
+```sh
+node scripts/packages.mjs import-footsie2 "/path/to/private/runtime"
+node scripts/packages.mjs import-footsie2-profile "/path/to/private/fit"
+```
+
+The first checks the fitted anatomy, response data, skin maps and barefoot loop files. The second checks the Humanoit identity, surface displacements and complexion map. Import checks every listed filename, byte count and SHA-256 against [the inventory](../services/pack-files.json) before creating the corresponding `Addons/footsie2` or `Addons/footsie2-profile` folder under the local private pack (normally `~/Humanoit/PrivateAssets/Epic`). Extra files are ignored. Existing sets are never replaced. For a separate pack mount use the same relative folder layout.
+
+Save and reopen the workspace after import. Update Companion if it does not recognize the package revision. A missing or incompatible file only affects the feature using that file. Use `npm run packages:check` to verify the installed files. If a set is damaged, preserve it outside the pack before importing a fresh authorized set.
+
+To regenerate the private profile, use a trusted local copy of Footsie 2. These commands run the study’s own code. They require the installed Humanoit character package and a Python environment with NumPy, Pillow and OpenCV. Set `STUDY` to the study root and `FIT` to a new private folder outside this checkout.
+
+```sh
+node scripts/fit-footsie.mjs "$STUDY" "$FIT"
+node scripts/fit-foot-residual.mjs "$STUDY" "$FIT"
+python3 scripts/bake-foot-complexion.py "$STUDY" "$FIT"
+node scripts/packages.mjs import-footsie2-profile "$FIT"
+```
+
+### Using the foot study
+
+**Feet → Shape → Foot identity → Footsie 2** applies the local profile to either side or both. Disable **Include toe pose** to keep authored bends. **Open Footsie 2 study** creates a separate draft with the lighting, matched close-up and the first frame of the barefoot loop. Save the project to retain edits. Other machines need the same local packages to reproduce the fitted surface.
+
+- **Proportions** adjusts fat distribution and padding. **Toe gaps** multiplies the resting gaps. Contact can change the visible spacing.
+- **Plantar response** controls how tissue compresses and recovers. **Toe springs** controls unloaded bend, stiffness and damping. Both effects default to zero on older characters. Explicit bend keys take precedence.
+- **Test motion** includes five built-in tests and the **Footsie 2** loop. The extended study follows the original five seconds with Take 02. The original study still plays its five-second loop. Each version needs its matching toe support files. Scrub or pause to adjust the character. The check mark keeps a frame as an editable pose. The same capture is available under **Pose → Motion**.
+- **Anatomy** follows the displayed foot. Pick a structure, isolate it, cut a section or switch to the sole pressure view. The atlas is a fitted approximation. Pressure and activation indicate relative loading for animation.
+- The Realistic viewport settings include **Portrait study**, a general lighting and skin preset. The foot study uses its own side light. Screen-space diffusion needs a quality profile with subsurface scattering enabled.
+
+Keep `identity.json`, `residual.bin` and `complexion.bin` together. A different solver, input revision or numerical environment can produce a different digest. If verification fails, use a matching authorized revision. Do not disable the check.
 
 ### After Hours textile detail
 
@@ -83,10 +120,14 @@ Run `node scripts/qa/package-sources.mjs` to check the editor package and Python
 
 **Sora 05** and **Shadow Blonde · Layered Waves** are separate Humanoit downloads. New installs offer both during editor setup. Existing users can open **New content** or **Settings → Integrations → Packages**, then choose **Download** beside either item. Both work with Companion library protocol 1. No project import is needed.
 
-- **Face → Shape → Face presets → Sora 05** applies the editable face, brows, skin, lips, smoothing and neck fit. The editor includes finished portraits for Neutral and Sora 05. The picker displays these images without rendering the faces. The Sora 05 recipe still comes from Companion. Lighting is optional. The current hair, clothing and expression stay in place.
+- **Face → Shape → Face presets → Sora 05** applies the editable face, brows, skin, lips, smoothing and neck fit. The editor includes finished portraits for Neutral, Anime and Sora 05. The picker displays these images without rendering the faces. The Sora 05 recipe still comes from Companion. Lighting is optional. The current hair, clothing and expression stay in place.
 - **Hair → Hairstyle → Library → Shadow Blonde · Layered Waves** applies the 20,000-strand cut with its painted roots and saved edits. The package includes a mannequin preview. Applying the style copies the editable source into the project. Existing workspace files and personal styles remain independent.
 
-**Humanoit Starter v4** is included with the editor. Expand it in Packages to see Petite, Neutral, one hand identity, three foot identities and the clothing presets. In **Clothing → Library**, pick a complete look from the [After Hours collection](../src/content/night.js) or add individual garments, shoes and accessories. Wearing a look replaces the clothing stack in a single undoable edit. The Onyx moto jacket is a separate outer layer that fits over the Black long sleeve. Six distinct looks share the existing tights and shoes where appropriate. Select Heather’s Slouch knit and adjust **Front tuck** to wear the alternate tuck. New Petite projects still start in Sand. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
+**Humanoit Starter v5** is included with the editor. Expand it in Packages to see the Petite and Anime bodies, Neutral and Anime faces, one hand identity, three foot identities and the clothing presets.
+
+[Open the Anime starter](editor.md#start-with-anime) to use an editable fit, gesture, illustrated face and complete outfit. The two Anime cards are available with the standard character installation. The complete character uses Shadow Blonde when that verified package is already installed and the procedural Waves cut otherwise. Selecting the card never downloads a package or searches private project folders. Installing a hairstyle later leaves existing projects unchanged.
+
+In **Clothing → Library**, pick a complete look from the [After Hours collection](../src/content/night.js) or add individual garments, shoes and accessories. Wearing a look replaces the clothing stack in a single undoable edit. The Onyx moto jacket is a separate outer layer that fits over the Black long sleeve. Six distinct looks share the existing tights and shoes where appropriate. Select Heather’s Slouch knit and adjust **Front tuck** to wear the alternate tuck. New Petite projects still start in Sand. Their IDs, labels and starter outfit live in [the starter catalog](../src/content/starter.js). The editor fits the recipes to the separately installed character. Optional stocking maps keep their own installation and terms.
 
 Hover over an After Hours card or use **Tab** to see a second view. Moving away restores the three-quarter view. The editor prepares the fit and materials while you browse. Only a click or keyboard activation changes the outfit. A new item may show **Fitting…** while the editor fits it to your current body and pose. Automatic cloth settling runs separately.
 
@@ -121,6 +162,12 @@ Open **Settings → Integrations → Packages → Accessory packages** to export
 Each design supplies a name, default side, optional digit (omitting it means ankle), fit and finish. Combine full bands with open or closed polyline paths. Coordinates use a mandrel of radius 84. Horizontal distance runs from −84π to 84π and positive vertical distance runs up the axis. Band centers and path vertices use the same coordinates. Optional path lift raises one stroke over another. The editor generates the geometry, follows the skeleton and projects the contact shadow from this pattern. A new attachment region or a different simulation needs an editor implementation.
 
 Local packages need no site or Companion change. For a reviewed catalog release, run `npm run library:accessories -- /path/to/collection.accessories.json`. This validates the file and prints the inventory and catalog entries without installing or uploading anything. Use the exact file bytes at the indicated private pack key. Add the inventory entry to [pack-files.json](../services/pack-files.json) and the catalog entry to [accessory-catalog.json](../services/accessory-catalog.json). Fill in the publisher, license and terms, check ID uniqueness and approve distribution before enabling downloads. Follow the import, verification and release steps below with that package ID. The included silver recipes use the compact normalized export as their pinned file and are excluded from remote publication.
+
+### Lexi · local face package
+
+Use an authorized copy of `lexi.face` v1. Place it in `~/Humanoit/PrivateAssets/Epic/Addons/faces/` and run `npm run library:import -- lexi` from the source checkout. Companion checks the size and SHA-256 before installing the recipe and portrait in private storage.
+
+Check **Settings → Integrations → Packages** for verification, then open **Face → Shape → Face presets → Lexi**. The face preserves your hair, body and expression. Saved lighting is optional. Matching project and personal copies share one card. The editor hides the card on machines without the package or a saved copy. See the [local use notice](../public/licenses/index.html#local-faces).
 
 ### Maintaining a release
 

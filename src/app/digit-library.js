@@ -1,7 +1,7 @@
 import {attr,button,div,h,icon,info,pressed,span,title,titleRow,toggle,tool} from './ui.js'
 import './digit-library.css'
 
-export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,save,rename,remove}){
+export function digitLibrary(ctx,part,{items,optional,capture,same,apply,thumbnail,list,save,rename,remove}){
   const side=ctx.side,feet=part==='foot',plural=feet?'feet':'hands',label=title(part)
   const target=side==='both'?'both '+plural:side+' '+part
   const poseKey=part+'PoseIncluded'
@@ -111,7 +111,7 @@ export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,s
     },'',cls('-pick'),item.description||item.name),{'aria-label':'Apply '+item.name+' to '+target})
     const thumb=attr(span(cls('-thumb'),thumbnail(ctx,item)),{'aria-hidden':true})
     const name=span(cls('-name'),item.name)
-    if(!personal&&items.length===1&&item.description){
+    if(!personal&&!optional&&items.length===1&&item.description){
       pick.classList.add('digit-library-featured')
       name.append(span('digit-library-description',item.description))
     }
@@ -133,6 +133,26 @@ export function digitLibrary(ctx,part,{items,capture,same,apply,thumbnail,list,s
   include.title=feet?'Turn off to keep the current toe bends and spread when applying a preset.':
     'Turn on to apply finger bends and spread. The wrist keeps its current pose.'
   grid.append(...items.map(item=>tile(item,false)))
+  if(optional){
+    const note=info('Loading Footsie 2…')
+    const retry=button('Retry',()=>load(),'RefreshCw','link')
+    const status=div('split',note,retry)
+    status.style.gridColumn='1/-1'
+    grid.prepend(status)
+    async function load(){
+      retry.hidden=true
+      try{
+        const item=await optional()
+        if(!status.isConnected)return
+        status.replaceWith(tile(item,false))
+        refresh()
+      }catch{
+        note.textContent='Footsie 2 needs the local foot profile in Settings → Integrations → Packages.'
+        retry.hidden=false
+      }
+    }
+    load()
+  }
   ctx.watch(refresh)
   reload()
   return attr(div(cls()+' stack',titleRow(label+' identity',add),grid,saved,error,include),
