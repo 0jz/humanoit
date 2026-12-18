@@ -40,6 +40,19 @@ For a clear, single frontal portrait, `--compare-front` adds `front.png` and `fr
 
 Read candidate minus reference on a common grid with **180 px between eye-opening centers**. Left and right refer to the image. Positive inward means closer to the nose on that eye. Positive Y means lower. Check lid opening, mouth width, chin height and lip contact against the image. These estimates remove scale, tilt and translation. Yaw, expression, lighting and lens differences remain. Do not sculpt to a detector error.
 
+## Recheck after hand edits
+
+A polished still can introduce new blink failures. Keep the original JSON face, the edited JSON face and the same scan marks. This reruns the comparison on the changed face and skips fitting sliders from scratch.
+
+```sh
+node scripts/precision/fit-reference.mjs "$mesh" --marks "$study/source/marks.json" \
+  --baseline "$original" --edited "$polished" --guard-motion --out "$study/check"
+node scripts/fit/portrait-proof.mjs "$study/check/candidate.face.json" \
+  --baseline "$polished" --reference "$front" --compare-front --out "$study/check-views"
+```
+
+Use the same underlying identity and neck placement. With no baseline the CLI assumes Neutral. Start with the existing project saved privately. The guard can back off deliberate eye edits such as iris height, either globe depth or eyelid opening. Compare both pupils, eyelid folds and the original expression before accepting any changes. Inspect `guardMotion.restored` for signed changes relative to the polished face. A clean sweep only checks the sampled skin triangles. Preserve appearance settings on the actual character when transferring an approved correction. Repeat after subsequent edits.
+
 ## At minute 10
 
 Give a short progress update with a comparison the user can inspect privately, the largest **specific** miss, an unaffected neighbor and the next test. State what was actually started from and whether the delivery checks still fit. For example, “The front outline matches, but the rear fingers remain straight. A finger bend moved the wrist as well. I'll isolate arm clearance before changing hand proportions.” If the reference is unavailable or an expensive operation is running, report its state and the independent evidence already available.

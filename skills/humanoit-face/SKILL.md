@@ -52,7 +52,7 @@ Use **Face → Precision → Face files → Download face** before and after edi
 node scripts/precision/expression-sweep.mjs "$study/candidate.face.json" --baseline "$study/prior.face.json" --channel blink
 ```
 
-This tests the local head before neck placement. The [sweep](../../scripts/precision/expression-sweep.mjs) compares projected triangle areas in corresponding poses. Read all `flags`, including extra expressions outside the 101 blink steps. Exit 1 flags potential collapse or reversal. Inspect the reported pose and vertices because rotation can also reduce projected area. Exit 2 indicates setup or input failure. Repeat with `--channel jawOpen` after mouth edits. Inspect the rendered eyes, gums, neck seam and silhouette in motion even with zero flags.
+Repeat on the polished candidate, even if the first scan fit passed. For a blink warning, [recheck with the same scan](../humanoit-fitting/references/first-pass.md#recheck-after-hand-edits) to test a bounded rollback of changed eye controls. This tests the local head before neck placement. The [sweep](../../scripts/precision/expression-sweep.mjs) compares projected triangle areas in corresponding poses. Read all `flags`, including extra expressions outside the 101 blink steps. Exit 1 flags potential collapse or reversal. Inspect the reported pose and vertices because rotation can also reduce projected area. Exit 2 indicates setup or input failure. Repeat with `--channel jawOpen` after mouth edits. Inspect the rendered eyes, gums, neck seam and silhouette in motion even with zero flags.
 
 ## Deliver the requested scope
 

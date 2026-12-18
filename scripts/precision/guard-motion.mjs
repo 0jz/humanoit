@@ -1,5 +1,6 @@
 // Offer a rollback of eye sliders changed by this fit when the intermediate
 // blink fails. Never move a setting beyond either endpoint of the edit.
+import {allPresets} from '../../src/head/catalog.js'
 import {adjusted,sliders,displaced,protectedPoints} from '../../src/precision/solve/parameters.js'
 import {folded,fitSamples,validationStats,regionalRegressions} from '../../src/precision/solve/fit.js'
 import {measureSurface,point} from '../../src/precision/solve/surface.js'
@@ -7,6 +8,23 @@ import {projectedAreas,sweep} from './expression-sweep.mjs'
 
 const id=p=>p.side?p.side+'.'+p.key:p.key
 const target=.10 // a margin above the sweep's projected area threshold of .07
+
+// After a manual pass only roll back eye changes relative to the original
+// identity. A shared control cannot safely undo two different side deltas.
+export function editedEyes(base,head){
+  if(head.preset!==base.preset)throw Error('Use the same underlying identity for both faces.')
+  const changes={}
+  for(const param of sliders(head,true)){
+    if(param.region!=='Eyes')continue
+    const {key,shape,side}=param
+    const value=(h,s)=>shape?h.values?.[key]??allPresets[h.preset]?.values?.[key]??0:h.anatomy?.[s]?.[key]??0
+    const delta=s=>value(head,s)-value(base,s)
+    if(!side&&delta('left')!==delta('right'))continue
+    const amount=delta(side??'left')
+    if(amount&&Number.isFinite(amount)&&-amount>=param.lo&&-amount<=param.hi)changes[id(param)]=amount
+  }
+  return changes
+}
 
 export function guardMotion({data,pose,head,bvh,rig,sampleHead,changes}){
   const evaluate=h=>rig.apply({positions:data.anchor},h).head.anchor
@@ -27,7 +45,8 @@ export function guardMotion({data,pose,head,bvh,rig,sampleHead,changes}){
   })))
   const before=measure(pose(head))
   if(!train.length||!before.Eyes)return skip('No usable eye split')
-  const pins=protectedPoints(rig,sampleHead)
+  const pins=protectedPoints(rig,head)
+  const protectedStart=pose(head).slice()
   const loss=p=>train.reduce((v,s)=>v+Math.min(3,nearest(point(p,s.i)).distance)**2,0)/train.length
   const x=params.map(()=>0)
   let h=head,current=original
@@ -46,7 +65,7 @@ export function guardMotion({data,pose,head,bvh,rig,sampleHead,changes}){
       const ratio=projectedAreas(data.triangles,reference,local(next)).min
       if(ratio<=min+.004)return
       const p=pose(next)
-      if(!p.every(Number.isFinite)||folded(data.triangles,initial,p)||pins.some(j=>displaced(initial,p,j)))return
+      if(!p.every(Number.isFinite)||folded(data.triangles,initial,p)||pins.some(j=>displaced(protectedStart,p,j)))return
       const score=(ratio-min)/(.015+Math.max(loss(p)-oldLoss,0))
       return {score,i,value,next,ratio}
     }

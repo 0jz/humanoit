@@ -15,7 +15,7 @@ import {faceSettings} from '../../src/head/catalog.js'
 import {stateType} from '../../src/state/binary.js'
 import {sweep} from './expression-sweep.mjs'
 
-const usage='node scripts/precision/fit-reference.mjs head.glb --out private-dir [--turn 90] [--marks marks.json [--baseline prior.face.json] [--guard-motion] [--refine]]'
+const usage='node scripts/precision/fit-reference.mjs head.glb --out private-dir [--turn 90] [--marks marks.json [--baseline prior.face.json] [--edited edited.face.json] [--guard-motion] [--refine]]'
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex')
 const json=obj=>JSON.stringify(obj,null,2)+'\n'
 async function loadRig(){
@@ -42,11 +42,11 @@ async function baseline(rig,bytes){
 
 async function main(){
   const {values,positionals}=parseArgs({allowPositionals:true,options:{
-    out:{type:'string'},marks:{type:'string'},turn:{type:'string'},baseline:{type:'string'},
+    out:{type:'string'},marks:{type:'string'},turn:{type:'string'},baseline:{type:'string'},edited:{type:'string'},
     'guard-motion':{type:'boolean'},refine:{type:'boolean'}
   }})
   const [file]=positionals,{out,refine,'guard-motion':guard}=values
-  if(!out||positionals.length!==1||!values.marks&&(values.baseline||refine||guard))throw Error(usage)
+  if(!out||positionals.length!==1||!values.marks&&(values.baseline||values.edited||refine||guard))throw Error(usage)
   const saved=values.marks?JSON.parse(readFileSync(values.marks,'utf8')):null
   if(values.marks&&!saved)throw Error('Choose a face fit report or marks file.')
   const turn=values.turn===undefined?saved?.turn??0:Number(values.turn)
@@ -100,8 +100,30 @@ async function main(){
   const bvh=targetSurface(g.clone(),registration)
   time('registration')
   const args={data,pose,rig,bvh,head:doc.head}
-  const fit=fitSurface(args)
-  time('sliders')
+  const edited=values.edited?readFileSync(values.edited):null
+  let fit,outputDoc=doc
+  if(edited){
+    if(source&&stateType(source)==='face'||stateType(edited)==='face')
+      throw Error('Use JSON face documents for an edited comparison.')
+    outputDoc=await baseline(rig,edited)
+    const {head}=outputDoc
+    if(['length','width'].some(id=>(head.neckFit?.[id]??0)!==(doc.head.neckFit?.[id]??0)))
+      throw Error('The edited neck placement differs. Match it on the baseline before comparison.')
+    const {editedEyes}=await import('./guard-motion.mjs')
+    const nearest=measureSurface(bvh)
+    const {samples,excludedSamples}=fitSamples(data,initial,nearest)
+    if(samples.length<1200||!samples.some(s=>s.hold))throw Error('Insufficient matching facial surface.')
+    const held=samples.filter(s=>s.hold)
+    const history=[initial,pose(head)].map((p,iteration)=>({iteration,validation:validationStats(
+      held.map(s=>({...s,distance:nearest(point(p,s.i)).distance}))
+    )}))
+    fit={head,report:{history,samples:samples.length,excludedSamples,editedSha256:digest(edited),
+      changes:editedEyes(doc.head,head),stop:'Existing edited face. Slider fit skipped.'}}
+    time('edited')
+  }else{
+    fit=fitSurface(args)
+    time('sliders')
+  }
   let {head}=fit,points,guardMotionReport
   if(guard){
     const {guardMotion}=await import('./guard-motion.mjs')
@@ -122,7 +144,7 @@ async function main(){
     const {exportCreatorFace}=await import('../../src/state/face.js')
     filename='candidate.face'
     output=await exportCreatorFace(data,head,pose(head),source)
-  }else output=faceJSON({...doc,head})
+  }else output=faceJSON({...outputDoc,head})
   const expected=pose(head).slice()
   const replay=await baseline(rig,Buffer.from(output))
   const actual=pose(replay.head).slice()

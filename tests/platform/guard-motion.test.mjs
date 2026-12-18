@@ -63,3 +63,11 @@ test('avoid touching safe poses or controls left unchanged by the fit',()=>{
   assert.equal(result.report.accepted,false)
   assert.equal(result.head,ctx.head)
 })
+
+test('post-edit recovery only considers eye controls changed from the same identity',async()=>{
+  const {editedEyes}=await import('../../scripts/precision/guard-motion.mjs')
+  const base={preset:'neutral',values:{eyeOpen:12},anatomy:{left:{globeDepth:-14}}}
+  const h={preset:'neutral',values:{eyeOpen:7,jawWidth:38},anatomy:{left:{globeDepth:-12},right:{globeDepth:10}}}
+  assert.deepEqual(editedEyes(base,h),{eyeOpen:-5,'left.globeDepth':2,'right.globeDepth':10})
+  assert.throws(()=>editedEyes(base,{...h,preset:'other'}),/same underlying/)
+})
