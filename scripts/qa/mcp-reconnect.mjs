@@ -50,7 +50,10 @@ async function inspect(){
   return result.structuredContent
 }
 async function settings(){
-  await page.getByRole('button',{name:'AI assistant settings'}).waitFor({timeout:20000})
+  // Loading the character pack and initializing WebGL come before MCP
+  // restoration. Check the assistant separately once the editor is ready.
+  await page.locator('html[data-ready="true"]').waitFor({state:'attached',timeout:90000})
+  await page.getByRole('button',{name:'AI assistant settings'}).waitFor({timeout:10000})
   await click('AI assistant settings')
   await page.getByText('Allow project files',{exact:true}).waitFor()
 }
