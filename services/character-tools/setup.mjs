@@ -44,7 +44,7 @@ const previousRevision={
 
 async function plan(){
   const target=pythonTargets[process.platform+'-'+process.arch]
-  if(!target)throw new SetupError('Automatic Python setup supports Apple silicon, Intel Mac, Windows x64 and Linux x64. '+overrideHelp)
+  if(!target)throw new SetupError('Automatic Python setup supports Apple silicon, Intel Mac, Windows x64 and Linux on x64 or ARM64. '+overrideHelp)
   if(process.platform==='darwin'&&parseInt(release())<23)
     throw new SetupError('Automatic Python setup requires macOS 14 or newer. '+overrideHelp)
   const requirements=fileURLToPath(new URL(target.wheels+'.txt',import.meta.url))

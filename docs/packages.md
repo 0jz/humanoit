@@ -25,7 +25,7 @@ Humanoit generates both tooth arches, gums and enamel colors locally for the vie
 Petite’s authored measurements and clothing designs remain in the source tree. Companion prepares the underlying mesh and rig.
 
 - The install command uses a compatible Node.js if available. Otherwise it downloads and verifies a private runtime under `~/Humanoit/Tools`. If character files are missing, Companion sets up its own Python 3.12 environment with NumPy and SciPy. The shading bake runs in JavaScript without a compiler.
-- Automatic character tool setup targets macOS 14 or newer on Apple silicon and Intel, Windows 10 or newer on x64, and Linux x64. The Linux Python wheels require glibc 2.27 or newer. The Node runtime has its own system requirements.
+- Automatic character tool setup targets macOS 14 or newer on Apple silicon and Intel, Windows 10 or newer on x64, and Linux on x64 or ARM64. The Linux Python wheels require glibc 2.27 or newer. The Node runtime has its own system requirements.
 - To check the conversion tools offline, use Companion’s Node executable and run `node services/character-tools/setup.mjs --check` from the installed release directory. Developers can set `HUMANOIT_CHARACTER_PYTHON` to the absolute path of a compatible interpreter before starting Companion.
 - `HUMANOIT_EPIC_ROOT` is an explicit developer override to mount a prepared pack directly for testing. The normal Companion launch uses its own folders.
 
