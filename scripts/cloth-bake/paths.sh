@@ -2,7 +2,8 @@
 # everything under HUMANOIT_HOME (default ~/Humanoit). Without HUMANOIT_HOME an
 # existing older folder stays in use until the new one exists.
 home=${HUMANOIT_HOME:-"$HOME/Humanoit"}
-case $home in /*) ;; *) home="$PWD/$home" ;; esac
+# Setup changes directory, so a relative root would scatter files.
+case $home in /*) ;; *) echo 'HUMANOIT_HOME requires an absolute path.' >&2; exit 1 ;; esac
 prefer() {
   if [ -z "${HUMANOIT_HOME:-}" ] && [ ! -e "$1" ] && [ -e "$2" ]; then echo "$2"; else echo "$1"; fi
 }

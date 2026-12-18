@@ -1,14 +1,24 @@
-// Every file Humanoit keeps on this computer lives under one data root:
-// HUMANOIT_HOME when set, otherwise ~/Humanoit. Deleting that folder removes
-// Humanoit's local state. Resolve every location here, never with homedir().
-// scripts/cloth-bake/setup.sh, companion/install.mjs and the macOS launcher
-// repeat the few rules they need because they run before this module is trusted.
+// Everything Companion installs or downloads lives under one data root:
+// HUMANOIT_HOME when set, otherwise ~/Humanoit. Saved projects and provider
+// keys belong to the user, not the installation. They keep their own locations
+// whatever HUMANOIT_HOME says, so moving or removing Companion leaves them alone.
+// Resolve every location here, never with homedir().
+// scripts/cloth-bake/paths.sh, companion/install.mjs, the copied install
+// command and the macOS launcher repeat the few rules they need because they
+// run before this module is trusted.
 import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import {join,posix,win32} from 'node:path'
 
+// Installers change directory, so a relative root would scatter files. On
+// Windows a path without a drive or share is relative to the current drive.
+export function absoluteRoot(value,platform=process.platform){
+  return platform==='win32'?/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(value):value.startsWith('/')
+}
+
 export function humanoitPaths({env=process.env,home=homedir(),platform=process.platform,arch=process.arch,exists=existsSync}={}){
   const path=platform==='win32'?win32:posix
+  if(env.HUMANOIT_HOME&&!absoluteRoot(env.HUMANOIT_HOME,platform))throw Error('HUMANOIT_HOME requires an absolute path.')
   const root=path.resolve(env.HUMANOIT_HOME||path.join(home,'Humanoit'))
   const at=(...parts)=>path.join(root,...parts)
   // Earlier versions kept some state in per-platform folders. Keep using an
@@ -16,9 +26,9 @@ export function humanoitPaths({env=process.env,home=homedir(),platform=process.p
   // An explicit HUMANOIT_HOME is a self-contained root and never falls back.
   const appData=platform==='darwin'?path.join(home,'Library','Application Support','Humanoit'):
     platform==='win32'?path.join(env.LOCALAPPDATA||path.join(home,'AppData','Local'),'Humanoit'):null
-  function prefer(current,old,file=''){
+  function prefer(current,old){
     if(env.HUMANOIT_HOME||!old)return current
-    return !exists(path.join(current,file))&&exists(path.join(old,file))?old:current
+    return !exists(current)&&exists(old)?old:current
   }
   const privateAssets=at('PrivateAssets')
   const state=path.join(privateAssets,'Companion')
@@ -26,7 +36,9 @@ export function humanoitPaths({env=process.env,home=homedir(),platform=process.p
     root,
     releases:at('Companion'),
     tools:at('Tools'),
-    projects:at('Projects'),
+    // The user's own files. Independent of HUMANOIT_HOME.
+    projects:path.join(home,'Humanoit','Projects'),
+    settings:appData||path.join(env.XDG_CONFIG_HOME||path.join(home,'.config'),'humanoit'),
     privateAssets,
     epic:env.HUMANOIT_EPIC_ROOT||path.join(privateAssets,'Epic'),
     // Developer pack used by the editor's dev server and package scripts.
@@ -36,7 +48,6 @@ export function humanoitPaths({env=process.env,home=homedir(),platform=process.p
     sourceModels:path.join(privateAssets,'Models'),
     connections:path.join(state,'connections.json'),
     hairJobs:prefer(path.join(state,'hair-jobs'),path.join(home,'.forma','hair-jobs')),
-    settings:prefer(at('Settings'),appData||path.join(env.XDG_CONFIG_HOME||path.join(home,'.config'),'humanoit'),'api-keys.json'),
     safeHair:path.join(prefer(at('Runtimes','safe-hair'),appData&&path.join(appData,'safe-hair')),'v1-'+arch),
     cloth:path.resolve(env.FORMA_NEDO_HOME||prefer(at('Runtimes','cloth-bake'),
       platform==='win32'&&env.LOCALAPPDATA?path.join(env.LOCALAPPDATA,'Humanoit','cloth-bake'):

@@ -11,6 +11,8 @@ from mhr import MHR
 
 ROOT = Path(__file__).resolve().parents[2]
 HOME = Path(os.environ.get("HUMANOIT_HOME") or Path.home() / "Humanoit")
+if not HOME.is_absolute():
+    raise SystemExit("HUMANOIT_HOME requires an absolute path.")
 torch.set_num_threads(6)
 torch.set_grad_enabled(False)
 src = (

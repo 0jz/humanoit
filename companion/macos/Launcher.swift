@@ -42,7 +42,8 @@ final class Companion: NSObject, NSApplicationDelegate {
     private let logURL: URL = {
         let env = ProcessInfo.processInfo.environment
         let home = FileManager.default.homeDirectoryForCurrentUser
-        if let root = env["HUMANOIT_HOME"], !root.isEmpty {
+        // Companion rejects a relative root. Its message then lands in the default log.
+        if let root = env["HUMANOIT_HOME"], root.hasPrefix("/") {
             return URL(fileURLWithPath: root).appending(path: "Logs/Companion.log")
         }
         let current = home.appending(path: "Humanoit/Logs"), legacy = home.appending(path: "Library/Logs/Humanoit")

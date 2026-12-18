@@ -23,25 +23,42 @@ If the requested release is missing, the same command downloads and installs it 
 
 ## Where Companion keeps files
 
-Everything Companion installs or saves lives in one folder: `HUMANOIT_HOME` if set (an absolute path), otherwise `~/Humanoit` on every platform. [One module](../services/humanoit-home.mjs) resolves every location. Nothing is installed globally. To uninstall, stop Companion and delete that folder.
+Everything Companion installs or downloads lives in one folder: `HUMANOIT_HOME` if set, otherwise `~/Humanoit` on every platform. `HUMANOIT_HOME` must be an absolute path. Companion and its installers stop with a message before writing anything if it is relative. [One module](../services/humanoit-home.mjs) resolves every location. Nothing is installed globally.
 
 | Folder | Contents |
 | --- | --- |
 | `Companion/<release>` | Installed releases |
 | `Tools` | Node.js downloaded by the install command when no compatible one is present |
-| `Projects` | Projects saved by the local dev server |
 | `PrivateAssets/Companion` | Character packages (`Packages`, `Imported`), saved connections (`connections.json`) and Nano Banana and Tripo job records (`hair-jobs`) |
 | `PrivateAssets/Epic`, `Speech`, `Motion`, `Models` | Local source packs and licensed models |
-| `Settings/api-keys.json` | Provider keys |
 | `Runtimes/safe-hair`, `Runtimes/cloth-bake`, `Runtimes/python` | Portrait hair runtime, cloth solvers and the Python that uv downloads for them |
 | `Caches/uv`, `Caches/warp`, `Caches/cloth-native` | uv downloads, Warp kernels and the compiled contact library |
 | `Logs` | `Companion.log` from the Mac launcher |
 
-Earlier versions used `~/Library/Application Support/Humanoit` (Mac) or `%LOCALAPPDATA%\Humanoit` (Windows) for the hair runtime, keys and Windows cloth solver, `~/.local/share/ultrahuman/cloth-bake` for the Mac cloth solver, `~/.cache/forma/cloth`, `~/.forma/hair-jobs` and `~/Library/Logs/Humanoit`. Without `HUMANOIT_HOME`, Companion keeps using such a folder while the new one is missing, so nothing has to move. Delete those folders too when uninstalling.
+Your own files stay where they are, whatever `HUMANOIT_HOME` is set to, so moving or removing Companion leaves them untouched:
+
+| Location | Contents |
+| --- | --- |
+| `~/Humanoit/Projects` | Projects saved by the local dev server |
+| `~/Library/Application Support/Humanoit/api-keys.json` (Mac), `%LOCALAPPDATA%\Humanoit\api-keys.json` (Windows), `~/.config/humanoit/api-keys.json` (Linux) | Provider keys |
+
+Earlier versions used `~/Library/Application Support/Humanoit/safe-hair` (Mac) or `%LOCALAPPDATA%\Humanoit\safe-hair` (Windows) for the hair runtime, `~/.local/share/ultrahuman/cloth-bake` (Mac) or `%LOCALAPPDATA%\Humanoit\cloth-bake` (Windows) for the cloth solver, `~/.cache/forma/cloth`, `~/.forma/hair-jobs` and `~/Library/Logs/Humanoit`. Without `HUMANOIT_HOME`, Companion keeps using such a folder while the new one is missing, so nothing has to move.
 
 `HUMANOIT_PACKAGES_ROOT`, `HUMANOIT_EPIC_ROOT`, `HUMANOIT_IMPORT_ROOT`, `HUMANOIT_SAFE_HAIR_HOME` and `FORMA_NEDO_HOME` still override their single location.
 
 Outside the folder, the system keeps its own temporary files and the GPU driver's shader cache. Job and setup work folders are temporary and removed afterwards.
+
+### Uninstalling
+
+Stop Companion, then remove only these folders inside the data root. Companion or its setup recreates each one.
+
+- `Companion` and `Tools`: the installed releases and Node.js.
+- `Runtimes` and `Caches`: the optional solvers, their Python and their caches.
+- `Logs`.
+
+From an earlier version, the `safe-hair`, `cloth-bake`, `~/.cache/forma/cloth` and `~/Library/Logs/Humanoit` folders listed above are safe to remove in the same way.
+
+Do not delete the data root itself. `PrivateAssets` holds your character packages, licensed source packs and saved connections, and the default root also holds `Projects`. A custom `HUMANOIT_HOME` may contain files that are not Humanoit's. Remove `PrivateAssets`, your projects or the keys file only if you no longer want them.
 
 ### What runs where
 
@@ -79,7 +96,7 @@ In the Clothing inspector, check the fit and device on the garment itself. **Met
 
 **Voice** requires `~/Humanoit/PrivateAssets/Speech`. Provide `face.bin`, the licensed `epic/Source/MetaHumanSpeech2Face/Private/DataDefs.h` and the audio encoder and animation decoder assets under `epic/data`. Install [the requirements](../scripts/speech/requirements.txt) in `Speech/.venv`. A short silence sample verifies the actual mapping and output. The bundle excludes private models and licensed packs.
 
-**AI services** use **Settings → Integrations → Nano Banana** or **Tripo**. The local settings file is `~/Humanoit/Settings/api-keys.json`. The file stores credentials as plain JSON under the local account. The settings API returns presence flags and permissions. A new key passes from its input field to the companion. It is never included in a project or the MCP instructions. If a paid request loses its response, check the provider before resubmitting.
+**AI services** use **Settings → Integrations → Nano Banana** or **Tripo**. The local settings file is `~/Library/Application Support/Humanoit/api-keys.json` on Mac and `%LOCALAPPDATA%\Humanoit\api-keys.json` on Windows. The file stores credentials as plain JSON under the local account. The settings API returns presence flags and permissions. A new key passes from its input field to the companion. It is never included in a project or the MCP instructions. If a paid request loses its response, check the provider before resubmitting.
 
 ## Shared architecture
 

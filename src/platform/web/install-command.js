@@ -19,6 +19,10 @@ const runtime={
 }
 
 // The data root, as in services/humanoit-home.mjs: HUMANOIT_HOME or ~/Humanoit.
+// The command changes directory, so it stops on a relative root before it
+// downloads or writes anything.
+const shellGuard='case "${HUMANOIT_HOME:-/}" in /*) ;; *) echo \'HUMANOIT_HOME requires an absolute path.\' >&2; exit 1;; esac'
+const powershellGuard="if ($env:HUMANOIT_HOME -and $env:HUMANOIT_HOME -notmatch '^([A-Za-z]:[\\\\/]|[\\\\/]{2})') { throw 'HUMANOIT_HOME requires an absolute path.' }"
 const shellRoot='${HUMANOIT_HOME:-${HOME:?}/Humanoit}'
 const powershellRoot="$(if ($env:HUMANOIT_HOME) { $env:HUMANOIT_HOME } else { Join-Path $HOME 'Humanoit' })"
 
@@ -118,12 +122,14 @@ export function companionCommand(manifest,origin,platform){
   ].join(' && ')
   const command=windows?[
     "& { $ErrorActionPreference='Stop'",
+    powershellGuard,
     select,
     windowsRuntime(),
     "& $runtime $entry",
     "if ($LASTEXITCODE -ne 0) { throw 'Companion stopped. Review the message above.' } }"
   ].join('; '):'('+[
     'umask 077',
+    shellGuard,
     select,
     '{ '+shellRuntime(platform,hash)+'; }',
     'exec "$runtime" "$entry"'

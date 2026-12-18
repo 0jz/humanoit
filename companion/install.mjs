@@ -3,7 +3,7 @@
 import {createHash} from 'node:crypto'
 import {cp,lstat,mkdir,mkdtemp,readFile,realpath,rename,rm,rmdir} from 'node:fs/promises'
 import {homedir,tmpdir} from 'node:os'
-import {basename,dirname,join,resolve} from 'node:path'
+import {basename,dirname,join} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 
 const windows=process.platform==='win32'
@@ -82,9 +82,13 @@ async function install(root){
 async function start(){
   const [major,minor]=process.versions.node.split('.').map(Number)
   if(major<22||major===22&&minor<12)throw Error('Install Node.js 22.12 or later and try again.')
-  // Same data root as services/humanoit-home.mjs. Resolved here because no
-  // installed module may load before verifyExisting has checked it.
-  const root=join(resolve(process.env.HUMANOIT_HOME||join(homedir(),'Humanoit')),'Companion')
+  // Same data root and absolute-path rule as services/humanoit-home.mjs.
+  // Resolved here because no installed module may load before verifyExisting
+  // has checked it. Reject a relative root before anything is written.
+  const home=process.env.HUMANOIT_HOME
+  if(home&&!(windows?/^(?:[A-Za-z]:[\\/]|[\\/]{2})/.test(home):home.startsWith('/')))
+    throw Error('HUMANOIT_HOME requires an absolute path.')
+  const root=join(home||join(homedir(),'Humanoit'),'Companion')
   const restart=/^[a-f0-9]{16}$/.test(basename(source))&&dirname(source)===await realpath(root)
   const installerHash=digest(await readFile(entry))
   const release=restart?source:await install(root)

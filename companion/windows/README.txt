@@ -35,9 +35,16 @@ NeDO and its dependencies. Setup tests the CPU solver and selects CUDA
 for garments when the local test succeeds. Other PCs can use CPU mode.
 When the checks finish, start the companion and connect again.
 
-Humanoit keeps its files in %USERPROFILE%\Humanoit, or in HUMANOIT_HOME
-if set. The solver files stay under Runtimes\cloth-bake there unless you
-set FORMA_NEDO_HOME. Installations from earlier versions keep using
-%LOCALAPPDATA%\Humanoit. Removing the portable app leaves your solver
-files, project data and settings in place. Delete the Humanoit folder to
-remove them too.
+Humanoit installs into %USERPROFILE%\Humanoit, or into HUMANOIT_HOME if
+set. HUMANOIT_HOME must be an absolute path. The solver files stay under
+Runtimes\cloth-bake there unless you set FORMA_NEDO_HOME. Installations
+from earlier versions keep using %LOCALAPPDATA%\Humanoit. Removing the
+portable app leaves your solver files, project data and settings in
+place.
+
+To remove the solver files too, delete only the Runtimes and Caches
+folders inside the Humanoit folder, and %LOCALAPPDATA%\Humanoit\cloth-bake
+and %LOCALAPPDATA%\Humanoit\safe-hair from an earlier version. Do not
+delete the whole folder. PrivateAssets and Projects hold your packages
+and saved projects, and %LOCALAPPDATA%\Humanoit\api-keys.json holds your
+provider keys.

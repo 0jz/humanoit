@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {execFileSync} from 'node:child_process'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {execFileSync,spawnSync} from 'node:child_process'
+import {existsSync,mkdirSync,readdirSync,writeFileSync} from 'node:fs'
 import {mkdtemp,rm} from 'node:fs/promises'
 import {tmpdir} from 'node:os'
-import {join,resolve,win32} from 'node:path'
-import {companionPaths,humanoitPaths} from '../../services/humanoit-home.mjs'
+import {join,win32} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {zipSync,strToU8} from 'fflate'
+import {absoluteRoot,companionPaths,humanoitPaths} from '../../services/humanoit-home.mjs'
 import {nativeRuntime} from '../../companion/native.mjs'
 
 async function home(t){
@@ -14,28 +16,116 @@ async function home(t){
   return dir
 }
 const mac=(dir,env={})=>humanoitPaths({home:dir,env,platform:'darwin',arch:'arm64'})
+// Saved projects and provider keys belong to the user, not the installation.
+const personal=['projects','settings']
+const installed=paths=>Object.entries(paths).filter(([key])=>!personal.includes(key))
+const file=path=>fileURLToPath(new URL(path,import.meta.url))
 
-test('every location defaults to ~/Humanoit',async t=>{
+test('everything Companion installs defaults to ~/Humanoit',async t=>{
   const dir=await home(t),root=join(dir,'Humanoit'),p=mac(dir)
   assert.equal(p.root,root)
-  for(const [key,value] of Object.entries(p))assert(value.startsWith(root),key+' is outside the root: '+value)
+  for(const [key,value] of installed(p))assert(value.startsWith(root),key+' is outside the root: '+value)
   assert.equal(p.releases,join(root,'Companion'))
   assert.equal(p.connections,join(root,'PrivateAssets/Companion/connections.json'))
-  assert.equal(p.settings,join(root,'Settings'))
+  assert.equal(p.projects,join(root,'Projects'))
+  assert.equal(p.settings,join(dir,'Library/Application Support/Humanoit'))
   assert.equal(p.safeHair,join(root,'Runtimes/safe-hair/v1-arm64'))
   assert.equal(p.cloth,join(root,'Runtimes/cloth-bake'))
   assert.deepEqual(companionPaths(dir,{}),{pack:join(root,'PrivateAssets/Companion/Imported'),
     root:join(root,'PrivateAssets/Companion/Packages'),source:join(root,'PrivateAssets/Epic')})
 })
 
-test('HUMANOIT_HOME moves every location and never falls back to older folders',async t=>{
+test('HUMANOIT_HOME moves every installed location and never falls back to older folders',async t=>{
   const dir=await home(t),custom=join(dir,'Elsewhere')
   mkdirSync(join(dir,'Library/Application Support/Humanoit/safe-hair'),{recursive:true})
   mkdirSync(join(dir,'.local/share/ultrahuman/cloth-bake'),{recursive:true})
   const p=mac(dir,{HUMANOIT_HOME:custom})
-  for(const [key,value] of Object.entries(p))assert(value.startsWith(custom),key+' is outside the root: '+value)
-  assert.equal(humanoitPaths({home:dir,env:{HUMANOIT_HOME:'relative'}}).root,resolve('relative'))
+  for(const [key,value] of installed(p))assert(value.startsWith(custom),key+' is outside the root: '+value)
   assert.equal(companionPaths(dir,{HUMANOIT_HOME:custom}).root,join(custom,'PrivateAssets/Companion/Packages'))
+})
+
+test('projects and provider keys stay put whatever HUMANOIT_HOME says',async t=>{
+  const dir=await home(t)
+  const places={
+    darwin:{env:{},settings:join(dir,'Library/Application Support/Humanoit')},
+    linux:{env:{},settings:join(dir,'.config/humanoit')},
+    win32:{env:{LOCALAPPDATA:'C:\\Users\\Test\\AppData\\Local'},home:'C:\\Users\\Test',
+      settings:'C:\\Users\\Test\\AppData\\Local\\Humanoit',moved:'D:\\Apps\\Humanoit'}
+  }
+  for(const [platform,{env,settings,home:base=dir,moved=join(dir,'Elsewhere')}] of Object.entries(places)){
+    const path=platform==='win32'?win32:{join}
+    const at=extra=>humanoitPaths({home:base,env:{...env,...extra},platform,arch:'x64',exists:()=>false})
+    for(const p of [at({}),at({HUMANOIT_HOME:moved}),at({HUMANOIT_HOME:path.join(moved,'Again')})]){
+      assert.equal(p.projects,path.join(base,'Humanoit','Projects'),platform)
+      assert.equal(p.settings,settings,platform)
+    }
+  }
+})
+
+// The real services, each in its own process, as after moving the install folder.
+test('changing the install folder still finds the same projects and keys',async t=>{
+  const dir=await home(t),project=join(dir,'project.humanoit')
+  writeFileSync(project,zipSync({'project.json':strToU8(JSON.stringify({name:'Arpi',preset:'asian'}))}))
+  const script=`
+    import {createServer} from 'node:http'
+    import {readFileSync} from 'node:fs'
+    import {keyStore} from ${JSON.stringify(new URL('../../services/api-keys.mjs',import.meta.url).href)}
+    import {projectMiddleware} from ${JSON.stringify(new URL('../../services/projects.mjs',import.meta.url).href)}
+    const [save]=process.argv.slice(1),keys=keyStore()
+    if(save)keys.save({gemini:'test-gemini'})
+    const server=createServer(projectMiddleware())
+    await new Promise(done=>server.listen(0,'127.0.0.1',done))
+    const base='http://127.0.0.1:'+server.address().port,headers={'X-Humanoit':'projects',Origin:base}
+    if(save){
+      const r=await fetch(base+'/?file=Arpi.humanoit',{method:'POST',body:readFileSync(save),
+        headers:{...headers,'Content-Type':'application/octet-stream'}})
+      if(!r.ok)throw Error(await r.text())
+    }
+    const {projects}=await (await fetch(base+'/',{headers})).json()
+    console.log(JSON.stringify({keys:keys.read(),projects:projects.map(p=>p.file)}))
+    server.close()`
+  const run=(extra,...args)=>JSON.parse(execFileSync(process.execPath,['--input-type=module','-e',script,...args],{encoding:'utf8',
+    env:{PATH:process.env.PATH,SYSTEMROOT:process.env.SYSTEMROOT,HOME:dir,USERPROFILE:dir,
+      LOCALAPPDATA:join(dir,'AppData','Local'),XDG_CONFIG_HOME:join(dir,'.config'),...extra}}))
+  const saved={keys:{gemini:'test-gemini'},projects:['Arpi.humanoit']}
+  const first=join(dir,'Install one'),second=join(dir,'Install two')
+  assert.deepEqual(run({HUMANOIT_HOME:first},project),saved)
+  assert.deepEqual(run({HUMANOIT_HOME:second}),saved)
+  assert.deepEqual(run({}),saved)
+  // Neither install folder received them, so removing one loses nothing.
+  assert(!existsSync(first)&&!existsSync(second))
+  assert(existsSync(join(dir,'Humanoit','Projects','Arpi.humanoit')))
+})
+
+test('a relative HUMANOIT_HOME is rejected, never resolved against the current folder',async t=>{
+  const dir=await home(t)
+  for(const value of ['relative','./Humanoit','../Humanoit','~/Humanoit']){
+    assert.throws(()=>mac(dir,{HUMANOIT_HOME:value}),/HUMANOIT_HOME requires an absolute path/,value)
+    assert.throws(()=>companionPaths(dir,{HUMANOIT_HOME:value}),/HUMANOIT_HOME requires an absolute path/,value)
+  }
+  // On Windows a path without a drive or share depends on the current drive.
+  for(const value of ['Humanoit','\\Humanoit','C:Humanoit','/Humanoit'])assert(!absoluteRoot(value,'win32'),value)
+  for(const value of ['C:\\Humanoit','d:/Humanoit','\\\\server\\share\\Humanoit'])assert(absoluteRoot(value,'win32'),value)
+  assert.throws(()=>humanoitPaths({home:'C:\\Users\\Test',env:{HUMANOIT_HOME:'\\Humanoit'},platform:'win32',exists:()=>false}),/absolute path/)
+})
+
+// Every entry point that can write stops first and leaves the folder it ran in empty.
+test('setup and install entry points stop on a relative HUMANOIT_HOME before writing files',{skip:process.platform==='win32'},async t=>{
+  const dir=await home(t),cwd=join(dir,'cwd')
+  mkdirSync(cwd)
+  const env={PATH:process.env.PATH,HOME:dir,TMPDIR:dir,HUMANOIT_HOME:'relative'}
+  const entries={
+    'companion/install.mjs':[process.execPath,file('../../companion/install.mjs')],
+    'companion/main.mjs':[process.execPath,file('../../companion/main.mjs')],
+    'scripts/cloth-bake/setup.sh':['/bin/sh',file('../../scripts/cloth-bake/setup.sh')]
+  }
+  for(const [name,[program,...args]] of Object.entries(entries)){
+    const result=spawnSync(program,args,{cwd,env,encoding:'utf8',timeout:60000})
+    assert.notEqual(result.status,0,name)
+    assert.match(result.stderr,/HUMANOIT_HOME requires an absolute path/,name)
+    assert.deepEqual(readdirSync(cwd),[],name)
+    assert.deepEqual(readdirSync(dir),['cwd'],name)
+  }
 })
 
 test('explicit overrides keep their meaning',async t=>{
@@ -51,22 +141,19 @@ test('explicit overrides keep their meaning',async t=>{
 
 test('existing installations keep using older folders until the new one exists',async t=>{
   const dir=await home(t),root=join(dir,'Humanoit')
+  const appData=join(dir,'Library/Application Support/Humanoit')
   const legacy={
-    settings:join(dir,'Library/Application Support/Humanoit'),
     cloth:join(dir,'.local/share/ultrahuman/cloth-bake'),
     clothNative:join(dir,'.cache/forma/cloth'),
     hairJobs:join(dir,'.forma/hair-jobs'),
     logs:join(dir,'Library/Logs/Humanoit')
   }
   for(const path of Object.values(legacy))mkdirSync(path,{recursive:true})
-  // An empty settings folder is not enough. The keys file decides.
-  assert.equal(mac(dir).settings,join(root,'Settings'))
-  writeFileSync(join(legacy.settings,'api-keys.json'),'{}')
-  mkdirSync(join(legacy.settings,'safe-hair'))
+  mkdirSync(join(appData,'safe-hair'),{recursive:true})
   const old=mac(dir)
   for(const [key,path] of Object.entries(legacy))assert.equal(old[key],path,key)
-  assert.equal(old.safeHair,join(legacy.settings,'safe-hair/v1-arm64'))
-  for(const path of ['Settings/api-keys.json','Runtimes/cloth-bake','Runtimes/safe-hair','Caches/cloth-native',
+  assert.equal(old.safeHair,join(appData,'safe-hair/v1-arm64'))
+  for(const path of ['Runtimes/cloth-bake','Runtimes/safe-hair','Caches/cloth-native',
     'PrivateAssets/Companion/hair-jobs','Logs']){
     mkdirSync(join(root,path),{recursive:true})
   }
@@ -77,7 +164,7 @@ test('existing installations keep using older folders until the new one exists',
 
 test('Windows keeps its LOCALAPPDATA folders and uses the profile folder for new installs',()=>{
   const home='C:\\Users\\Test',local='C:\\Users\\Test\\AppData\\Local'
-  const present=new Set([win32.join(local,'Humanoit','cloth-bake'),win32.join(local,'Humanoit','api-keys.json')])
+  const present=new Set([win32.join(local,'Humanoit','cloth-bake')])
   const p=humanoitPaths({home,env:{LOCALAPPDATA:local},platform:'win32',arch:'x64',exists:path=>present.has(path)})
   assert.equal(p.root,'C:\\Users\\Test\\Humanoit')
   assert.equal(p.cloth,win32.join(local,'Humanoit','cloth-bake'))
@@ -100,7 +187,7 @@ test('the cloth setup script resolves the same locations as Companion',{skip:pro
   const dir=await home(t)
   const script=new URL('../../scripts/cloth-bake/paths.sh',import.meta.url).pathname
   const shell=env=>Object.fromEntries(execFileSync('/bin/sh',['-c','. "$0"; printf "%s\\n" "$root" "$UV_CACHE_DIR" "$UV_PYTHON_INSTALL_DIR" "$WARP_CACHE_PATH" "$HUMANOIT_CLOTH_CACHE"',script],
-    {env:{PATH:process.env.PATH,HOME:dir,...env},encoding:'utf8'}).trim().split('\n').map((value,i)=>[i,value]))
+    {env:{PATH:process.env.PATH,HOME:dir,...env},encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim().split('\n').map((value,i)=>[i,value]))
   const check=env=>{
     const p=humanoitPaths({home:dir,env})
     assert.deepEqual(shell(env),{0:p.cloth,1:p.uvCache,2:p.python,3:p.warpCache,4:p.clothNative},JSON.stringify(env))
@@ -114,4 +201,5 @@ test('the cloth setup script resolves the same locations as Companion',{skip:pro
   check({HUMANOIT_HOME:join(dir,'custom')})
   mkdirSync(join(dir,'Humanoit/Runtimes/cloth-bake'),{recursive:true})
   check({})
+  assert.throws(()=>shell({HUMANOIT_HOME:'relative'}),/HUMANOIT_HOME requires an absolute path/)
 })

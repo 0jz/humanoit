@@ -64,6 +64,36 @@ async function localCommand(t){
   return {home,start,env}
 }
 
+test('the copied command stops on a relative HUMANOIT_HOME before downloading or writing files',async t=>{
+  const guard={macos:'case "${HUMANOIT_HOME:-/}" in /*) ;; *)',linux:'case "${HUMANOIT_HOME:-/}" in /*) ;; *)',
+    windows:"if ($env:HUMANOIT_HOME -and $env:HUMANOIT_HOME -notmatch '^([A-Za-z]:[\\\\/]|[\\\\/]{2})') { throw"}
+  for(const platform of ['macos','windows','linux']){
+    const {command}=companionCommand(data({installerSha256:sha256}),origin,platform)
+    const at=command.indexOf(guard[platform])
+    assert(at>0,platform)
+    // Nothing that reads HUMANOIT_HOME, downloads or creates a folder comes first.
+    assert.doesNotMatch(command.slice(0,at),/HUMANOIT_HOME|curl|mktemp|New-Item|CreateDirectory|Join-Path|cd /,platform)
+  }
+  if(windows)return
+  const {home,start,env}=await localCommand(t)
+  await symlink(process.execPath,join(home,'node'))
+  const before=await readdir(home)
+  for(const value of ['relative','./Humanoit','../Humanoit']){
+    env.HUMANOIT_HOME=value
+    await assert.rejects(start(),error=>{
+      assert.equal(error.code,1)
+      assert.match(error.stderr,/HUMANOIT_HOME requires an absolute path/)
+      assert.doesNotMatch(error.stdout,/BOOT/)
+      return true
+    })
+    assert.deepEqual(await readdir(home),before)
+  }
+  // An absolute root still installs, and into that root only.
+  env.HUMANOIT_HOME=join(home,'Chosen root')
+  assert((await start()).stdout.includes('BOOT '+process.execPath))
+  assert(!(await readdir(home)).includes('Humanoit'))
+})
+
 test('the copied command uses a compatible installed Node without touching a private runtime', {skip:windows},async t=>{
   const {home,start}=await localCommand(t)
   await symlink(process.execPath,join(home,'node'))
