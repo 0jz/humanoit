@@ -45,12 +45,11 @@
 }
 @media (prefers-reduced-motion:reduce) {.hw-graph-edge {display:none}}
 .hw-graph-port {
-  position:absolute;z-index:2;left:0;transform:translate(-50%,-50%);pointer-events:none;
+  position:absolute;z-index:2;transform:translate(-50%,-50%);pointer-events:none;
   width:var(--hw-port-size);aspect-ratio:1;border-radius:50%;
   background:radial-gradient(circle closest-side,var(--hw-cable) 44%,var(--pg-sunken) 50% 74%,var(--hw-cable) 80%);
   box-shadow:0 0 0 1px var(--pg-sunken);
 }
-.hw-graph-port[data-side=out] {left:100%}
 .hw-graph-scene.is-overview .hw-graph-card {cursor:zoom-in;touch-action:none}
 .hw-graph-scene.is-overview .hw-graph-card:hover {outline:4px solid var(--pg-text);outline-offset:calc(var(--hw-ring) + 3px)}
 .hw-graph-scene.is-overview .hw-graph-card > * {pointer-events:none}

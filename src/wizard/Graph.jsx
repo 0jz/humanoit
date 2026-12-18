@@ -29,10 +29,10 @@ function initialNode(nodes){
 
 function Ports({links,input=false,phase}){
   return links.map(({from,to,start,end})=>{
-    const {top,spacing}=input?end:start
+    const {left,top,spacing}=input?end:start
     const peer=input?from:to
     return <span key={peer} aria-hidden="true" className="hw-graph-port" data-side={input?'in':'out'} data-peer={peer}
-      style={{top,'--hw-cable':phases[phase[from]].color,maxWidth:spacing*.65}}/>
+      style={{left,top,'--hw-cable':phases[phase[from]].color,maxWidth:spacing*.65}}/>
   })
 }
 
