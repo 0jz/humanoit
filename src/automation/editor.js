@@ -26,7 +26,7 @@ export function runEditorCommand(ctx,access,name,input,options={}){
   const tool=commands[name],parsed=tool.inputSchema.safeParse(input)
   if(!parsed.success)throw new CommandError('Invalid editor arguments.')
   const reason=busyReason(ctx)
-  const grant=permission(name)
+  const grant=permission(name,parsed.data)
   if(grant!=='inspect'){
     if(access!=='control')throw new CommandError('Inspect only. Ask the user to check Allow editor control in Settings → Integrations → AI assistant (MCP), then close Settings.')
     if(grant==='capture'&&!options.capture)throw new CommandError('Ask the user to allow viewport captures in MCP settings.')
@@ -36,12 +36,23 @@ export function runEditorCommand(ctx,access,name,input,options={}){
   if(tool.handler){
     const {signal=new AbortController().signal,progress=()=>{}}=options
     const load=handlers[tool.handler]
-    return load().then(async module=>{
+    const {origin,s,body,model}=ctx
+    const brush=name==='humanoit_smooth_face'
+    const faceState=()=>JSON.stringify([s.head,parsed.data.point&&s.camera])
+    const before=brush&&faceState()
+    // Both the tool module and the face picker can load while the editor
+    // remains interactive. Never apply an earlier pick to a new surface.
+    const guard=()=>{
       signal.throwIfAborted()
       const reason=busyReason(ctx)
       if(reason)throw new CommandError(reason)
+      if(brush&&(ctx.origin!==origin||ctx.s!==s||ctx.body!==body||ctx.model!==model||faceState()!==before))
+        throw new CommandError('The character changed. Inspect the face and preview the brush again.')
+    }
+    return load().then(async module=>{
+      guard()
       if(module.cleanup)releaseFit=module.cleanup
-      const result=await module.run(ctx,name,parsed.data,{signal,progress})
+      const result=await module.run(ctx,name,parsed.data,{signal,progress,guard})
       signal.throwIfAborted()
       return tool.outputSchema.parse(result)
     })

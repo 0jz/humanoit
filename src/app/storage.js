@@ -228,7 +228,7 @@ export function normalizeProject(input,library){
   if(!plain(s.head.teeth))s.head.teeth={}
   if(source.head&&source.head.teeth==null)s.head.teeth={}
   checkDentalIdentity(s.head)
-  checkSmoothing(s.head.smoothing)
+  checkSmoothing(s.head.smoothing,s.head.localSmoothing)
   checkNeckFit(s.head.neckFit)
   if(source.head&&source.head.lashes==null)s.head.lashes='default'
   s.digits={...s.digits,left:{...s.digits.left},right:{...s.digits.right}}

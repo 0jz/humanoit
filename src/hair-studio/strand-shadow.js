@@ -36,14 +36,15 @@ function movingGrid(view){
   const points=new Float32Array(chosen.length*stride)
   const weight=128*ids.length/chosen.length
   const u=view.mesh.material.uniforms
-  const {width:w,height:h,depth:l,data:rest}=u.extinction.value.image
-  const size=[w,h,l].map(n=>Math.max(32,n+4)),data=new Float32Array(size[0]*size[1]*size[2])
-  const cell=1/u.gridScale.value
-  const target={size,data,cell,origin:u.gridOrigin.value.toArray().map(v=>v-2*cell)}
+  const {width,height,depth,data:rest}=u.extinction.value.image
+  const size=[width,height,depth],data=new Float32Array(width*height*depth)
+  const target={size,data,cell:1/u.gridScale.value,origin:u.gridOrigin.value.toArray()}
   const bytes=new Uint8Array(data.length)
   const texture=new T.Data3DTexture(bytes,...size)
   texture.format=T.RedFormat
-  texture.minFilter=texture.magFilter=T.LinearFilter
+  texture.magFilter=T.LinearFilter
+  texture.minFilter=T.LinearMipmapLinearFilter
+  texture.generateMipmaps=true
   const grid=new T.Vector4()
   function update(delta,offsets,slots){
     let travel=0
@@ -72,10 +73,7 @@ function movingGrid(view){
     // the same lattice. Never feed the blended result into the next sample.
     if(travel<.009){
       const t=Math.max(0,(travel-.002)/.007),mix=t*t*(3-2*t)
-      for(let z=0,k=0;z<l;z++)for(let y=0;y<h;y++){
-        let i=2+size[0]*(y+2+size[1]*(z+2))
-        for(let x=0;x<w;x++,i++,k+=4)bytes[i]=rest[k]+mix*(bytes[i]-rest[k])+.5
-      }
+      for(let i=0;i<bytes.length;i++)bytes[i]=rest[4*i]+mix*(bytes[i]-rest[4*i])+.5
     }
     texture.needsUpdate=true
   }
@@ -102,22 +100,34 @@ uniform vec4 strandGrid;
 float strandMass(vec3 q){
   return 2.*textureLod(strandDensity,q,0.).r;
 }
+// Broad light sees a larger patch of hair at each step. One fine sample
+// per vertex can otherwise turn small gaps between locks into dark steps.
+float strandCone(vec3 q,float width){
+  if(width<=1.)return strandMass(q);
+  // The empty border of the fine grid gets mixed with hair in coarser
+  // levels. Fade at the bounds so clamped texels cannot cast outside it.
+  vec3 margin=(.5-abs(q-.5))*vec3(textureSize(strandDensity,0));
+  float edge=clamp(2.*min(margin.x,min(margin.y,margin.z))/width,0.,1.);
+  float mass=2.*textureLod(strandDensity,q,log2(width)).r;
+  // Averaging density before extinction over-darkens partially open cones.
+  return mass*edge/(1.+.22*(width-1.));
+}
 #ifdef STUDIO_PREVIEW
 // The two rim lamps can light a temple or ear head-on after a rig rotation.
 // Use the same optical scale as sky light. Retain a little scattered light.
-float strandLamp(vec3 q,vec3 n,vec3 stepUV,float stepSize,vec3 direction,float access){
+float strandLamp(vec3 q,vec3 n,vec3 stepUV,float stepSize,vec3 direction,float access,float spread){
   vec3 l=normalize(mat3(viewToStrand)*direction);
   // Back-facing skin can still transmit diffuse light through thin tissue.
   float facing=dot(n,l);
   if(facing<=-.10)return access;
   vec3 d=l*stepUV;
-  float tau=1.36*strandMass(q+.9*d)+2.05*strandMass(q+2.8*d)
-           +3.12*strandMass(q+5.5*d)+3.92*strandMass(q+9.3*d);
+  float tau=1.36*strandMass(q+.9*d)+2.05*strandCone(q+2.8*d,2.8*spread)
+           +3.12*strandCone(q+5.5*d,5.5*spread)+3.92*strandCone(q+9.3*d,9.3*spread);
   float beam=(.10+.90*exp(-2.9*stepSize*tau))*(.8+.2*access);
   return mix(access,beam,smoothstep(-.10,0.,facing));
 }
-float strandSide(vec3 q,vec3 d,float stepSize){
-  float tau=3.*strandMass(q+1.65*d)+4.3*strandMass(q+4.9*d);
+float strandSide(vec3 q,vec3 d,float stepSize,float spread){
+  float tau=3.*strandMass(q+1.65*d)+4.3*strandCone(q+4.9*d,4.9*spread);
   return exp(-2.9*stepSize*tau);
 }
 #else
@@ -141,28 +151,34 @@ vec3 strandVisibility(vec3 p,vec3 normal){
   vec3 n=normalize(mat3(viewToStrand)*normal+vec3(1.e-7));
   vec3 d=n*stepUV,sky=normalize(n+vec3(.05,.82,0.))*stepUV;
   q+=.20*d;
-  float ambient=1.46*strandMass(q+.8*d)+2.4*strandMass(q+2.55*d)
-              +2.75*strandMass(q+5.3*d)+1.7*strandMass(q+3.5*sky);
+  float spread=0.;
+  #ifdef STUDIO_PREVIEW
+    // Below the jaw, normals turn across the hanging hair. Widen only
+    // downward-facing receivers in the groom frame, independent of orbit.
+    spread=.7*stepSize*smoothstep(.08,.60,-n.y);
+  #endif
+  float ambient=1.46*strandMass(q+.8*d)+2.4*strandCone(q+2.55*d,2.55*spread)
+              +2.75*strandCone(q+5.3*d,5.3*spread)+1.7*strandCone(q+3.5*sky,3.5*spread);
   vec2 direct=vec2(1.);
   #ifdef STUDIO_PREVIEW
     // Average visibility through the opening and toward its two sides.
     // Use a head-space frame so orbiting the camera cannot steer these rays.
     vec3 side=vec3(-n.z,0.,n.x);
     side*=inversesqrt(max(dot(side,side),.00001));
-    float left=strandSide(q,normalize(n-side)*stepUV,stepSize);
-    float right=strandSide(q,normalize(n+side)*stepUV,stepSize);
+    float left=strandSide(q,normalize(n-side)*stepUV,stepSize,spread);
+    float right=strandSide(q,normalize(n+side)*stepUV,stepSize,spread);
     float access=.10+.90*(.50*exp(-2.9*stepSize*ambient)+.25*(left+right));
     #if NUM_DIR_LIGHTS > 0
-      direct.x=strandLamp(q,n,stepUV,stepSize,directionalLights[0].direction,access);
+      direct.x=strandLamp(q,n,stepUV,stepSize,directionalLights[0].direction,access,0.);
     #endif
     #if NUM_DIR_LIGHTS > 1
-      direct.y=strandLamp(q,n,stepUV,stepSize,directionalLights[1].direction,access);
+      direct.y=strandLamp(q,n,stepUV,stepSize,directionalLights[1].direction,access,0.);
     #endif
     #if NUM_DIR_LIGHTS > 2
-      vStrandRim.x=strandLamp(q,n,stepUV,stepSize,directionalLights[2].direction,access);
+      vStrandRim.x=strandLamp(q,n,stepUV,stepSize,directionalLights[2].direction,access,spread);
     #endif
     #if NUM_DIR_LIGHTS > 3
-      vStrandRim.y=strandLamp(q,n,stepUV,stepSize,directionalLights[3].direction,access);
+      vStrandRim.y=strandLamp(q,n,stepUV,stepSize,directionalLights[3].direction,access,spread);
     #endif
     return vec3(direct,access);
   #else

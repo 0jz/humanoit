@@ -8,7 +8,7 @@ import {isRigged} from '../rig/schema.js'
 import {$,all,div,h,span,attr,icon,button,tool,select,info,titleRow,download,slug,readFile} from './ui.js'
 import {engines,faceSettings} from './models.js'
 import {stateFor} from './runtime.js'
-import {sharedKey,draftKey,parseFace,applyFace,faceDocument} from '../precision/document.js'
+import {sharedKey,draftKey,parseFace,applyFace,faceDocument,faceJSON} from '../precision/document.js'
 
 import {presetChoices} from './preset-parts.js'
 let popup
@@ -166,7 +166,7 @@ export function bindDialogs(ctx){
       if(doc?.head)main.append(action(label,doc.name,'ScanFace',()=>{close();ctx.task('Applying face…',()=>ctx.importPrecision(doc))}))
     }
     main.append(action('Download face','Editable precision points, shape and color','Download',()=>{
-      close();download(JSON.stringify(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name),null,2),slug(ctx.s.name)+'.face.json','application/json')
+      close();download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
     }))
     main.append(info('Face edits are saved with the character. Use Import to load a .face.json file.'))
   }
@@ -225,7 +225,7 @@ export function bindDialogs(ctx){
     }
     main.append(titleRow('Reference'))
     if(ctx.s.engine==='epic')save('Editable face','Humanoit face settings and precision points','FileJson2',()=>{
-      download(JSON.stringify(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name),null,2),slug(ctx.s.name)+'.face.json','application/json')
+      download(faceJSON(faceDocument(ctx.s.head,ctx.s.look,ctx.s.name)),slug(ctx.s.name)+'.face.json','application/json')
     })
     save('Measurements','CSV with active pins, targets, fits and slider bounds','FileSpreadsheet',send('csv'))
     save('Viewport image','PNG of the current camera view','Camera',()=>ctx.capture())

@@ -125,7 +125,7 @@ export function headPanel(ctx){
     const panel=div('param-body',
       faceLibrary(ctx),
       div('pad stack',balance.root,frameTools,shortcuts,
-        button('Surface smoothing',()=>{startPrecision(ctx,'Smooth');ctx.switchSub('Precision')},'','secondary fill')),
+        button('Surface smoothing',()=>{startPrecision(ctx,'Smooth');ctx.switchSub('Precision')},'Brush','secondary fill','Smooth or restore a spot directly on the face')),
       section(ctx,'Neck fit',neckRows,true),
       creatorHead(true),
       section(ctx,'Additional shape controls',[

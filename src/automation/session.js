@@ -24,7 +24,7 @@ export function editorSession(ctx){
     }else if(active.access==='control'&&['files','capture'].includes(scope))active[scope]=allowed
     else return
     if(!allowed){
-      if(scope==='control'||scope===permission(active.job?.name))active.job?.abort.abort()
+      if(scope==='control'||scope===active.job?.grant)active.job?.abort.abort()
       if(scope!=='capture')clearPendingFit(ctx)
     }
     if(active.paired)connected()
@@ -50,7 +50,7 @@ export function editorSession(ctx){
     }
     if(session.job)return send({error:'Wait for the current editor command.'})
     const abort=new AbortController(),{signal}=abort
-    session.job={name,abort}
+    session.job={name,grant:permission(name,args),abort}
     let timer,stage='Working…'
     const progress=label=>{
       if(signal.aborted||session.job?.abort!==abort)return

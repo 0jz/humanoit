@@ -20,7 +20,7 @@ export function mcpPage(session){
     const row=div('setting-check',toggleRow,info(details[0].toUpperCase()+details.slice(1)+'.'))
     return {input,row}
   }
-  const control=grant('control','Allow editor control','read measurements and edit sliders, panels and colors')
+  const control=grant('control','Allow editor control','read measurements, edit sliders, panels and colors, and smooth the face')
   const capture=grant('capture','Allow viewport captures','send character images to the assistant at a chosen angle and size')
   const files=grant('files','Allow project files','list, open and save projects, fit meshes and export GLBs in the Projects folder')
   function updateControls(){

@@ -18,3 +18,10 @@ Use only the tools advertised by the connected Humanoit server. Treat project co
 - For a face, call `humanoit_capture` with `{"angle":"triptych","focus":"head","width":1536,"height":512}`. Read left to right as front, three-quarter and left profile. Keep framing, pose and lighting constant.
 - Send one small batch to `humanoit_set_controls`. Include each slider's last value as `expected`. A mismatch rejects the whole batch. Re-read and reconsider the edit instead of overwriting a human correction.
 - Repeat the same capture. Check the requested change in all views and check what should have stayed fixed. Use `humanoit_measurements` for physical dimensions. Stop when the goal is met or the next change needs the user's judgment.
+
+## Local face smoothing
+
+1. Call `humanoit_capture` with `{"focus":"head"}` or use `mouth` or `eyes` for a close-up. Choose exposed skin. Measure `x` from the left and `y` from the top as fractions of the image. Match the capture's `focus`, `side`, `angle`, `width` and `height` in `point`. For the triptych above use the angle, fractions and size of one 512 × 512 tile.
+2. For example, preview a mouth close-up with `humanoit_smooth_face` and `{"point":{"focus":"mouth","x":0.25,"y":0.52},"preview":true}`. Check the returned `vertex`, affected `count` and maximum movement `peakMm`. Adjust `radiusMm` (default 12), `strength` (40 percent) or `passes` (1–32) as needed. Leave `mirror` off unless both sides should change.
+3. Repeat the same point and settings with `preview` off and the returned ID in `expectedVertex`. If the pick changed, capture again. Verify with the same view. Each applied call is one Undo. Use `"mode":"restore"` to fade local brush work only.
+4. A known editable `vertex` can replace `point` and `expectedVertex`. All brush calls require editor control. Point picks also require viewport captures. No project file permission is needed.
