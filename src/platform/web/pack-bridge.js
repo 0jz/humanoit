@@ -29,7 +29,7 @@ export function packClientId(){
     navigator.serviceWorker.controller.postMessage('humanoit-pack-client',[port2])
   })
 }
-export function servePack(){
+export function servePack(sw){
   const queue=[],tables=new Map()
   const clear=()=>tables.clear()
   window.addEventListener('humanoit-companion-disconnected',clear)
@@ -40,7 +40,7 @@ export function servePack(){
   async function consume(){
     if(active>=4||!queue.length)return
     active++
-    const {port,key}=queue.shift()
+    const {key,resolve,reject}=queue.shift()
     try{
       if(!companion.connected)throw Error()
       if(!companion.enabled('packages'))await companion.checkNative(signal,['packages'])
@@ -55,22 +55,28 @@ export function servePack(){
         // The worker still checks every digest. Cache only during this grant.
         if(key.startsWith('Tables/')||key.endsWith('.txt')||key.endsWith('.json'))tables.set(key,bytes.slice(0))
       }
-      port.postMessage(bytes,[bytes])
-    }catch{port.postMessage(null)}
-    finally{port.close();active--;consume()}
+      resolve(bytes)
+    }catch{reject(Error('Character file unavailable.'))}
+    finally{active--;consume()}
+  }
+  function read(key){
+    return new Promise((resolve,reject)=>{
+      if(!Object.hasOwn(files,key)||signal.aborted)throw Error('Unavailable package file.')
+      queue.push({key,resolve,reject})
+      consume()
+    })
   }
   function onRequest(event){
     if(event.source!==navigator.serviceWorker.controller||event.data?.type!=='humanoit-pack-file')return
     const [port]=event.ports,key=event.data.key
     if(!port||!Object.hasOwn(files,key))return
-    queue.push({port,key})
-    consume()
+    read(key).then(bytes=>port.postMessage(bytes,[bytes]),()=>port.postMessage(null)).finally(()=>port.close())
   }
-  navigator.serviceWorker.addEventListener('message',onRequest)
-  return ()=>{
+  sw?.addEventListener('message',onRequest)
+  return {read,release(){
     lifetime.abort()
     clear()
     window.removeEventListener('humanoit-companion-disconnected',clear)
-    navigator.serviceWorker.removeEventListener('message',onRequest)
-  }
+    sw?.removeEventListener('message',onRequest)
+  }}
 }

@@ -1,10 +1,11 @@
-import {starter} from '../content/starter.js'
+import {setFaceIdentity} from './face-recipe.js'
+import {settings as groomSettings} from '../hair-studio/curves.js'
+import {bodyPreset,donorsFor} from './studio-presets.js'
+import {applyRecommendedFill,copyPreviewStyle} from './preview-styles.js'
 import {dnaKind,readIdentity,fingerprint} from '../epic/identity-files.js'
 import {prepareEyeSurfaces} from '../portrait/eye-accessories.js'
-import {prepareHeadMaterials} from '../portrait/head-material.js'
 import {prepareMakeup} from '../portrait/makeup-material.js'
 import {prepareLookEyes} from '../portrait/eye-atlas.js'
-import {prepareEpicGroom} from '../hair-studio/epic-grooms.js'
 import {addGarmentPreset} from '../clothing/atelier.js'
 import {petiteCard} from '../survey/petite-fit.js'
 import {hasRegions} from '../head/regions.js'
@@ -14,13 +15,14 @@ import {calculate,getEngine,project,presetsFor,faceSettings} from './models.js'
 import {loadEpicPresets} from '../presets/epic.js'
 import {athleticKey,loadAthleticBody} from '../epic/definition.js'
 import {normalizeProject,getAsset,saveAsset,labelOf,nativeProject} from './storage.js'
-import {keepFrame} from '../studio/stage.js'
+import {comparisonLook,keepFrame} from '../studio/stage.js'
 
 const clone=structuredClone
 const slots=['outer','bottom','head']
 const creatorSource=(file,s)=>s.engine==='epic'&&(file?.kind==='preset'||file?.kind==='archive'||
   file?.kind==='blend'||s.attachments?.body?.format==='creator-body'||s.layers?.length>0)
 const adapt=(body,file)=>file?{...body,evaluate:file.evaluate}:body
+const missingAthletic='This project needs Athletic shape. Restore your licensed Athletic.body file in ~/Humanoit/PrivateAssets/Epic/BodySources/ and reload the editor.'
 const engineData={}
 export async function engineFor(key,progress){
   if(!engineData[key])engineData[key]=(async()=>{
@@ -33,16 +35,43 @@ export async function engineFor(key,progress){
 }
 export function stateFor(id,engine,library,prev){
   const entry=engine==='epic'&&id?.startsWith('ue:')?library.get(id):null
-  if(!entry){
-    const state=project(id,engine)
-    const body=starter.bodies.find(b=>b.id===state.preset)
-    if(body?.fit==='petite')petiteCard(state,body)
-    for(const id of body?.outfit??[])addGarmentPreset(state,id)
-    return state
+  const state=entry?nativeProject(entry,prev):project(id,engine)
+  const body=bodyPreset(state.preset)
+  if(entry){
+    state.targets={...entry.savedTargets}
+    if(Object.keys(state.targets).length)state.solved=Array.from(entry.raw)
+  }else if(body){
+    if(body.fit==='petite')petiteCard(state,body)
+    if(body.pose)state.pose=body.pose
+    if(body.angles)state.angles=clone(body.angles)
+    if(body.digits)Object.assign(state.digits,clone(body.digits))
+    if(body.drawingFit!=null)state.look.drawingFit=body.drawingFit
+    if(body.hair){
+      const {color,groom}=body.hair
+      Object.assign(state.look,{hair:'studio',showHair:true,hairColor:color,
+        groom:{...groomSettings(groom.cut),...clone(groom)}})
+    }
+    for(const garment of body.outfit??[])addGarmentPreset(state,garment)
   }
-  const state=nativeProject(entry,prev)
-  state.targets={...entry.savedTargets}
-  if(Object.keys(state.targets).length)state.solved=Array.from(entry.raw)
+  if(prev?.look)copyPreviewStyle(state.look,prev.look)
+  if(body?.face)setFaceIdentity(state,body.face,body.recommendedFill)
+  else applyRecommendedFill(state.look,body?.recommendedFill)
+  return state
+}
+
+// Only opening a full starter resolves optional installed content. Previews,
+// applying a part and reopening an archive never fetch or replace a groom.
+export async function openPreset(id,engine,library,{previous,onWarning}={}){
+  const state=stateFor(id,engine,library,previous)
+  const hair=bodyPreset(state.preset)?.hair
+  if(hair?.packageId){
+    try{
+      const {applyPresetHair}=await import('../hair-studio/preset-hair.js')
+      await applyPresetHair(state,hair.packageId)
+    }catch(error){
+      onWarning?.('Using the built-in hairstyle. '+error.message)
+    }
+  }
   return state
 }
 
@@ -71,7 +100,7 @@ export function bindRuntime(ctx){
   const designKey=(id,raw)=>'base/'+id+(raw?'/'+JSON.stringify(raw):'')
   async function baseFile(id,engine,sourceRaw){
     if(id===athleticKey)return asset(id,async()=>{
-      if(!engine.athletic)throw Error('This blend requires the local Athletic body data.')
+      if(!engine.athletic)throw Error(missingAthletic)
       const name='Athletic'
       const file=await readIdentity(engine.root,'body',engine.athletic,{name,format:'creator-body'})
       return {...file,id,name}
@@ -172,15 +201,18 @@ export function bindRuntime(ctx){
     preview.plan=layers
   }
   ctx.presetChoices=()=>presetsFor(ctx.s.engine).map(key=>[key,labelOf(key)])
-  ctx.blendChoices=()=>ctx.runtime.athletic?[[athleticKey,'Athletic'],...ctx.presetChoices()]:ctx.presetChoices()
+  ctx.blendChoices=()=>{
+    const choices=donorsFor(ctx.s.engine).map(key=>[key,labelOf(key)])
+    return ctx.runtime.athletic?[[athleticKey,'Athletic'],...choices]:choices
+  }
   ctx.prepareBlend=prepareBlend
   ctx.openIdentity=async s=>{
     const engine=await engineFor(s.engine)
+    // Check saved dependencies before replacing the active project or its blend plan.
+    if(s.engine==='epic'&&!engine.athletic&&(s.detail?.muscleDefinition||
+      s.layers?.some(layer=>layer.sources?.some(row=>row.key===athleticKey))))throw Error(missingAthletic)
     const file=await identity(s,engine)
-    if(s.engine==='epic'&&s.detail?.muscleDefinition&&!engine.athletic)
-      throw Error('This project requires the local Athletic body data.')
-    await Promise.all([prepareEyeSurfaces(s.look),prepareLookEyes(s.look),prepareMakeup(s.look.creatorMakeup),
-      prepareEpicGroom(s.look.groom?.cut),s.engine==='epic'?prepareHeadMaterials():null])
+    await Promise.all([prepareEyeSurfaces(s.look),prepareLookEyes(s.look),prepareMakeup(s.look.creatorMakeup)])
     if(hasRegions(s.head)||creatorSource(file,s))await engine.root.head?.enableCreator()
     ctx.s=s;ctx.runtime=engine;ctx.library=engine.library
     ctx.file=file;ctx.body=adapt(engine.root,file)
@@ -243,12 +275,12 @@ export function bindRuntime(ctx){
   ctx.compareFrame=async id=>{
     const engine=ctx.runtime
     const other=stateFor(id===athleticKey?'neutral':id,ctx.s.engine,ctx.library,ctx.s)
-    Object.assign(other,{pose:ctx.s.pose,amount:ctx.s.amount,correctives:ctx.s.correctives,angles:ctx.s.angles,translations:ctx.s.translations,poseOffsets:ctx.s.poseOffsets,poseGround:ctx.s.poseGround,keepRootHeight:ctx.s.keepRootHeight})
+    Object.assign(other,{pose:ctx.s.pose,amount:ctx.s.amount,correctives:ctx.s.correctives,angles:ctx.s.angles,fittedArms:ctx.s.fittedArms,translations:ctx.s.translations,poseOffsets:ctx.s.poseOffsets,poseGround:ctx.s.poseGround,keepRootHeight:ctx.s.keepRootHeight,footContact:ctx.s.footContact})
     const file=id===athleticKey?await baseFile(id,engine):await identity(other,engine)
     await Promise.all([prepareLookEyes(other.look),prepareMakeup(other.look.creatorMakeup)])
     if(hasRegions(other.head)||creatorSource(file,other))await engine.root.head?.enableCreator()
     const model=keepFrame(calculate(adapt(engine.root,file),other,{coupledFace:creatorSource(file,other)}))
-    const look={...other.look,clothing:ctx.s.look.clothing,shade:ctx.s.look.shade}
+    const look=comparisonLook(other.look,ctx.s.look)
     return {model,look,label:labelOf(id)}
   }
   ctx.importCreatorState=async(file,bytes,kind)=>{
@@ -279,6 +311,7 @@ export function bindRuntime(ctx){
     if(type==='face'){
       const state=ctx.s.engine==='epic'?ctx.snapshot():project('neutral')
       state.head={...faceSettings(),...result.head}
+      delete state.look.animeFace
       state.attachments.face=metadata
       return {state,tab:'Face',message:'Face loaded · '+result.name}
     }

@@ -2,6 +2,7 @@ import * as T from 'three'
 import {MeshBVH} from 'three-mesh-bvh'
 import {garmentUniforms,shaderOptions} from './shader.js'
 import {bakeKnit} from './knit-export.js'
+import {weaveMaps} from './weave-export.js'
 
 // A posed export samples the animated surface once. Its four influences let
 // DCC tools pose that snapshot. Dynamic cloth still needs its own simulation.
@@ -58,6 +59,25 @@ export function refineExportSurface(g,patch){
   g.setAttribute('normal',new T.BufferAttribute(normals,3))
   g.setAttribute('uv',new T.BufferAttribute(uv,2))
   if(rig)for(const [key,a] of Object.entries(rig))g.setAttribute(key,a)
+}
+
+// Fit GLB retains the original support triangles. Reuse them on the final
+// skeleton so a sleeve near the torso never jumps to the opposing surface.
+export function importBinder(body,surface){
+  const row=new Int32Array(body.anchor.length/3).fill(-1)
+  for(let i=0;i<body.baseIndex.length;i++)row[body.baseIndex[i]]=i
+  return (geometry,samples)=>{
+    const n=geometry.attributes.position.count,dst=skin(n)
+    if(samples.length!==n)throw Error('Imported garment fit does not match its mesh.')
+    for(let i=0;i<n;i++){
+      const {ids,coeff}=samples[i]
+      const indices=ids.map(id=>row[id])
+      if(indices.some(index=>!(index>=0)))throw Error('Missing body vertex for a fitted garment.')
+      blend(surface.attributes,dst,i,indices,coeff)
+    }
+    geometry.setAttribute('skinIndex',dst.skinIndex)
+    geometry.setAttribute('skinWeight',dst.skinWeight)
+  }
 }
 
 export function garmentBinder(body){
@@ -240,7 +260,7 @@ export function garmentCoverage(g,material){
 }
 
 export function garmentMaterials(){
-  const cache=new Map(),maps=new Set(),fitted=new Set()
+  const cache=new Map(),maps=new Set(),fitted=new Set(),tiles=new Map()
   function knit(src,g,options){
     const name=options.name||'Stocking'
     try{
@@ -274,8 +294,20 @@ export function garmentMaterials(){
       maps.add(m.map)
     }else if(u.g_opacityMapSet.value)m.map=tiled(packMaps(color,u.g_opacityMap.value))
     else if(color)m.map=tiled(color.clone())
-    if(u.g_normalMapSet.value)m.normalMap=tiled(u.g_normalMap.value.clone())
+    if(u.g_normalMapSet.value){
+      m.normalMap=tiled(u.g_normalMap.value.clone())
+      m.normalScale.setScalar(u.g_normalStrength.value)
+    }else if(u.g_weaveNormalMapSet.value){
+      m.normalMap=tiled(u.g_weaveNormalMap.value.clone(),u.g_weaveTiling.value)
+      m.normalScale.setScalar(u.g_weaveNormalStrength.value)
+    }
+    if(geometry?.attributes.uv&&(!m.map||!m.normalMap)){
+      const weave=weaveMaps(kind(u),u,src.defines,tiles,maps)
+      if(!m.map&&u.g_weaveContrast.value)m.map=weave.color()
+      if(!m.normalMap&&u.g_weaveNormalStrength.value)m.normalMap=weave.normal()
+    }
     if(u.g_roughnessMapSet.value)m.roughnessMap=m.metalnessMap=tiled(packMaps(null,u.g_roughnessMap.value,true))
+    if(u.g_occlusionMapSet.value)m.aoMap=tiled(u.g_occlusionMap.value.clone())
     if(u.g_emissionMapSet.value){
       m.emissiveMap=tiled(u.g_emissionMap.value.clone(),u.g_emissionTiling.value)
       m.emissive.copy(u.g_emissionColor.value)

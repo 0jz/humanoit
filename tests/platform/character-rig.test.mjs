@@ -21,8 +21,8 @@ test('the rig recipe uses the reviewed sources and produces only catalogued char
   const group=pins.groups.rig
   assert.deepEqual(group.inputs.map(name=>pins.inputs[name].path),recipe.inputs)
   assert.deepEqual(group.outputs,recipe.outputs)
-  assert.equal(new Set(group.inputs).size,14)
-  assert.equal(new Set(group.outputs).size,9)
+  assert.equal(new Set(group.inputs).size,11)
+  assert.equal(new Set(group.outputs).size,7)
   for(const name of group.inputs){
     assert.equal(basename(name),name)
     assert.match(pins.inputs[name].sha256,/^[a-f0-9]{64}$/)

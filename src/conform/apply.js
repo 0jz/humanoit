@@ -103,10 +103,19 @@ export async function buildConform(ctx,parts,options={},progress=()=>{}){
   }
   return {state:s,report,body:!!body,face:!!face}
 }
-export async function commitConform(ctx,parts,options,progress){
+// A whole-body scan may still be fitted without its face. In that case,
+// omit the face vertices from DNA when committing from the dialog or MCP.
+export function commitCustomBody(ctx,fit,bodyDelta,progress,beforeCommit){
+  const body=fit.face?fit:{...fit,variant:'body'}
+  const part={customFit:body,slot:body.variant}
+  return commitConform(ctx,{[part.slot]:part},{replaceMesh:true,fitCombinedHead:false,joints:'fit',bodyDelta},progress,beforeCommit)
+}
+export async function commitConform(ctx,parts,options,progress,beforeCommit){
   const {state,report,body,face}=await buildConform(ctx,parts,options,progress)
   progress?.('Restoring pose and wardrobe…')
-  await ctx.replace(state,{id:ctx.saveId,keep:true,fit:body||face,tab:body?'Body':'Face',sub:body?'Params':'Shape'})
+  beforeCommit?.()
+  const committed=await ctx.replace(state,{id:ctx.saveId,keep:true,fit:body||face,tab:body?'Body':'Face',sub:body?'Params':'Shape'})
+  if(committed===false)throw Error('Fit cancelled. Your character is unchanged.')
   ctx.marker=null;ctx.gauge=null;ctx.lastConform=report
   ctx.drawer(null)
   const description=body&&face?'Body and face':body?'Body':'Face'

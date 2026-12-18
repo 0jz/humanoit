@@ -2,11 +2,10 @@
 // files from the user are kept separately and survive removing the rig.
 import {clips} from '../motion/clip.js'
 import {digitControls} from '../extremities/controls.js'
+import {isRigged} from './modes.js'
+export {isRigged,modes,rigTypes} from './modes.js'
 export const rigSlots=['rigBody','rigFace','rigShapes']
-export const modes=['joints','shapes']
-export const rigTypes=[['joints','Joints only'],['shapes','Joints and shapes']]
 const hex=/^[0-9a-f]{64}$/
-export const isRigged=s=>s?.rig?.version===1&&modes.includes(s.rig.mode)
 export function validateRig(s){
   if(s.rig==null){
     if(rigSlots.some(k=>s.attachments[k]))throw Error('Unexpected generated rig attachment.')
@@ -38,7 +37,7 @@ export function detachRig(s){
   for(const key of rigSlots)delete s.attachments[key]
   return s
 }
-const poses=digitControls.filter(c=>c.kind==='pose').map(c=>c.id)
+const poses=digitControls.filter(c=>c.kind!=='shape').map(c=>c.id)
 function stripPose(d){
   if(!d)return
   delete d.relax
@@ -50,7 +49,9 @@ export function neutralState(s){
   const out=detachRig(structuredClone(s))
   out.pose='a';out.amount=100;out.angles={};out.translations={};out.poseOffsets=null;out.correctives=true
   delete out.poseGround
+  delete out.fittedArms
   delete out.keepRootHeight
+  delete out.footContact
   out.head.expression={};out.head.rawExpression={}
   for(const d of [out.digits,out.digits?.left,out.digits?.right])stripPose(d)
   delete out.viewpoint

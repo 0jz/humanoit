@@ -1,9 +1,12 @@
+import {animeLightingGLSL,animeGuidePass,animeUniforms,updateAnimeUniforms} from './anime-lighting.js'
+import {packFetch} from '../platform/pack-reader.js'
 import {shinGLSL} from '../epic/shin.js'
 import {jewelryShadows} from '../clothing/jewelry-shadow.js'
 import {receiveSoftbox} from './softbox.js'
 import {fetchRuntime} from '../epic/package-reader.js'
 import {ankleGain,updateDorsal} from '../extremities/dorsal-contours.js'
 import {nailTransmission} from '../extremities/nail-contact.js'
+import {footComplexion} from '../extremities/foot-complexion.js'
 import {footSkinGLSL,updateFootFinish} from '../extremities/foot-skin.js'
 import {handSkinGLSL} from '../extremities/hand-skin.js'
 import {makeupMaterial,makeupGLSL} from '../portrait/makeup-material.js'
@@ -13,7 +16,7 @@ import {keyDiskReceiver} from './key-disk.js'
 import {inheritSource} from './material-slots.js'
 import {createOverrides,overrideGLSL} from './overrides.js'
 import {currentQuality} from './quality.js'
-import {lipField,loadLipRelief,lipTextures} from '../portrait/vermilion.js'
+import {lipField,lipTextures} from '../portrait/vermilion.js'
 import * as T from 'three'
 import {smooth} from '../math/mesh.js'
 import {defaults,featureMasks,complexionUniforms,dermisGLSL} from '../portrait/complexion.js'
@@ -25,21 +28,27 @@ import {skinGLSL,skinMaterial,opticsAttribute} from '../skin/material.js'
 import {diffusionGLSL,skinSetupGLSL,skinOutputGLSL,shadowScatterGLSL} from '../skin/diffusion.js'
 export {appearanceControls} from '../portrait/complexion.js'
 
+const clayNeutral=new T.Color(0xb8b8b9)
+
 export const studioLook={
   ...defaults,...skinDefaults,skinLibrary:'procedural',
   skin:'#e4b7a6',top:'#292936',shorts:'#22232e',trim:'#b1adb8',hairColor:'#302328',
   clothing:false,hair:'none',showHair:true,stockings:0,stockTop:54,skirtLength:0,skirt:false,
   light:'nocturne',shade:'studio',details:74
 }
-export function garmentField(body) {
+export function garmentField(body,{animeNeck=false}={}) {
   // Studio one-piece edge and leg coordinate in the neutral pose.
   const field=new Float32Array(body.anchor.length/3*2)
   const mhr=body.engine==='momentum'
+  // The portrait bridge has its own skin material. Let the neckline
+  // rise farther out on the shoulder so it clears the entire join,
+  // including the steps along the cut under the back of the neck.
+  const rise=animeNeck ? .135 : .114
   for(let i=0,j=0;i<body.anchor.length;i+=3,j+=2){
     const x=Math.abs(body.anchor[i]), y=body.anchor[i+1],z=body.anchor[i+2],v=i/3
     const shoulder=mhr?body.regions.arms[v]:Math.min(1,body.regions.bicep[v]+body.regions.elbow[v]+body.regions.forearm[v]+body.regions.wrist[v]+body.regions.hand[v])
     const back=smooth(.065,-.04,z)
-    const neck=1.386+.024*back+.076*smooth(0,.114,x)-y
+    const neck=1.386+.024*back+.076*smooth(0,rise,x)-y
     const arm=.186-.055*smooth(1.207,1.386,y)-x-.057*shoulder+.012*back
     const outer=.23-x-.05*shoulder
     const tank=Math.min(neck,arm+.025*smooth(1.23,1.17,y),outer)
@@ -54,7 +63,7 @@ export function garmentField(body) {
 export const fabricGLSL=dermisGLSL+skinGLSL+overrideGLSL+bodyDetailGLSL+makeupGLSL+slotSurfaceGLSL+`
 uniform vec3 skinColor,studioFabric;
 uniform vec2 nailTransmission;
-uniform bool meshTop,meshShorts;
+uniform bool meshTop,meshShorts,animePreview;
 uniform float knitOpacity,knitHeight,detailLevel,clayMode;
 varying vec2 vCut;
 varying vec3 vForm;
@@ -62,6 +71,14 @@ varying vec3 vPigment;
 varying vec4 vShade;
 ${footSkinGLSL}
 ${handSkinGLSL}
+#ifdef STUDIO_PREVIEW
+uniform vec3 studioClayTint;
+uniform float studioClayRoughness;
+float studioCut(){
+  float sides=mix(.235-abs(vForm.x),vCut.x,smoothstep(1.02,1.16,vForm.y));
+  return min(sides,vCut.y-.735);
+}
+#endif
 float aaPositive(float x) {
   float blur=max(.00012,fwidth(x)*.55);
   return smoothstep(-blur,blur,x);
@@ -90,6 +107,15 @@ struct SurfaceInfo {
  MakeupSample paint;
  vec3 albedo; vec3 baseColor; CustomChannels mapped; float cavity; float occlusion; float footRecess; vec2 fold; float stocking; float cloth; float seam; float micro; float skinRough; float pores; float oil; float sweat; vec3 pigment; MicroSample relief;
 };
+// The recessed mouth has two islands in the head tile. Work in
+// neutral space so lip movement cannot drag a shadow over the face.
+float cheekLining(vec3 p){
+ if(momentum||vTileUV.x>=.5||abs(vTileUV.x-.25)<.11||vTileUV.y<=.84)return 0.;
+ float deep=1.-smoothstep(.101,.113,p.z);
+ float height=1.-smoothstep(.025,.039,abs(p.y-1.535));
+ float width=1.-smoothstep(.039,.046,abs(p.x));
+ return deep*height*width*(1.-customFace.x)*(1.-clayMode);
+}
 SurfaceInfo surfaceAt(float facing,float nasal) {
  vec3 p=vForm; float y=p.y; float x=abs(p.x);
  float shade=clamp(vShade.x,0.,1.);
@@ -109,6 +135,12 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  footSkin(tissue,p,paint.specular,footRecess);
  handSkin(tissue,p);
  if(shinDefinition>0.)tissue.relief.slope+=shinSlope(p);
+ // The face map here carries no cheek pigment. Carry a warm tissue
+ // colour into the separate albedo, with its own ambient visibility.
+ float lining=cheekLining(p);
+ tissue.pigment=mix(tissue.pigment,vec3(.103,.013,.012),lining);
+ tissue.rough=mix(tissue.rough,.53,lining);
+ shade=mix(shade,.056,lining);
  vec3 skin=tissue.pigment;
  float fibres=0.,speck=0.;
  float suit,seam,stocking=0.;
@@ -116,8 +148,7 @@ SurfaceInfo surfaceAt(float facing,float nasal) {
  // Show clothing controls actual garments. The same neutral Studio
  // surface remains wherever a fitted mesh does not replace it.
  #ifdef STUDIO_PREVIEW
-   float sides=mix(.235-x,vCut.x,smoothstep(1.02,1.16,y));
-   suit=aaPositive(min(sides,vCut.y-.735));
+   suit=aaPositive(studioCut());
    seam=0.;
    fabric=studioFabric;
  #else
@@ -184,18 +215,24 @@ export async function createSurface(body,{studio=false}={}){
   const overrides=createOverrides(),makeup=makeupMaterial(),slots=slotSurface()
   const uniforms={
     ...slots.uniforms,
-    studioFabric:{value:new T.Color()},
+    studioFabric:{value:new T.Color()},animePreview:{value:false},...animeUniforms(),
+    animeHead:{value:false},animeViewToHead:{value:new T.Matrix4()},animeJawOpen:{value:0},
+    studioClayTint:{value:new T.Color()},studioClayRoughness:{value:.63},
     ...overrides.uniforms,...makeup.uniforms,...complexion.uniforms,...skin.uniforms,skinRenderFlags:{value:new T.Vector2(1,1)},
     shinDefinition:{value:0},
     ankleGain:{value:new T.Vector2()},
     dorsalLeft:{value:new T.Vector4(0,0,0,0)},dorsalRight:{value:new T.Vector4(0,0,0,0)},
     crestLeft:{value:new T.Vector4(0,0,0,0)},crestRight:{value:new T.Vector4(0,0,0,0)},
     skinColor:{value:new T.Color()},footFinish:{value:new T.Vector4(0,0,0,0)},toeMatte:{value:new T.Vector2()},
+    studySkin:{value:new T.Vector2()},
     toeJoints:{value:Array.from({length:5},()=>new T.Vector2())},
     tailored:{value:false},seamTension:{value:1},baseTint:{value:new T.Color()},baseLayer:{value:true},momentum:{value:body.engine==='momentum'},
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
   const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.54})
+  // Digit cards also use the studio suit, but only a full viewport
+  // supplies the anime guide attribute and its lighting functions.
+  if(studio)material.defines.ANIME_GUIDE=1
   const library=librarySlot(message=>{
     material.userData.skinLibraryStatus=message
     material.dispatchEvent({type:'bodytexture'})
@@ -213,7 +250,7 @@ export async function createSurface(body,{studio=false}={}){
   const ao=new Float32Array(n*4)
   for(let i=0;i<n;i++)ao[4*i]=ao[4*i+1]=1
   const [optics,res]=await Promise.all([opticsAttribute(body.engine,n),
-    body.engine==='epic'?fetchRuntime('studio/epic.ao'):fetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
+    body.engine==='epic'?fetchRuntime('studio/epic.ao'):packFetch((import.meta.env?.BASE_URL||'./')+'studio/'+body.engine+'.ao')])
   if(res.ok){
     const bytes=new Uint8Array(await res.arrayBuffer())
     if(bytes.length===n*2)for(let i=0;i<n;i++){
@@ -221,7 +258,7 @@ export async function createSurface(body,{studio=false}={}){
       ao[4*i+1]=bytes[2*i+1]/255
     }
   }
-  const [micro,scan,detail]=await Promise.all([acquireMicro(),loadLipRelief(),
+  const [micro,detail]=await Promise.all([acquireMicro(),
     studio&&body.engine==='epic'?acquireBodyDetail():null])
   uniforms.bodyDetailMap={value:detail?.texture??null}
   uniforms.bodyDefinition={value:0}
@@ -230,8 +267,8 @@ export async function createSurface(body,{studio=false}={}){
     material.dispatchEvent({type:'bodytexture'})
   })
   if(bodyMaps)material.addEventListener('dispose',bodyMaps.dispose)
-  const lips=lipTextures(scan)
-  uniforms.lipScan=lips.uniform
+  const lips=lipTextures()
+  uniforms.lipSurface=lips.uniform
   material.addEventListener('dispose',lips.dispose)
   uniforms.skinMicro={value:micro.texture}
   material.addEventListener('dispose',micro.release)
@@ -244,6 +281,23 @@ export async function createSurface(body,{studio=false}={}){
     optics,lipBand:lipField(body),features:new T.BufferAttribute(featureMasks(body),4),
     form:new T.BufferAttribute(body.anchor,3),cut:new T.BufferAttribute(garmentField(body),2),
     pigment,shade:new T.BufferAttribute(ao,4)
+  }
+  if(studio)attributes.animeGuide=new T.BufferAttribute(new Float32Array(n*4),4).setUsage(T.DynamicDrawUsage)
+  const sourceCut=attributes.cut.array
+  let portraitCut
+  let guidePass,guideSource,guideVersion,guidePosition,positionVersion
+  function animeNormals(normal,position){
+    const guide=attributes.animeGuide
+    if(!guide||!body.topology||!uniforms.animePreview.value)return
+    if(guideSource===normal.array&&guideVersion===normal.version&&
+      guidePosition===position?.array&&positionVersion===position?.version)return
+    guidePass??=animeGuidePass(body)
+    guidePass(position?.array,normal.array,guide.array)
+    guidePosition=position?.array
+    positionVersion=position?.version
+    guide.needsUpdate=true
+    guideSource=normal.array
+    guideVersion=normal.version
   }
   uniforms.nailTransmission={value:nailTransmission(attributes.shade)}
   const attrs=`
@@ -268,8 +322,11 @@ export async function createSurface(body,{studio=false}={}){
   material.onBeforeCompile=shader=>{
     receiveSoftbox(shader)
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=attrs+'\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign)
-    shader.fragmentShader=fabricGLSL+'\n'+shader.fragmentShader
+    const varying=studio?'varying vec4 vAnimeGuide;\n':''
+    const guide=studio?'vAnimeGuide=vec4(normalMatrix*(normal+animeGuide.xyz),animeGuide.w);':''
+    shader.vertexShader=(studio?'attribute vec4 animeGuide;\n':'')+varying+attrs+'\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n'+assign+guide)
+    shader.fragmentShader=varying+(studio?animeLightingGLSL:'')+fabricGLSL+'\n'+shader.fragmentShader
       .replace('#include <lights_physical_pars_fragment>','#include <lights_physical_pars_fragment>\n'+diffusionGLSL)
       .replace('#include <normal_fragment_maps>',`#include <normal_fragment_maps>
       vec3 dx=dFdx(-vViewPosition),dy=dFdy(-vViewPosition);
@@ -304,7 +361,12 @@ export async function createSurface(body,{studio=false}={}){
       metalnessFactor=surface.paint.metal*skinExposure;
       skinOilWeight*=surface.paint.fuzz;
       roughnessFactor=mix(surface.skinRough,.77,surface.cloth)-surface.stocking*.117+surface.micro*.16;
-      roughnessFactor=mix(roughnessFactor,.63,clayMode);
+      #ifdef STUDIO_PREVIEW
+        diffuseColor.rgb*=mix(vec3(1.),studioClayTint,clayMode);
+        roughnessFactor=mix(roughnessFactor,studioClayRoughness,clayMode);
+      #else
+        roughnessFactor=mix(roughnessFactor,.63,clayMode);
+      #endif
       // A derivative height gradient resolves the fine binding of the fabric
       // without depending on UV scale or tangent discontinuities.
       vec3 bx=cross(dy,normal),by=cross(normal,dx);
@@ -370,14 +432,20 @@ export async function createSurface(body,{studio=false}={}){
         // on both sides. Keep slightly more long-wavelength return.
         float openSky=1.-clamp(vShade.z,0.,1.);
         float enclosed=(1.-openSky*openSky)*skinExposure;
+        // A little red-weighted return between adjacent pads. Only
+        // relax the diffuse occlusion, leaving reflections blocked.
+        float tissueCover=(vForm.x>0.?studySkin.x:studySkin.y)*skinMask()
+          *(1.-smoothstep(.055,.10,vForm.y));
+        float softWeb=enclosed*(1.-.39*tissueCover);
         float fold=clamp(vShade.w,0.,1.)*skinExposure;
+        fold*=1.-.22*tissueCover;
         // The thin skin in a nail groove returns more red light. The
         // transfer remains absorptive in all three channels.
         float transfer=vForm.x>0.?nailTransmission.x:nailTransmission.y;
         vec3 absorption=vec3(1.30,1.36,1.37)-transfer*vec3(.72,-.072,-.23);
-        vec3 bounceLight=exp(-vec3(.47,.73,.78)*enclosed-absorption*fold);
-        reflectedLight.indirectDiffuse*=bounceLight*(1.-.86*enclosed);
-        reflectedLight.directDiffuse*=bounceLight*(1.-.57*enclosed);
+        vec3 bounceLight=exp(-vec3(.47,.73,.78)*softWeb-absorption*fold);
+        reflectedLight.indirectDiffuse*=bounceLight*(1.-.86*softWeb);
+        reflectedLight.directDiffuse*=bounceLight*(1.-.57*softWeb);
         reflectedLight.indirectSpecular*=(1.-.96*enclosed)*exp(-1.68*fold);
         reflectedLight.directSpecular*=(1.-.88*enclosed)*exp(-2.04*fold);
       }
@@ -422,10 +490,40 @@ export async function createSurface(body,{studio=false}={}){
       float inner=vFeatures.y*(1.-.35*rim);
       float reflection=mix(1.,mix(polish,skinLight.x*1.56,skinMask())*(1.-.992*inner),skinExposure);
       reflectedLight.directSpecular*=reflection*mix(1.,access,nasal);
-      reflectedLight.indirectSpecular*=reflection;`)
+      reflectedLight.indirectSpecular*=reflection;
+      // Studio key and environment light reach this surface only through
+      // the aperture. A little scattered light remains even at the back.
+      float cheek=cheekLining(vForm);
+      reflectedLight.directSpecular*=1.-.986*cheek;
+      reflectedLight.indirectSpecular*=1.-.98*cheek;
+      reflectedLight.directDiffuse*=1.-.922*cheek;
+      reflectedLight.indirectDiffuse*=1.-.64*cheek;
+      reflectedLight.indirectDiffuse+=vec3(.0032,.00049,.00047)*cheek;`)
       .replace('#include <opaque_fragment>',`
       float grazing=pow(1.-facing,3.);
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);
+      #if defined(STUDIO_PREVIEW) && defined(ANIME_GUIDE)
+        if(animePreview){
+          vec3 eye=isOrthographic?vec3(0.,0.,1.):facingView;
+          float cloth=max(surface.cloth,surface.stocking);
+          vec3 base=mix(skinColor,surface.baseColor,mix(.045,1.,cloth));
+          // Follow the neutral fabric coordinates as legs bend. Fade the
+          // fill out at the waist and keep the rear fold legible.
+          float fill=surface.cloth*(1.-smoothstep(.80,1.055,vCut.y))*mix(.7,1.,smoothstep(-.07,.04,vForm.z));
+          float dorsum=smoothstep(-.013,.055,-vForm.z)*(1.-smoothstep(.124,.224,abs(vForm.x)))*
+            smoothstep(.83,1.035,vForm.y)*(1.-smoothstep(1.39,1.465,vForm.y));
+          float collar=(1.-cloth)*smoothstep(1.392,1.45,vForm.y)*(1.-smoothstep(1.477,1.50,vForm.y))*
+            (1.-smoothstep(.074,.133,abs(vForm.x)));
+          outgoingLight=animeShade(normalize(vNormal),eye,base,cloth,surface.occlusion,vViewPosition,
+            normalize(vAnimeGuide.xyz),fill,dorsum,animeBackRelief(vForm,vAnimeGuide.w,dorsum),collar);
+          // A restrained inline follows the border between the two
+          // materials. Its width is in pixels and follows the cut in pose.
+          float cut=studioCut();
+          float width=max(.0001,fwidth(cut));
+          float hem=1.-smoothstep(.08,.94,abs(cut)/width);
+          if(!(meshTop||meshShorts))outgoingLight*=1.-vec3(.62,.90,.86)*animeDetailInk*hem;
+        }
+      #endif
       ${skinOutputGLSL}
       #include <opaque_fragment>`)
     shadows.compile(shader)
@@ -443,10 +541,23 @@ export async function createSurface(body,{studio=false}={}){
   function updatePolish(look){
     complexion.update(look)
   }
-  function update(look,tint) {
+  function updateClayShading(look){
+    // Apply the same change as the plain sculpt material while preserving
+    // the layered preview's original cloth contrast and roughness.
+    const settings=look.shade==='clay'?(look.clayShading??look.pipelineSettings?.clay):null
+    const tint=uniforms.studioClayTint.value.set(settings?.tint??clayNeutral)
+    tint.r/=clayNeutral.r;tint.g/=clayNeutral.g;tint.b/=clayNeutral.b
+    uniforms.studioClayRoughness.value=.63*((settings?.roughness??72)/72)
+  }
+  function update(look,tint,animeNeck=false) {
+    const cut=studio&&animeNeck?(portraitCut??=garmentField(body,{animeNeck:true})):sourceCut
+    if(attributes.cut.array!==cut){
+      attributes.cut.array=cut
+      attributes.cut.needsUpdate=true
+    }
     quality(look.quality)
     slots.update(look)
-    overrides.update(look)
+    overrides.update(look,body.engine==='epic'?footComplexion(look.footDetail):undefined)
     makeup.update(look)
     lips.update(look.lipMap)
     complexion.update(look)
@@ -460,7 +571,7 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.seamTension.value=(look.seamTension??70)/70
     const feet=look.footDetail
     uniforms.ankleGain.value.set(ankleGain(feet?.left),ankleGain(feet?.right))
-    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value,uniforms.toeJoints.value)
+    updateFootFinish(uniforms.footFinish.value,feet,uniforms.toeMatte.value,uniforms.toeJoints.value,uniforms.studySkin.value)
     updateDorsal(uniforms.dorsalLeft.value,uniforms.crestLeft.value,feet?.left)
     updateDorsal(uniforms.dorsalRight.value,uniforms.crestRight.value,feet?.right)
     uniforms.skinColor.value.set(look.skin)
@@ -469,9 +580,12 @@ export async function createSurface(body,{studio=false}={}){
     uniforms.knitHeight.value=.497+.00128*look.stockTop
     uniforms.meshTop.value=!base&&!!look.meshTop
     uniforms.meshShorts.value=!base&&!!look.meshShorts
+    uniforms.animePreview.value=look.renderStyle==='anime'&&look.shade==='studio'
+    if(uniforms.animePreview.value)updateAnimeUniforms(uniforms,look)
     uniforms.clayMode.value=look.shade==='studio'?0:1
+    if(studio)updateClayShading(look)
     uniforms.detailLevel.value=look.details*.01
     if(tint){pigment.array.set(tint);pigment.needsUpdate=true}
   }
-  return {attributes,uniforms,material,shadows,keyDisk,update,updatePolish,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
+  return {attributes,uniforms,material,shadows,keyDisk,update,animeNormals,updatePolish,updateClayShading,quality,refreshBaseTint,attrs,assign,overrides,makeup,library}
 }

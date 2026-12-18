@@ -17,7 +17,7 @@ export function commandPanel(install,{onCopy,update=false}={}){
   const {command,terminal,size}=install
   const instructions=installInstructions(install,location.origin)
   const ai=button('Copy AI instructions',()=>copy(true),'Copy','secondary')
-  const shell=button('Copy '+terminal+' command',()=>copy(false),'Copy','secondary')
+  const shell=button(update?'Copy update command':'Copy '+terminal+' command',()=>copy(false),'Copy','secondary')
   const guide=attr(info(''),{role:'status','aria-atomic':'true'})
   const field=attr(h('textarea','companion-command'),{readonly:'','aria-label':'Install command',spellcheck:'false'})
   field.value=command

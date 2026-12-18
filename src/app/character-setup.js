@@ -1,12 +1,11 @@
 import {libraryItems} from '../../services/content-catalog.mjs'
 import {characterBase,characterPackages,characterInstallSize,missingCharacter,requiredKeys,sourceManifest} from '../../services/character-catalog.mjs'
-import decoder from '../../services/character-grooms/decoder-pins.json' with {type:'json'}
 import {managed,modelRoute} from '../../services/package-catalog.mjs'
 import {currentCompanion,ensureCompanion,localFetch} from '../platform/companion.js'
 import {attr,button,div,h,icon,info,span} from './ui.js'
 import {editorFileSize} from './editor-file-size.js'
 import {libraryStatus} from '../platform/content.js'
-import {packageSize,transferPackage,terms} from './package-install.js'
+import {CompanionUpdateRequired,packageSize,transferPackage,terms} from './package-install.js'
 import './editor.css'
 import './packages.css'
 
@@ -30,7 +29,7 @@ async function openSetup({referenceOnly=false,startup=false}){
   const list=h('ul','character-options')
   const install=button('Download',run,'Download','primary')
   const cancel=button('Close',close,'','secondary')
-  const recheck=button('Check again',()=>check(),'RefreshCw','secondary')
+  const recheck=button('Check again',()=>check(true),'RefreshCw','secondary')
   const notice=div('character-terms')
   let task,ready=false,coreReady=false,installed=false,queue=[],verified=[]
   progress.hidden=install.hidden=recheck.hidden=true
@@ -63,10 +62,10 @@ async function openSetup({referenceOnly=false,startup=false}){
     if(startup&&coreReady&&!ready)cancel.lastElementChild.textContent='Open editor'
     const service=currentCompanion()?.services?.packages
     const tools=!service||service.tools===true
-    const {total,needsDecoder}=editorFileSize(groups,addons,tools)
+    const {total,needsPython}=editorFileSize(groups,addons)
     title.textContent=ready?'All files verified':total?
       'Up to '+packageSize(total)+' of editor files':'Prepare files on this computer'
-    // A DNA or texture archive can feed multiple converters. Count it once.
+    // A DNA archive can feed multiple converters. Count it once.
     let counted=0
     list.replaceChildren(...queue.map((item,index)=>{
       const cumulative=item.sources?characterInstallSize(groups.slice(0,index+1)):counted+item.bytes
@@ -78,9 +77,8 @@ async function openSetup({referenceOnly=false,startup=false}){
     notice.replaceChildren()
     if(queue.length){
       if(startup&&coreReady)notice.append(h('p','hint','The editor is ready. You can finish these optional downloads later in Settings → Integrations → Packages.'))
-      if(needsDecoder)notice.append(h('p','hint',tools?
-        'Companion installs the Oodle '+decoder.version+' decoder from Epic Games if needed. Missing Python tools download separately.':
-        'Update Companion for automatic setup of Python and the Oodle decoder from Epic Games.'))
+      if(needsPython)notice.append(h('p','hint',tools?
+        'Missing Python tools download separately.':'Update Companion for automatic setup of Python.'))
       const publishers=new Map(queue.map(item=>[item.publisher,item]))
       const sources=[...publishers.values()].map(item=>terms({...item,license:item.publisher}))
       notice.append(h('p','hint','By choosing Download, you agree to the terms from ',
@@ -90,12 +88,39 @@ async function openSetup({referenceOnly=false,startup=false}){
     install.hidden=!queue.length
     install.disabled=false
   }
-  async function check(){
+  async function showUpdate(message){
+    title.textContent='Companion update required'
+    list.replaceChildren()
+    install.hidden=true
+    recheck.hidden=false
+    recheck.disabled=true
+    notice.replaceChildren(info(message+' Your projects and downloads will stay on this computer.'))
+    status.textContent='Checking the installer…'
+    try{
+      const [{commandPanel},{install:installer}]=await Promise.all([
+        import('./companion-dialog.js'),currentCompanion().installer()
+      ])
+      if(lifetime.signal.aborted)return
+      if(!installer)throw Error()
+      notice.append(info('Press Ctrl+C in the terminal running Companion. Run the update command in '+installer.terminal+', then choose Check again.'),
+        commandPanel(installer,{update:true}))
+      status.textContent=''
+      notice.querySelector('button').focus()
+    }catch{
+      status.textContent='Could not load the update command. Save your work and reload the editor to try again.'
+    }finally{recheck.disabled=false}
+  }
+  async function check(reconnect=false){
     if(task)return
     coreReady=ready=false
     cancel.lastElementChild.textContent='Close'
     recheck.disabled=install.disabled=true
     try{
+      if(reconnect){
+        // A restart can invalidate a temporary grant even while cached as connected.
+        await currentCompanion()?.checkNative(lifetime.signal,['packages'])
+        if(!await ensureCompanion('packages',{signal:lifetime.signal}))throw Error('Reconnect Companion and try again.')
+      }
       const result=await localFetch('packages',characterBase,{cache:'no-store',signal:lifetime.signal},{interactive:false})
       if(!result.ok||!result.headers.get('content-type')?.includes('application/json'))throw Error('Update the local service to prepare editor files.')
       const data=await result.json()
@@ -129,7 +154,7 @@ async function openSetup({referenceOnly=false,startup=false}){
     cancel.lastElementChild.textContent='Cancel'
     progress.hidden=false
     progress.value=0
-    let message=''
+    let message='',update=false
     try{
       for(const [index,item] of queue.entries()){
         task.signal.throwIfAborted()
@@ -161,13 +186,15 @@ async function openSetup({referenceOnly=false,startup=false}){
       }
       status.textContent='Verifying all files…'
     }catch(error){
+      update=!task.signal.aborted&&error instanceof CompanionUpdateRequired
       message=task.signal.aborted?'Cancelled. Download again to resume.':error.message
     }finally{
       task=null
       progress.hidden=true
       cancel.disabled=false
       cancel.lastElementChild.textContent='Close'
-      if(await check()){
+      if(update)await showUpdate(message)
+      else if(await check()){
         status.textContent=ready?'':message||'Some files still need preparation.'
         if(ready)dialog.close()
       }
