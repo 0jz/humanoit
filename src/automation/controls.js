@@ -5,7 +5,6 @@ import {applyFaceRelax,createFaceRelax} from '../app/face-relax.js'
 import {measureExtremity} from '../extremities/measure.js'
 import {measurementReport} from '../app/measurement-report.js'
 import {controlCatalog,listControls,setControls} from './controls-catalog.js'
-import {versionOf} from './outfit.js'
 import {readPreview,setPreview} from './preview.js'
 import {CommandError} from './errors.js'
 
@@ -47,6 +46,9 @@ export function captureViews(ctx,{width,height,angle,focus,side},visit){
 }
 
 export async function checkGarmentMotion(ctx,{version,angle},guard,progress){
+  // Only garment commands need the wardrobe's private material tables.
+  const {versionOf}=await import('./outfit.js')
+  guard()
   const {s,origin,model,motion}=ctx
   const items=s.wardrobe?.items.filter(item=>item.visible&&item.pattern)??[]
   if(s.engine!=='epic'||s.look.clothing===false||!items.length)throw new CommandError('Show a sewn garment before testing motion.')
