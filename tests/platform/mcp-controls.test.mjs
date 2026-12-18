@@ -297,3 +297,55 @@ test('neck seating and regional smoothing share an edit and preserve paint and b
   assert(call('list_controls',{ids}).controls.every(c=>c.readOnly))
   assert.throws(()=>call('set_controls',{changes}),/locked/)
 })
+
+test('preview edits enter Full, preserve both fills and keep the saved rig separate from visibility',()=>{
+  const {ctx,call}=editor()
+  ctx.stage={figure:{get animeFaceActive(){
+    const {shade,renderStyle,animeFace}=ctx.s.look
+    return shade==='studio'&&renderStyle==='anime'&&animeFace
+  }}}
+  ctx.s.look={shade:'wire',drawingFit:true,keyPower:82,pipelineSettings:{wire:{opacity:30},anime:{shadow:45}}}
+  const before=structuredClone(ctx.s),expected=call('get_preview')
+  assert.equal(expected.renderStyle,'realistic')
+  assert.equal(expected.mode,'wire')
+  assert.equal(expected.settings.realistic.key,100)
+  assert.equal(expected.settings.anime.ink,50)
+  const anime=call('set_preview',{renderStyle:'anime',animeFace:true,settings:{ink:42,faceLight:65},expected})
+  assert.equal(anime.mode,'studio')
+  assert.equal(anime.animeFaceActive,true)
+  assert.deepEqual(anime.settings.anime,{...expected.settings.anime,ink:42,faceLight:65})
+  assert.deepEqual(call('set_preview',{renderStyle:'anime',expected:anime}),anime)
+  assert.equal(ctx.undo.length,1)
+  assert.deepEqual(ctx.undo[0],before)
+  const real=call('set_preview',{renderStyle:'realistic',settings:{exposure:-.15,key:115},expected:anime})
+  assert.equal(real.animeFace,true)
+  assert.equal(real.animeFaceActive,false)
+  assert.deepEqual(real.settings.anime,anime.settings.anime)
+  assert.deepEqual(real.settings.realistic,{...expected.settings.realistic,exposure:-.15,key:115})
+  call('set_preview',{renderStyle:'anime',mode:'wire',settings:{ink:50}})
+  assert.deepEqual(ctx.s.look.pipelineSettings.anime,{shadow:45,faceLight:65})
+  assert.deepEqual(ctx.s.look.pipelineSettings.wire,{opacity:30})
+  assert.equal(ctx.s.look.keyPower,82)
+  assert.equal(ctx.s.look.drawingFit,true)
+  assert.equal(call('get_preview').mode,'wire')
+})
+
+test('invalid, stale and unavailable preview settings never partially switch the renderer',()=>{
+  const {ctx,call}=editor()
+  ctx.stage={figure:{}}
+  const expected=call('get_preview')
+  ctx.s.look.pipelineSettings={anime:{ink:22}}
+  const before=structuredClone(ctx.s)
+  const set=args=>call('set_preview',{renderStyle:'anime',...args})
+  assert.throws(()=>set({expected}),/Preview changed/)
+  for(const args of [{renderStyle:'clay'},{mode:'anime'},{settings:{ink:101}},{settings:{url:1}},
+    {settings:{ink:22.5}},{settings:{ink:60,key:10}},{settings:{faceLight:20}},
+    {renderStyle:'realistic',settings:{exposure:.03}},{renderStyle:'realistic',animeFace:true}])
+    assert.throws(()=>set(args))
+  delete ctx.body.head
+  assert.equal(call('get_preview').animeFaceAvailable,false)
+  assert.throws(()=>set({animeFace:true}),/supported head/)
+  assert.deepEqual(ctx.s,before)
+  assert.equal(ctx.undo.length,0)
+  assert.equal(set({}).renderStyle,'anime')
+})

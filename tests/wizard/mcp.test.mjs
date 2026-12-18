@@ -35,9 +35,16 @@ test('the stdio service advertises the complete wizard schema and process guide'
     assert.match(text,/Save each applied change/)
     assert.match(text,/humanoit_save_project/)
     assert.match(text,/expectedFile/)
+    assert.match(text,/humanoit:\/\/stylization/)
   }
+  const preview=tools.find(tool=>tool.name==='humanoit_set_preview')
+  assert.deepEqual(preview.inputSchema.properties.renderStyle.enum,['realistic','anime'])
+  assert.equal(tools.find(tool=>tool.name==='humanoit_get_preview').annotations.readOnlyHint,true)
+  const style=await client.readResource({uri:'humanoit://stylization'})
+  for(const term of ['humanoit_get_preview','humanoit_set_preview','animeFaceActive','fit-preview'])
+    assert.ok(style.contents[0].text.includes(term))
   const {resources}=await client.listResources()
-  for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait']){
+  for(const name of ['fitting','face','tripo','smoothing','first-pass','portrait','anime']){
     const uri='humanoit://'+name
     assert.ok(resources.some(r=>r.uri===uri),uri)
     const {contents}=await client.readResource({uri})

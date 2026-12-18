@@ -6,6 +6,7 @@ import {measureExtremity} from '../extremities/measure.js'
 import {measurementReport} from '../app/measurement-report.js'
 import {controlCatalog,listControls,setControls} from './controls-catalog.js'
 import {versionOf} from './outfit.js'
+import {readPreview,setPreview} from './preview.js'
 import {CommandError} from './errors.js'
 
 // A brush point uses the very same projection and framing as its PNG.
@@ -165,6 +166,8 @@ async function smoothFace(ctx,args,guard){
 export function run(ctx,name,args,{signal,progress,guard=()=>signal.throwIfAborted()}){
   signal.throwIfAborted()
   switch(name){
+    case 'humanoit_get_preview':return readPreview(ctx)
+    case 'humanoit_set_preview':return setPreview(ctx,args)
     case 'humanoit_list_controls':return listControls(controlCatalog(ctx),args)
     case 'humanoit_set_controls':
       progress('Updating character…')

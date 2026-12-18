@@ -1,4 +1,4 @@
-import {animeFields,percent,toggle,color} from './preview-fields.js'
+import {realisticFields,animeFields,percent,toggle,color} from './preview-fields.js'
 import {animeMaterials} from './anime-materials.js'
 
 // The viewport remembers two independent choices. 'studio' is the saved
@@ -20,11 +20,7 @@ export const fillPipelines=[
   {
     id:'realistic',label:'Realistic',icon:'Sun',
     description:'Adjust the studio lighting for this preview. The light rig in Scene stays unchanged.',
-    fields:[
-      {id:'exposure',label:'Exposure offset',type:'number',min:-2,max:2,step:.05,default:0,unit:'EV'},
-      percent('key','Key light',100,200),percent('fill','Fill light',100,200),
-      percent('ambient','Ambient light',100,200),percent('edge','Rim and back lights',100,200)
-    ],
+    fields:realisticFields,
     resolve:lighting,
     preview:({light},look)=>light.setMood(look.light,look)
   },{

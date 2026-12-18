@@ -104,6 +104,8 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | --- | --- |
 | humanoit_pair | Bind one enabled tab |
 | humanoit_inspect | Read the active panel, engine, busy state, applied hair color and garment IDs and colors |
+| humanoit_get_preview | With control, read Full or diagnostic mode, saved fill, face rig state and both sets of adjustments |
+| humanoit_set_preview | With control, select Realistic or Anime and optionally adjust the rig and fill settings in one Undo |
 | humanoit_open_panel | Control Body, Hair or Clothing navigation |
 | humanoit_set_hair_color | Control the applied hairstyle tint |
 | humanoit_design_hair | Propose a procedural cut or a reference design with explicit locks. Requires project access. |
@@ -116,6 +118,8 @@ The tab generates a five-minute random code in memory. Copying starts connection
 | humanoit_save_project | With project access, save a new copy by name or update the current file. Pass `expectedFile` with the exact working filename including extension to stop if the user switched projects. |
 
 The [assistant guide](../mcp/SKILL.md) is available as `humanoit://guide` and an MCP prompt.
+
+The [stylization guide](../skills/humanoit-stylization/SKILL.md) ships as `humanoit://stylization` alongside `humanoit://anime`. See it for the Anime starter recipe, renderer settings, native face checks and wizard review. Preview edits require editor control. Captures and project saves retain separate permissions.
 
 ### Refine a character
 

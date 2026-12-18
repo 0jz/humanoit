@@ -105,6 +105,7 @@ test('next step follows the current grants and the handoff leads with the surfac
   assert.match(text,/autosave my work.*one verified working copy.*humanoit_save_project immediately.*expectedFile/)
   assert.match(text,/Tripo.*head scan/i)
   assert.match(text,/guardMotion and refine/)
+  assert.match(text,/humanoit:\/\/stylization.*humanoit_get_preview.*humanoit_set_preview/)
   assert.match(text,/fitPortrait/)
   assert.match(text,/triptych, eyes and lips/)
   assert.match(text,/face-front.*fitted bald front.*face-side.*fitted bald left profile/)

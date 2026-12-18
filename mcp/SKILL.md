@@ -55,6 +55,10 @@ Read `humanoit://hair`. To curl existing or explicit locks use `humanoit_list_ha
 
 Start with the [Humanoit fitting workflow](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-fitting/SKILL.md). It links to the guides for anime, full bodies, faces, hands, feet, smoothing and Tripo scans. Use the controls available in the paired editor. Local scripts require a separate development checkout and permission to work there.
 
+## Stylization and preview rendering
+
+For stylized proportions, a drawing or a render switch, read `humanoit://stylization` or the [stylization skill](https://github.com/azakhary/humanoit/blob/dev/skills/humanoit-stylization/SKILL.md). See `humanoit://anime` for sheet fitting and shading checks. With control, call `humanoit_get_preview` then `humanoit_set_preview` with `{"renderStyle":"anime"}` or `{"renderStyle":"realistic"}` and the latest result as `expected`. Both enter Full. Omit `animeFace` to retain its saved choice. Set it false with Anime on a supported head to see a native likeness. Check `animeFaceActive` before judging the face. Switching fill preserves shape and outfit.
+
 ## Visual refinement
 
 - Inspect first. Slider work needs control. Images additionally need capture permission. Leave file access off for visual edits.

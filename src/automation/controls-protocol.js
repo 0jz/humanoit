@@ -1,4 +1,18 @@
 import {z} from 'zod'
+import {animeFields,realisticFields} from '../studio/preview-fields.js'
+
+// Keep the MCP limits and labels in sync with the viewport without bundling
+// the render passes into Companion.
+const sliders=fields=>Object.fromEntries(fields.map(f=>[f.id,
+  z.number().min(f.min).max(f.max).describe(f.label+' ('+f.unit+', step '+f.step+', default '+f.default+')')
+]))
+const realistic=sliders(realisticFields),anime=sliders(animeFields)
+const renderStyle=z.enum(['realistic','anime'])
+const mode=z.enum(['studio','clay','wire','rig'])
+const preview=z.strictObject({
+  mode,renderStyle,animeFace:z.boolean(),animeFaceAvailable:z.boolean(),animeFaceActive:z.boolean(),
+  settings:z.strictObject({realistic:z.strictObject(realistic),anime:z.strictObject(anime)})
+})
 
 const id=z.string().min(1).max(128)
 const int=z.number().int().nonnegative()
@@ -37,6 +51,19 @@ const facePoint=z.strictObject({
   width:size.default(1024),height:size.default(1024)
 })
 export const commands={
+  humanoit_get_preview:{
+    description:'Read the preview mode, saved fill, both sets of adjustments and saved, available and visible Anime face rig flags. Studio means Full. Requires control.',
+    inputSchema:z.strictObject({}),outputSchema:preview,readOnly:true
+  },
+  humanoit_set_preview:{
+    description:'Select Realistic or Anime in Full and patch only that fill’s settings in one undoable edit. Omit animeFace to preserve the rig choice. The illustrated head hides native face edits. Read humanoit://stylization. Requires control.',
+    inputSchema:z.strictObject({
+      renderStyle,mode:mode.default('studio').describe('Full by default. Use the previous mode to restore a diagnostic view.'),
+      animeFace:z.boolean().optional().describe('Switch the illustrated head on or off with Anime fill.'),
+      settings:z.strictObject({...realistic,...anime}).partial().optional().describe('Only fields of the requested fill. Face shading requires the Anime face rig.'),
+      expected:preview.optional().describe('Pass the complete latest humanoit_get_preview result to reject stale edits.')
+    }),outputSchema:preview
+  },
   humanoit_list_controls:{
     description:'Search sliders and color channels by ID, label or group. Query iris for the active eye material on each side, baseColor for skin, lipColor or browColor for face pigments. Returns values, ranges and units. For exact reads pass ids. Requires control.',
     inputSchema:z.strictObject({

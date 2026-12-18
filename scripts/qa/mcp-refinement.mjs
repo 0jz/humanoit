@@ -54,11 +54,12 @@ try{
   const script=fileURLToPath(new URL('../../mcp/server.mjs',import.meta.url))
   await client.connect(new StdioClientTransport({command:process.execPath,args:[script,url.origin],
     env:{HOME:home,USERPROFILE:home,LOCALAPPDATA:home,XDG_CONFIG_HOME:home}}))
-  const code=await page.evaluate(async ()=>{
-    humanoit.assistant.enable(true)
+  const port=Number(process.env.HUMANOIT_MCP_PORT||5867)
+  const code=await page.evaluate(async port=>{
+    humanoit.assistant.enable(true,{port})
     return (await humanoit.assistant.pairingLine()).match(/with code ([a-f0-9-]+)/)[1]
-  })
-  await run('pair',{code})
+  },port)
+  await run('pair',{code,port})
   assert.equal((await run('inspect')).access,'control')
   assert((await call('capture',options)).isError)
   await page.evaluate(()=>humanoit.assistant.setPermission('capture',true))
@@ -92,6 +93,25 @@ try{
   assert.notEqual(await current(),key)
   await page.evaluate(view=>humanoit.view.restore(view),original)
   const initial=await values(),view=await camera(),before=await capture()
+  const preview=await run('get_preview')
+  assert.equal(preview.renderStyle,'realistic')
+  const illustrated=await run('set_preview',{renderStyle:'anime',animeFace:true,settings:{ink:35,faceLight:60},expected:preview})
+  assert.equal(illustrated.animeFaceActive,true)
+  assert.equal(illustrated.settings.anime.ink,35)
+  assert.equal(await page.evaluate(()=>humanoit.stage.pipeline.id),'anime')
+  const anime=await capture()
+  assert.notDeepEqual(anime,before)
+  const native=await run('set_preview',{renderStyle:'anime',animeFace:false,expected:illustrated})
+  assert.equal(native.animeFaceActive,false)
+  assert.notDeepEqual(await capture(),anime)
+  const real=await run('set_preview',{renderStyle:'realistic',settings:{exposure:.25},expected:native})
+  assert.equal(real.settings.realistic.exposure,.25)
+  assert.deepEqual(real.settings.anime,illustrated.settings.anime)
+  for(const expected of [native,illustrated,preview]){
+    await page.evaluate(()=>humanoit.travel(-1))
+    assert.deepEqual(await run('get_preview'),expected)
+  }
+  assert.deepEqual(await values(),initial)
   const restored=await camera()
   for(const key of ['position','target'])for(const [i,n] of view[key].entries())
     assert(Math.abs(n-restored[key][i])<1e-7,'Camera moved during capture')

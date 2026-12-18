@@ -9,6 +9,8 @@ Identify the marks that make this character recognizable before touching a slide
 
 For a turnaround, use the [drawing replay](../humanoit-fitting/references/first-pass.md#standing-drawings) before writing custom scripts. Compare the weakest individual finger and foot crops through a single shared pose. Repeat in the delivery project before saving.
 
+For the starter recipe, MCP settings and wizard handoff read [Stylization](../humanoit-stylization/SKILL.md) or `humanoit://stylization`.
+
 ## Choose what changes
 
 - **Shape** lives in **Body → Params → Proportions** and **Local contours**. For a starting point on an existing character use **Presets → Browse → Anime → ⋯ → Apply body only**. Keep a private checkpoint first. Body-only keeps the recipient face but copies digit shape and can change the recommended fill. The complete template changes the outfit too.

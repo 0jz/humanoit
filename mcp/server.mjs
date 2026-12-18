@@ -28,6 +28,7 @@ server.registerResource('guide','humanoit://guide',{mimeType:'text/markdown'},as
 // Use the guides shipped with this editor, including in an offline Companion.
 for(const [name,path] of Object.entries({
   wizard:'humanoit-wizard/SKILL.md',fitting:'humanoit-fitting/SKILL.md',face:'humanoit-face/SKILL.md',
+  stylization:'humanoit-stylization/SKILL.md',anime:'humanoit-anime/SKILL.md',
   tripo:'humanoit-tripo/SKILL.md',smoothing:'humanoit-smoothing/SKILL.md',
   'first-pass':'humanoit-fitting/references/first-pass.md',portrait:'humanoit-face/references/style.md'
 })){

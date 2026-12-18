@@ -40,7 +40,7 @@ export function mcpPage(session,handoff){
     const row=div('setting-check',toggleRow,info(details[0].toUpperCase()+details.slice(1)+'.'))
     return {input,row}
   }
-  const control=grant('control','Allow editor control','read measurements, fit shapes, style the outfit and hair, and edit panels and colors')
+  const control=grant('control','Allow editor control','read measurements, fit shapes, style the outfit and hair, open panels, and change colors and preview rendering')
   const capture=grant('capture','Allow viewport captures','send character captures and scan views, and share New Human chats and images with an assistant given the wizard ID')
   const files=grant('files','Allow project files','list, open and save projects, load hairstyles, fit meshes and write GLBs in the Projects folder')
   function updateControls(){
