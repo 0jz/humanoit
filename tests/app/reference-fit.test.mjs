@@ -9,7 +9,7 @@ import {normalizeProject,bundle,readProject} from '../../src/app/storage.js'
 import {applyParts} from '../../src/app/preset-parts.js'
 import {project} from '../../src/app/models.js'
 import {improvesOutline} from '../../src/app/auto-align/silhouette.js'
-import {drawingReferences} from '../../src/app/reference-data.js'
+import {drawingBoard,drawingReferences} from '../../src/app/reference-data.js'
 
 test('reference fitting follows the sheet and explicit choice independently of the viewport fill',()=>{
   const state=project('asian')
@@ -25,6 +25,18 @@ test('reference fitting follows the sheet and explicit choice independently of t
     state.look.drawingFit=value
     assert.equal(normalizeProject(state).look.drawingFit,value)
   }
+})
+
+test('only an editable body reference board uses drawing scopes',()=>{
+  const s=project('asian')
+  s.look.drawingFit=true
+  assert.equal(drawingBoard(s,false,false),true)
+  assert.equal(drawingBoard(s,true,false),false)
+  assert.equal(drawingBoard(s,false,true),false)
+  assert.equal(drawingBoard({...s,engine:'momentum'},false,false),false)
+  assert.equal(drawingBoard({...s,rig:{version:1,mode:'joints'}},false,false),false)
+  s.look.drawingFit=false
+  assert.equal(drawingBoard(s,false,false),false)
 })
 
 test('out-of-range measurement can return toward its bounds without jumping and survives refit',async()=>{

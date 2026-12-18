@@ -23,9 +23,10 @@ For an authorized job, keep the exact source crop and settings, job ID and state
 ## Recover a failed body registration
 
 1. Check up, units, turn, height and floor. GLB uses metres. Record any assumed scale. Inspect unposed reach, shoulder rotation, palms and soles. A T-pose and an A-pose need pose fitting.
-2. Start with an automatic preview. In **Custom mesh → Review** compare the reconstructed fit to the scan **and** scan to fit for combined meshes. Frame the largest gap in each direction with full body delta. A folded arm can sit close to the torso while leaving the scanned forearm completely uncovered. Look for stray geometry before interpreting a maximum.
+2. Start with an automatic preview. In **Custom mesh → Review** compare the reconstructed fit to the scan **and** scan to fit for combined meshes. Frame the largest gap in each direction. The editor temporarily shows 100% Body delta for these checks. Verify the overlay at the actual Apply value too. A folded arm can sit close to the torso while leaving the scanned forearm completely uncovered. Look for stray geometry before interpreting a maximum.
 3. For missed reach use **Points → Paired landmarks**. Distribute sparse correspondences over recognizable joints and extremities. Include an off-axis palm landmark to resolve twist. Dense anchors on a bad proxy can twist the wrist further. Save points for the exact registration, correct one failed region and compare again. Recheck joint orientation, skin crossings, fingers, sole clearance and a second pose.
-4. Keep the best candidate only after checking the real rendered silhouette, internal relief, expression and protected neighbors. If the generated toes are fused, exclude them from identity judgments and follow [feet](../humanoit-feet/SKILL.md). Download the report privately.
+4. If the joints are right and a local surface still misses, try **Refine vertices**. Its settings affect this step. Automatic **Run fit** uses its own schedule. A pending change requires a fresh solve or refinement before downloading the updated report.
+5. Keep the best candidate only after checking the real rendered silhouette, internal relief, expression and protected neighbors. If the generated toes are fused, exclude them from identity judgments and follow [feet](../humanoit-feet/SKILL.md). Download the report privately.
 
 ## Repeat a preview through MCP
 

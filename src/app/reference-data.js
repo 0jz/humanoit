@@ -1,3 +1,4 @@
+import {isRigged} from '../rig/modes.js'
 import {digitControls} from '../extremities/controls.js'
 
 // Registration lives in model metres, with (0, 0) on the centre of the
@@ -13,6 +14,12 @@ export function drawingReferences({look,attachments}){
     const ref=attachments?.[slot(angle)]
     return !!(ref?.camera?.animeFit||ref?.armPose)
   }))
+}
+// The drawing solver only fits these two scopes. All other Auto Align
+// choices require photo landmarks, even on the Hands, Feet and Pose tabs.
+export const drawingScopes=[['both','Body + pose'],['body','Body only']]
+export function drawingBoard(state,face,fixed){
+  return !face&&!fixed&&state.engine==='epic'&&!isRigged(state)&&drawingReferences(state)
 }
 // Face image origins are relative to the head joint, in metres. The centre
 // stays put as the user adjusts the jaw, lips and other facial features.

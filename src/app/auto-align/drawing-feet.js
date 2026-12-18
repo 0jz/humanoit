@@ -1,7 +1,7 @@
 import {extent} from '../../math/mesh.js'
 import {axialDrawing} from './drawing.js'
 import {digitControls,toes} from '../../extremities/controls.js'
-import {proportions} from '../../epic/proportions.js'
+import {proportions,editProportions} from '../../epic/proportions.js'
 import {folded} from '../../precision/solve/step.js'
 import {supportFeet} from './contact.js'
 import {crossedFaces} from './drawing-intersections.js'
@@ -308,7 +308,7 @@ function parameters(state,profile,pose,calibrated,visibleToes){
   for(const id of [...(profile?['foot']:[]),...(calibrated?['ankleCuff','toeLine','heelContour','outerSlope']:[]),
     ...(calibrated&&profile?['footZ','footReach','archSlope','achilles']:[])]){
     const v=state.detail.proportions?.[id]??0
-    add(proportions.find(p=>p.id===id),[v],(s,d)=>{s.detail.proportions[id]=+(v+d).toFixed(2)},id==='foot'?7:14)
+    add(proportions.find(p=>p.id===id),[v],(s,d)=>{editProportions(s.detail)[id]=+(v+d).toFixed(2)},id==='foot'?7:14)
   }
   return {params,probe:1,iterations:calibrated?6:4,refresh:calibrated?3:2,penalty:calibrated?.45:1.15,quantum:.1,
     change(x){

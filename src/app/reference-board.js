@@ -9,7 +9,7 @@ import {Vector3,Vector4} from 'three'
 import {cameraForReference,cameraMatch} from './reference-camera.js'
 import {attr,button,choose,clamp,div,h,pressed,readFile,span,tool,$} from './ui.js'
 import {landmarks} from '../precision/balance/geometry.js'
-import {angles,drawingReferences,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
+import {angles,drawingBoard,drawingReferences,drawingScopes,faceAngles,faceFrame,facePlacement,photoRotation,registerFace,cameraDefaults,registration,slot} from './reference-data.js'
 import {stepper} from './nixie/stepper.js'
 import {readProject,projectTypes} from './storage.js'
 import {referenceImage,cropReference} from './reference-images.js'
@@ -113,22 +113,24 @@ export function referenceBoard(ctx,stage,viewport,mount){
   pressed(matches,false)
   function syncScope(empty){
     const locked=isRigged(ctx.s)
-    const key=[face,ctx.tab,ctx.crop,locked,ctx.fixed,ctx.s.engine].join()
+    const drawing=drawingBoard(ctx.s,face,ctx.fixed)
+    const key=[face,ctx.tab,ctx.crop,locked,ctx.fixed,ctx.s.engine,drawing].join()
     if(key!==scopeKey){
       scopeKey=key
       const options=[]
-      if(!face){
-        if(!locked&&!ctx.fixed)options.push(['both','Body + pose'],['body','Body only'])
+      if(!face&&!locked&&!ctx.fixed)options.push(...drawingScopes)
+      if(!face&&!drawing){
         if(!locked&&!ctx.fixed&&ctx.s.engine==='epic')options.push(['glutes','Glutes only'])
         options.push(['pose','Pose only'])
         if(ctx.s.engine==='epic')options.push(['hands','Wrists'],['feet','Ankles'])
       }
-      if(!locked&&ctx.s.engine==='epic'){
+      if(!drawing&&!locked&&ctx.s.engine==='epic'){
         if(face)options.push(['face','Face + pitch'],['shape','Shape only'])
         else options.push(['face','Face'])
         options.push(['eyes','Eyes only'],['mouth','Mouth only'])
       }
-      scope.replaceChildren(...[...options,['photo','Photo only']].map(([id,label])=>new Option(label,id)))
+      if(!drawing)options.push(['photo','Photo only'])
+      scope.replaceChildren(...options.map(([id,label])=>new Option(label,id)))
       const choice={Pose:'pose',Hands:'hands',Feet:'feet',Eyes:'eyes',Face:ctx.crop==='mouth'?'mouth':'face'}[ctx.tab]
       if(options.some(([id])=>id===choice))scope.value=choice
     }
@@ -141,7 +143,6 @@ export function referenceBoard(ctx,stage,viewport,mount){
     matches.hidden=!!marks||!visiblePairs().some(p=>p.matches&&p.matches.id===p.item()?.id&&p.matches.flip===p.item()?.flip)
     auto.disabled=scope.disabled=empty||!!marks
     auto.hidden=scope.hidden=!!marks
-    const drawing=drawingReferences(ctx.s)
     kind.hidden=face||locked||ctx.fixed||ctx.s.engine!=='epic'||!!marks
     kind.value=drawing?'drawings':'photos'
     calibrate.hidden=kind.hidden||!drawing

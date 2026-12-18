@@ -10,9 +10,11 @@ Begin with [reference comparison and section measurements](../humanoit-fitting/S
 ## Establish one body across views
 
 1. Pick the primary frame. Hold out a second view or pose. A three-quarter view provides a check on volume but cannot supply a true side contour. Label inferred depths. Hide hair and clothing to inspect the underlying form.
-2. In **References**, choose **Body + pose → Auto Align** for compatible views, **Pose only** to preserve established anatomy, or **Body only** when pose is already correct. Check floor contact, pelvis tilt, shoulder line and wrist positions before changing limb lengths. Lock framing for comparisons.
+2. In **References**, choose **Body + pose → Auto Align** for compatible views, **Pose only** with Photos to preserve established anatomy, or **Body only** when pose is already correct. Check floor contact, pelvis tilt, shoulder line and wrist positions before changing limb lengths. Lock framing for comparisons.
 3. On an editable Creator body, try **Body → Params → Regional identity** before adding blend layers. It can disappear with a file, prior or active layers. Preserve existing layers. Choose **Body → Blend** regions before setting final measurement pins. The first positive weight on a layer captures and releases existing pins.
 4. Fit stature and major dimensions in **Body → Params**. Use **Proportions** for broad changes, then **Local contours** for individual sections. Check adjacent sections after each change. **Reset proportions** also clears local contours. Use **Reset section** for a single region.
+
+New proportion edits on a fresh body keep hip width and height independent of low fingers. Older fits and the Anime starter retain their original mapping. If the fingers shift during a hip edit, try **Body → Params → Proportions → Separate hands and hips** on an editable copy. Compare both hands and the hip silhouette before keeping the change. Undo restores the old mapping.
 
 ## Choose the correction by the visible error
 

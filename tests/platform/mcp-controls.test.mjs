@@ -151,6 +151,46 @@ test('hand and foot surfaces use side-specific defaults, stale checks and a sing
   assert.deepEqual(ctx.s,start)
 })
 
+for(const [toggle,tip,polish,pad] of [
+  ['fingerPlates','thumbNailEdge','fingerPlateTint','thumbNailWidth'],
+  ['toePlates','bigtoeNailEdge','toePlateTint','bigtoeNailWidth']
+])test(toggle+' governs edits on its own side and preserves hidden settings',()=>{
+  const {ctx,call}=editor()
+  const id='digits.left.'+toggle,edge='digits.left.'+tip
+  const enable={id,value:100,expected:0},adjust={id:edge,value:1.2,expected:0}
+  const ids=[id,edge,'digits.left.'+polish,'digits.right.'+tip,'digits.left.'+pad]
+  const locks=()=>call('list_controls',{ids}).controls.map(c=>c.readOnly)
+  assert.deepEqual(locks(),[false,true,true,true,false])
+  for(const changes of [[adjust],[{...enable,value:50}],[{...enable,id:'digits.right.'+toggle},adjust],
+    [enable,{...adjust,expected:2}]]){
+    assert.throws(()=>call('set_controls',{changes}),CommandError)
+    assert.equal(ctx.undo.length,0)
+  }
+  call('set_controls',{changes:[adjust,enable]})
+  assert.equal(ctx.undo.length,1)
+  assert.deepEqual(locks(),[false,false,false,true,false])
+  const disable={id,value:0,expected:100}
+  assert.throws(()=>call('set_controls',{changes:[{id:edge,value:2},disable]}),/locked/)
+  assert.equal(ctx.undo.length,1)
+  call('set_controls',{changes:[disable]})
+  assert.deepEqual(ctx.s.digits.left,{[toggle]:0,[tip]:1.2})
+  call('set_controls',{changes:[enable,{id:edge,value:1.5,expected:1.2}]})
+  assert.deepEqual(ctx.s.digits.left,{[toggle]:100,[tip]:1.5})
+})
+
+test('plate switches respect shared values, side overrides and rig locks',()=>{
+  const {ctx,call}=editor()
+  Object.assign(ctx.s.digits,{fingerPlates:100,toePlates:100,left:{fingerPlates:0},right:{toePlates:0}})
+  const ids=['digits.left.thumbNailEdge','digits.right.thumbNailEdge','digits.left.bigtoeNailSeat','digits.right.bigtoeNailSeat']
+  const locks=()=>call('list_controls',{ids}).controls.map(c=>c.readOnly)
+  assert.deepEqual(locks(),[true,false,false,true])
+  assert.throws(()=>call('set_controls',{changes:[{id:ids[3],value:10}]}),/locked/)
+  ctx.s.rig={version:1,mode:'joints'}
+  assert.deepEqual(locks(),[true,true,true,true])
+  assert.throws(()=>call('set_controls',{changes:[{id:'digits.left.fingerPlates',value:100},{id:ids[0],value:1}]}),/locked/)
+  assert.equal(ctx.undo.length,0)
+})
+
 test('extremity tool reads rest dimensions for either side and omits internal geometry',()=>{
   const {ctx,call}=editor(),{b,m}=extremityFixture()
   ctx.body=b
@@ -201,7 +241,7 @@ test('proportions and local contours follow UI units, lock rules and one undo',(
   assert.deepEqual(ctx.s.detail,{})
   const changes=ids.map((id,i)=>({id,value:[1.25,40,-3,2][i],expected:0}))
   call('set_controls',{changes})
-  assert.deepEqual(ctx.s.detail,{localContours:{bladeRelief:1.25,backBlend:40},proportions:{ribZ:-3,ribDepth:2}})
+  assert.deepEqual(ctx.s.detail,{localContours:{bladeRelief:1.25,backBlend:40},proportionVersion:2,proportions:{ribZ:-3,ribDepth:2}})
   assert.equal(ctx.s.custom,false)
   assert.throws(()=>call('set_controls',{changes}),/changed/)
   assert.equal(ctx.undo.length,1)
@@ -232,4 +272,28 @@ test('current captures refuse a moving view and restore the live aspect after a 
   ctx.motion.active=false
   assert.throws(()=>call('capture',args),/Render failed/)
   assert.deepEqual(calls,[[512,512,1],[960,480,2],2])
+})
+
+test('neck seating and regional smoothing share an edit and preserve paint and brush strokes',()=>{
+  const {ctx,call}=editor(),h=ctx.s.head
+  const ids=['neckFit.length','neckFit.width','smoothing.chin','smoothing.cheeks','smoothing.forehead']
+  const before=structuredClone(h)
+  const rows=call('list_controls',{ids}).controls
+  assert.deepEqual(rows.map(c=>[c.unit,c.min,c.max,c.value]),
+    [['mm',-32,20,0],['%',-18,18,0],...Array(3).fill(['%',0,100,0])])
+  assert.deepEqual(h,before)
+  h.smoothing={paint:{3:12},cheeks:11}
+  h.localSmoothing={4:[.1,0,.1]}
+  const changes=[{id:ids[0],value:-25},{id:ids[1],value:8},{id:ids[2],value:20}]
+  call('set_controls',{changes})
+  assert.equal(ctx.undo.length,1)
+  assert.deepEqual(h.neckFit,{length:-25,width:8})
+  assert.deepEqual(h.smoothing,{paint:{3:12},cheeks:11,chin:20})
+  call('set_controls',{changes:changes.map(({id})=>({id,value:0}))})
+  assert.equal(Object.hasOwn(h,'neckFit'),false)
+  assert.deepEqual(h.smoothing,{paint:{3:12},cheeks:11,chin:0})
+  assert.deepEqual(h.localSmoothing,{4:[.1,0,.1]})
+  ctx.s.rig={version:1,mode:'joints'}
+  assert(call('list_controls',{ids}).controls.every(c=>c.readOnly))
+  assert.throws(()=>call('set_controls',{changes}),/locked/)
 })

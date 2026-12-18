@@ -22,6 +22,14 @@ export const primaryProportions=[
 
 export const proportions=[...primaryProportions,...footProportions]
 
+// Existing fits (including rigged saves) rely on the original arm mask.
+// Only start a new mapping when there is no authored proportion field.
+export function editProportions(detail){
+  const values=detail.proportions??={}
+  if(!Object.keys(values).length)detail.proportionVersion=2
+  return values
+}
+
 export function checkProportions(values){
   if(!values||typeof values!=='object'||Array.isArray(values))throw Error('Invalid body proportions')
   for(const [key,v] of Object.entries(values)){
@@ -33,7 +41,7 @@ export function checkProportions(values){
 const mix=(x,y,t)=>x+(y-x)*t
 // Piecewise smooth changes across neighbouring anatomical stations. Keep
 // the crown and soles fixed and taper each limb into the common trunk.
-export function proportionField(data,rest,settings){
+export function proportionField(data,rest,settings,version=2){
   const fitFoot=footProfile(rest,data,settings)
   const v=Object.fromEntries(primaryProportions.map(p=>[p.id,(settings[p.id]??0)/(p.unit==='mm'?1000:100)]))
   const joint=name=>{
@@ -48,7 +56,7 @@ export function proportionField(data,rest,settings){
   function segment(x,y,z,dx,dy,dz){
     return clamp((x*dx+y*dy+z*dz)/(dx*dx+dy*dy+dz*dz),0,1)
   }
-  function warp(a,i){
+  function warp(a,i,anchor=a,unit=1){
     const side=Math.sign(a[i]),x=Math.abs(a[i]),y=a[i+1],z=a[i+2]
     const leg=smooth(py,py-.16,y),foot=smooth(fy+.1,fy,y)
     const shin=smooth(ky+.13,ky-.08,y),knee=smooth(fy,ky,y)
@@ -78,9 +86,14 @@ export function proportionField(data,rest,settings){
     // Allow a rounded cap instead of a hard corner at the deltoid.
     Y+=Math.min(0,v.shoulder)*.07*smooth(ax*.47,ax+.04,x)*smooth(ay-.03,ay+.065,y)
     Z=mix(Z,z+(z-hz)*v.head+v.headZ,smooth(ay-.04,hy-.012,y))
-    // The arms angle out in bind space. Work about the actual elbow and
-    // wrist axes, moving all finger joints by the same wrist transform.
-    const arm=smooth(ax*.65,ax+.08,x)*smooth(py-.12,py+.08,y)
+    // The fingertips hang at pelvis height. Separate the distal arms from
+    // the hips in the template, where there is a clear lateral gap even
+    // when a fitted identity brings the hands close to the body. Preserve
+    // the fitted shoulder blend above the forearm.
+    const templateX=Math.abs(anchor[i])*unit,templateY=anchor[i+1]*unit
+    const shoulder=smooth(ax*.65,ax+.08,x)
+    const arm=version===1?shoulder*smooth(py-.12,py+.08,y):
+      mix(smooth(.21,.28,templateX),shoulder,smooth(1,1.12,templateY))
     if(arm){
       const along=segment(x-ax,y-ay,z-az,ex-ax,ey-ay,ez-az)
       const fore=segment(x-ex,y-ey,z-ez,wx-ex,wy-ey,wz-ez)
@@ -110,12 +123,14 @@ export function proportionField(data,rest,settings){
   return warp
 }
 
-export function shapeProportions(data,rest,settings){
+export function shapeProportions(data,rest,settings,version=2){
   if(!settings||!Object.values(settings).some(Boolean))return rest
-  const warp=proportionField(data,rest,settings)
+  const warp=proportionField(data,rest,settings,version)
   const positions=rest.positions.slice(),joints=rest.joints.slice()
-  for(let i=0;i<positions.length;i+=3)warp(positions,i)
-  for(let i=3;i<joints.length;i+=3)warp(joints,i)
+  for(let i=0;i<positions.length;i+=3)warp(positions,i,data.anchor)
+  // The template joint archive uses centimetres, while anchors use metres.
+  const unit=data.jointBase ? .01 : 1
+  for(let i=3;i<joints.length;i+=3)warp(joints,i,data.jointBase,unit)
   const cm=Float32Array.from(positions,x=>x*100)
   const values=readMeasures(data,rest.samples,cm,rest.raw)
   return {...rest,positions,joints,values,normals:normals(positions,data.triangles)}

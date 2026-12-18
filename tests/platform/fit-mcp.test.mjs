@@ -36,6 +36,8 @@ test('MCP accepts only bounded inline 3D keypoints from the active scan layout',
   const saved={unit:'cm',keypoints:[{index:1,position},{index:2,position:[9,8,7]}]}
   const keypoints=[{name:'A',position},saved.keypoints[1]]
   const body=availablePins(template,'body')
+  assert.throws(()=>readPins({...saved,unit:'mm'},body),/centimetres/)
+  assert.deepEqual(readPins(saved.keypoints,body),saved.keypoints)
   assert.deepEqual(readPins(inputSchema.parse({file,variant:'body',keypoints}).keypoints,body),
     readPins(JSON.stringify(saved),body))
   assert.deepEqual(availablePins(template,'head'),[template[2]])

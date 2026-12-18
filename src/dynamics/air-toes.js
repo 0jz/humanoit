@@ -5,7 +5,29 @@ import {smooth} from '../math/mesh.js'
 
 const sides=['left','right']
 const keyed=(pose,id)=>Math.abs(pose?.[id*3+2]??0)>1e-6
-const bendKeys=toes.flatMap(name=>[name+'Mtp',name+'Ip',name+'Dip'])
+const bends=toes.map(name=>[name+'Mtp',name+'Ip',name+'Dip'])
+const bendKeys=['toeCurl','toeLift',...bends.flat()]
+
+// A zero individual bend is an authored lock. The two global gestures
+// only block relaxation while their amount is nonzero.
+export function toeBendLocks(digits,side){
+  const value=key=>digits[side]?.[key]??digits[key]
+  const all=!!(value('toeCurl')||value('toeLift'))
+  return bends.map(keys=>all||keys.some(key=>Number.isFinite(value(key))))
+}
+
+export function freeToeBends(digits,side){
+  const other=side==='left'?'right':'left'
+  for(const key of bendKeys){
+    // A shared key would still lock this foot after deleting its local
+    // override. Keep the other foot's effective pose, including zero.
+    if(digits[key]!=null){
+      digits[other][key]??=digits[key]
+      delete digits[key]
+    }
+    delete digits[side][key]
+  }
+}
 
 // Only transfer actual solver inputs, retaining zeros that override shared
 // poses. Geometry already participates in the fitted body cache separately.
@@ -17,7 +39,7 @@ export function motionToeInputs(digits){
     if(!profile.enabled)continue
     const local=result[side]
     local.relax=profile
-    for(const key of ['toeCurl','toeLift',...bendKeys]){
+    for(const key of bendKeys){
       const value=digits[side][key]??digits[key]
       if(Number.isFinite(value))local[key]=value
     }
@@ -66,11 +88,9 @@ export function airToes(body,model,digits=model.digits){
       // pointing toe with room beneath it can approach its full rest pose.
       const release=moving ? .28+.72*smooth(.025,.18,grade(source.joints)-neutral) : 1
       const amount=clear*release
-      const value=k=>digits[side]?.[k]??digits[k]
-      if(value('toeCurl')||value('toeLift'))continue
+      const locks=toeBendLocks(digits,side)
       for(const [d,[base,tip]] of rays.entries()){
-        const named=['Mtp','Ip','Dip'].some(key=>Number.isFinite(value(toes[d]+key)))
-        if(named||keyed(source.poseEuler,base)||keyed(source.poseEuler,tip))profile.curl[d]=0
+        if(locks[d]||keyed(source.poseEuler,base)||keyed(source.poseEuler,tip))profile.curl[d]=0
       }
       if(!profile.curl.some(Boolean))continue
       relax??=createToeRelax(body,model)

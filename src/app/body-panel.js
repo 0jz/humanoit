@@ -1,5 +1,6 @@
 import {contourGroups} from '../epic/contour.js'
-import {proportions} from '../epic/proportions.js'
+import {proportions,editProportions} from '../epic/proportions.js'
+import {isRigged} from '../rig/modes.js'
 import {sculptOffsets} from './sculpt-offsets.js'
 export {sculptOffsets}
 import {pinned,estimated,forgetEstimate,fitBounds} from './fit-targets.js'
@@ -76,10 +77,21 @@ function shapeControls(ctx){
   const controls=proportions.map(field=>{
     const read=s=>s.detail.proportions?.[field.id]??0
     return slider(ctx,field,()=>read(ctx.s),(value,phase)=>ctx.edit(s=>{
-      (s.detail.proportions??={})[field.id]=value
+      editProportions(s.detail)[field.id]=value
     },phase),{saved:read,aria:'Proportions '+field.label})
   })
-  controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{delete s.detail.proportions;delete s.detail.localContours},'commit',{panel:true}),'RotateCcw','secondary fill'))
+  const {proportions:values,proportionVersion}=ctx.s.detail
+  if(!isRigged(ctx.s)&&!proportionVersion&&values&&Object.keys(values).length){
+    controls.unshift(button('Separate hands and hips',()=>ctx.edit(s=>{
+      s.detail.proportionVersion=2
+    },'commit',{panel:true}),'','secondary fill'),
+    info('This fit uses the original arm mapping. Separating it can move the fingers and hips. Undo restores the original fit.'))
+  }
+  controls.unshift(button('Reset proportions',()=>ctx.edit(s=>{
+    delete s.detail.proportions
+    delete s.detail.proportionVersion
+    delete s.detail.localContours
+  },'commit',{panel:true}),'RotateCcw','secondary fill'))
   panel.append(section(ctx,'Proportions',controls),contourPanel(ctx))
   return panel
 }
@@ -208,7 +220,7 @@ export function bodyParams(ctx){
       ctx.watch(()=>{row.hidden=!!(ctx.s.detail.glutes&&ctx.s.detail.breasts)})
       panel.append(row)
     }
-    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions','localContours'].includes(key))){
+    if(ctx.s.custom||Object.keys(ctx.s.detail||{}).some(key=>!['breasts','glutes','muscleDefinition','proportions','proportionVersion','localContours'].includes(key))){
       panel.append(div('section-tools',toggle('Apply Humanoit sculpt',!!ctx.s.custom,v=>ctx.edit(s=>s.custom=v,'commit',{panel:true})),
         tool('Info','Additional shaping after the Creator fit',()=>ctx.notify('Switches the Sculpt panel edits on or off. Measurements and torso controls stay active.'))))
     }

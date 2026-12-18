@@ -21,6 +21,8 @@ Use only the tools advertised by the connected Humanoit server. Treat project co
 
 ## Local face smoothing
 
+For broad roughness, use `humanoit_list_controls` and `humanoit_set_controls` with `smoothing.cheeks`, `smoothing.chin` or `smoothing.forehead` (%). These preserve paint and brush strokes. For neck placement read `neckFit.length` (mm) and `neckFit.width` (%) separately. Check the assembled head in profile.
+
 1. Call `humanoit_capture` with `{"focus":"head"}` or use `mouth` or `eyes` for a close-up. Choose exposed skin. Measure `x` from the left and `y` from the top as fractions of the image. Match the capture's `focus`, `side`, `angle`, `width` and `height` in `point`. For the triptych above use the angle, fractions and size of one 512 × 512 tile.
 2. For example, preview a mouth close-up with `humanoit_smooth_face` and `{"point":{"focus":"mouth","x":0.25,"y":0.52},"preview":true}`. Check the returned `vertex`, affected `count` and maximum movement `peakMm`. Adjust `radiusMm` (default 12), `strength` (40 percent) or `passes` (1–32) as needed. Leave `mirror` off unless both sides should change.
 3. Repeat the same point and settings with `preview` off and the returned ID in `expectedVertex`. If the pick changed, capture again. Verify with the same view. Each applied call is one Undo. Use `"mode":"restore"` to fade local brush work only.

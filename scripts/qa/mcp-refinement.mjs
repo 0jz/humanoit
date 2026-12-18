@@ -17,7 +17,7 @@ async function run(name,args){
   return reply.structuredContent
 }
 const camera=()=>page.evaluate(()=>humanoit.view.save())
-const ids=['face.jawWidth','expression.smile']
+const ids=['face.jawWidth','expression.smile','neckFit.length','smoothing.cheeks']
 const values=async()=> (await run('list_controls',{ids})).controls.map(c=>c.value)
 const options={angle:'triptych',focus:'head',width:961,height:320}
 async function capture(){
@@ -62,6 +62,22 @@ try{
     assert.equal(report.digits.length,5)
     assert(report.digits.every(d=>d.lengthMm>0))
   }
+  // Exercise the real Measure panel with a detached rig flag. No rig files
+  // or persistent edits are needed to check that the fields reflect the lock.
+  await page.evaluate(async()=>{
+    const {measurePanel}=await import('/src/app/digit-measure.js')
+    for(const tab of ['Hands','Feet']){
+      const watchers=[],s=humanoit.snapshot()
+      const panel=measurePanel({...humanoit,tab,sub:'Measure',s,watch:fn=>watchers.push(fn)})
+      const inputs=[...panel.querySelectorAll('input[data-measure]')]
+      for(const locked of [false,true,false]){
+        s.rig=locked?{version:1,mode:'joints'}:null
+        for(const refresh of watchers)refresh()
+        if(!inputs.length||!inputs.some(el=>!el.disabled&&el.value)||inputs.some(el=>el.readOnly!==locked))
+          throw Error(tab+' measurements do not reflect rig lock')
+      }
+    }
+  })
   const current=async()=> (await run('capture',{angle:'current',width:480,height:320})).cameraKey
   const original=await camera(),key=await current()
   assert(key)
@@ -74,9 +90,9 @@ try{
   const restored=await camera()
   for(const key of ['position','target'])for(const [i,n] of view[key].entries())
     assert(Math.abs(n-restored[key][i])<1e-7,'Camera moved during capture')
-  const changes=ids.map((id,i)=>({id,expected:initial[i],value:[42,.7][i]}))
+  const changes=ids.map((id,i)=>({id,expected:initial[i],value:[42,.7,-10,20][i]}))
   await run('set_controls',{changes})
-  assert.deepEqual(await values(),[42,.7])
+  assert.deepEqual(await values(),[42,.7,-10,20])
   assert((await call('set_controls',{changes})).isError)
   const after=await capture()
   for(const [i,tile] of before.entries())assert.notEqual(tile,after[i])

@@ -38,6 +38,8 @@ export async function customDialog(ctx,modal,first,example=false){
   const hasHead=()=>s.target&&(s.target.variant!=='body'||s.target.head)
   const needsPoints=()=>onlyHead()&&!s.align.aligned&&s.pins.size<3&&cameraSummary(s.viewports).unique<3
   let operation=null,closed=false,measurement=null,tab='Input',history=[]
+  // Preserve the coordinate frame across invalid intermediate inputs.
+  let registration=null
   const message=attr(div('scan-status'),{role:'status','aria-live':'polite'})
   const bar=h('progress','scan-progress')
   const area=div('scan-canvas')
@@ -95,7 +97,7 @@ export async function customDialog(ctx,modal,first,example=false){
     blank.querySelector('.hint').textContent=onlyHead()?'Drop a separate head here. Use matched points to align it.':'Drop an upright body here. A matching polygon layout isn’t required.'
     for(const el of views.querySelectorAll('button')){
       const id=el.dataset.id
-      pressed(el,s.mode===id)
+      pressed(el,(s.mode==='coverage'?'overlay':s.mode)===id)
       el.disabled=(!s.fit&&['neutral','error','result'].includes(id))||(id==='error'&&!s.distances)
     }
     for(const el of nav.querySelectorAll('button')){
@@ -145,22 +147,21 @@ export async function customDialog(ctx,modal,first,example=false){
     }
   }
   function resetPins(){
-    history=[];s.pins.clear();cameras.reset()
+    registration=null;history=[];s.pins.clear();cameras.reset()
   }
   function rebuild(preserve=true){
-    const old=s.target
     clearFit()
     s.target=null
     try{
       if(s.file){
         const value=buildTarget(b,s.file,s.align.variant==='body'?s.head:null,s.align)
-        if(old&&preserve){
-          cameras.rebase(old.matrix,value.matrix)
-          const pins=movePins(pinList(s),old.matrix,value.matrix)
+        if(registration&&preserve){
+          cameras.rebase(registration,value.matrix)
+          const pins=movePins(pinList(s),registration,value.matrix)
           s.pins=new Map(pins.map(p=>[p.index,p.position]))
           history=[]
         }
-        s.target=value
+        registration=value.matrix;s.target=value
         if(!listPoints().some(k=>k.index===s.selected))s.selected=listPoints()[0].index
         say(needsPoints()?'Open Points and pair three or more landmarks to align the head.':'Inspect alignment, add optional point pairs, then run the fit.')
       }else say('Local processing. Your original file stays on this device.')
@@ -359,12 +360,15 @@ export async function customDialog(ctx,modal,first,example=false){
       const {mm,...errors}=q||{}
       const data={file:s.file.fileName||s.file.name,alignment:s.align,
         keypoints:pinList(s),...viewOptions(s),inputPoints:s.file.originalPoints,workingPoints:s.file.positions.length/3,
-        diagnostics:d,distances:q?{...errors,worstMm:mm[errors.worst]}:null}
+        ...(onlyHead()?{}:{bodyDelta:s.delta}),
+        diagnostics:d,distances:q?{...errors,worstMm:mm[errors.worst],...(onlyHead()?{}:{bodyDelta:1})}:null}
       download(JSON.stringify(data,null,2),slug(ctx.s.name)+'-custom-fit.json','application/json')
     },'Download','link')
+    report.disabled=!!s.pending
+    if(s.pending)report.title='Update the fit before downloading a report.'
     const row=(name,value)=>line(name,span('scan-measure',fmt(value,2)+' mm'))
     const showErrors=()=>{changeMode('error');preview.focusGap(result.reconstructedPositionsCm,q.worst)}
-    const showCoverage=()=>{changeMode('overlay');preview.focusGap(s.target.positionsCm,q.worstScanIndex)}
+    const showCoverage=()=>{changeMode('coverage');preview.focusGap(s.target.positionsCm,q.worstScanIndex)}
     const stats=div('scan-stats',row('Initial RMS',d.initial.rmsMm),row('Fitted RMS',d.fit.rmsMm),
       row('Final RMS',d.reconstructed.rmsMm),d.keypoints?row('Landmark RMS',d.reconstructed.pinRmsMm):null)
     const reverse=q?.reverseGaps
@@ -376,10 +380,11 @@ export async function customDialog(ctx,modal,first,example=false){
       reverse&&div('scan-stats',row('Scan → fit · 95th percentile',reverse.p95Mm),row('Sample maximum',reverse.maxMm),
         line('Over 5 mm',span('scan-measure',count(reverse.over5mm)+' / '+count(reverse.samples)))),
       reverse&&button('Frame largest scan → fit gap',showCoverage,'Focus','link'),
-      reverse&&info('Sampled scan vertices can reveal missed limbs. Dense regions weigh more. Compare at full Body delta.')):null
+      reverse&&info('Sampled scan vertices can reveal missed limbs. Dense regions weigh more. Both gap checks use 100% Body delta. Apply keeps your slider value.')):null
     const field=range('Body delta',s.delta,v=>{
       s.delta=v
-      if(!['overlay','result','neutral'].includes(s.mode))changeMode('result')
+      if(s.mode==='coverage')changeMode('overlay')
+      else if(!['overlay','result','neutral'].includes(s.mode))changeMode('result')
       else invalidate()
     })
     return [line(onlyHead()?'Head fit':'Body fit',span('scan-meta',d.iterations+' iterations · '+fmt(d.elapsedMs/1000,2)+' s')),

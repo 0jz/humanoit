@@ -9,7 +9,7 @@ import {fitSideArms,refineHands} from './drawing-hands.js'
 import {refineFeet} from './drawing-feet.js'
 import {folded} from '../../precision/solve/step.js'
 import {extent} from '../../math/mesh.js'
-import {proportions,primaryProportions} from '../../epic/proportions.js'
+import {proportions,primaryProportions,editProportions} from '../../epic/proportions.js'
 import {supportFeet} from './contact.js'
 import {solve} from './solve.js'
 import {improvesOutline} from './silhouette.js'
@@ -99,7 +99,8 @@ function parameters(state,views,pose){
   }
   return {params,initial:params.map(p=>p.start),probe:1,iterations:6,refresh:2,penalty:.075,quantum:.1,
     change(x){
-      const values={...state.detail.proportions},angles={...state.angles}
+      const detail={...state.detail,proportions:{...state.detail.proportions}}
+      const values=editProportions(detail),angles={...state.angles}
       params.forEach(({id,joint,axis},i)=>{
         const value=+x[i].toFixed(2)
         if(id){
@@ -116,7 +117,7 @@ function parameters(state,views,pose){
         const foot=angles['foot'+side]=[...(state.angles['foot'+side]??[0,0,0])]
         foot[1]=-angles['thigh'+side][1]-angles['calf'+side][1]
       }
-      return {...state,detail:{...state.detail,proportions:values},...(pose&&{pose:'relaxed',angles})}
+      return {...state,detail,...(pose&&{pose:'relaxed',angles})}
     }}
 }
 

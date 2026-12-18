@@ -103,6 +103,41 @@ try{
   const type=page.getByLabel('Reference type',{exact:true})
   const calibration=page.getByRole('button',{name:'Calibrate drawing views',exact:true})
   assert.equal(await type.inputValue(),'drawings')
+  const scope=page.getByLabel('Auto Align controls',{exact:true})
+  const choices=()=>scope.evaluate(el=>Array.from(el.options,o=>o.value))
+  assert.deepEqual(await choices(),['both','body'])
+  for(const [tab,photoScope] of [['Hands','hands'],['Feet','feet'],['Pose','pose']]){
+    await page.evaluate(t=>humanoit.switchTab(t,true,t==='Pose'?'Skeleton':'Shape'),tab)
+    // The card studio has the suit shader but no anime guide buffer.
+    // A compile failure can leave just a few hundred pixels of nails.
+    if(tab!=='Pose')await page.waitForFunction(()=>{
+      const c=document.querySelector('.digit-library-grid canvas')
+      if(!c)return false
+      const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data
+      let filled=0
+      for(let i=3;i<pixels.length;i+=4)if(pixels[i])filled++
+      return filled>c.width*c.height*.1
+    },null,{timeout:15000})
+    assert.deepEqual(await choices(),['both','body'])
+    await type.selectOption('photos')
+    assert.equal(await scope.inputValue(),photoScope)
+    await type.selectOption('drawings')
+    assert.deepEqual(await choices(),['both','body'])
+    assert.equal(await scope.inputValue(),'both')
+  }
+  await page.evaluate(()=>humanoit.switchTab('Body',true,'Params'))
+  // An integration can still submit a stale photo scope after switching.
+  const rejected=await page.evaluate(async()=>{
+    const {autoAlign}=await import('/src/app/auto-align/index.js')
+    const {s,motion}=humanoit,errors=[]
+    const ctx={s,motion,notify:(text,error)=>errors.push({text,error}),
+      task(){throw Error('Unsupported scope started the detector')}}
+    await autoAlign(ctx,[{}],false,'hands')
+    return errors
+  })
+  assert.equal(rejected.length,1)
+  assert.equal(rejected[0].error,true)
+  assert.match(rejected[0].text,/Photos/)
   await selectFill('Realistic');await check(true)
   await type.selectOption('photos');await check(false)
   assert(await calibration.isHidden())

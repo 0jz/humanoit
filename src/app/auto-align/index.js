@@ -1,5 +1,5 @@
 import {drawingDisplay} from './drawing-display.js'
-import {drawingReferences} from '../reference-data.js'
+import {drawingBoard,drawingScopes} from '../reference-data.js'
 import {extent} from '../../math/mesh.js'
 import {readDrawing,drawingView} from './drawing.js'
 import {fitDrawing} from './fit-drawing.js'
@@ -38,6 +38,9 @@ async function align(ctx,pairs,face,scope,onOutline,display){
   if(!pairs.length)return ctx.notify('Add a reference first.')
   const original=ctx.s
   const inspect=scope==='outline'
+  const drawing=drawingBoard(original,face,ctx.fixed)
+  if(drawing&&!inspect&&!drawingScopes.some(([id])=>id===scope))
+    return ctx.notify('Drawings support Body + pose and Body only. Switch Reference type to Photos for landmark fitting.',true)
   if(inspect)scope='glutes'
   const facial=['face','shape','eyes','mouth'].includes(scope)
   const local=scope==='hands'||scope==='feet'
@@ -70,8 +73,7 @@ async function align(ctx,pairs,face,scope,onOutline,display){
     window.addEventListener('keydown',escape,true)
     let touched=false
     try{
-      if(!face&&!locked&&!ctx.fixed&&ctx.body.engine==='epic'&&drawingReferences(original)&&
-        (inspect||scope==='both'||scope==='body')){
+      if(drawing){
         const height=extent(ctx.model.positions)[1]
         const visible=display()
         const lockedViews=original.look.calibrateDrawings===false

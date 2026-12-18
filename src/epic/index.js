@@ -67,7 +67,7 @@ export async function loadEpic(options={}){
     // but rebuild the sculpt and pose without the temporary equilibrium.
     const preview=options.measurementPreview
     const neckFit=options.head?.neckFit
-    const {proportions,localContours,...sculpt}=options.detail??{}
+    const {proportions,proportionVersion=1,localContours,...sculpt}=options.detail??{}
     const shapeKey=JSON.stringify([identity,sculpt,options.clean,!!preview,neckFit])
     if(anatomyKey!==shapeKey){
       const {breasts,glutes,...detail}=sculpt
@@ -107,10 +107,10 @@ export async function loadEpic(options={}){
     // overrides of mirrored values. Gestures and raised nail plates use the
     // current settings below without invalidating the fitted skin.
     const digitShape=['left','right'].map(side=>controlsFor(options.digits,side,'shape'))
-    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions])
+    const sculptKey=JSON.stringify([shapeKey,digitShape,proportions,proportionVersion])
     if(sculptKey!==digitKey){
       digitRest=options.digits?digits.sculpt(anatomy,options.digits):anatomy
-      digitRest=shapeProportions(data,digitRest,proportions)
+      digitRest=shapeProportions(data,digitRest,proportions,proportionVersion)
       digitKey=sculptKey
     }
     const profileKey=JSON.stringify([sculptKey,localContours])

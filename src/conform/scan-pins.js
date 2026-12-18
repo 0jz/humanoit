@@ -6,6 +6,7 @@ export function availablePins(points,variant,hasSeparateHead=false){
 }
 export function readPins(value,available){
   if(typeof value==='string')value=JSON.parse(value)
+  if(value?.unit!==undefined&&value.unit!=='cm')throw Error('Load matching points in centimetres (cm).')
   const rows=Array.isArray(value)?value:value?.keypoints
   if(!Array.isArray(rows)||rows.length>available.length)throw Error('Choose a key point JSON file for this mesh.')
   const seen=new Set()

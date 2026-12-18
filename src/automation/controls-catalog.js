@@ -1,5 +1,5 @@
 import {sculptOffsets} from '../app/sculpt-offsets.js'
-import {proportions} from '../epic/proportions.js'
+import {proportions,editProportions} from '../epic/proportions.js'
 import {contourControls} from '../epic/contour.js'
 import {localControls} from '../epic/sculpt.js'
 import {designControls,identityBase} from '../epic/design.js'
@@ -8,6 +8,8 @@ import {gluteControls} from '../epic/glutes.js'
 import {digitControls} from '../extremities/controls.js'
 import {handFields,sourceHandDetail} from '../extremities/hand-detail.js'
 import {footFields,sourceFootDetail} from '../extremities/foot-detail.js'
+import {neckFitControls} from '../survey/neck.js'
+import {smoothRegions} from '../head/smoothing.js'
 import {anatomy} from '../head/anatomy.js'
 import {allPresets} from '../head/catalog.js'
 import {crownControls,smileControls} from '../head/dental-identity.js'
@@ -28,7 +30,7 @@ const headFields=[
 
 // Only editor-owned keys and writers enter this registry. The requested ID
 // is an opaque Map key, never a user-supplied path into a project.
-export function controlCatalog(ctx){
+export function controlCatalog(ctx,changes=[]){
   const {s,body:b,model:m,bounds}=ctx,locked=isRigged(s)
   const entries=new Map()
   function add(prefix,group,c,value,write,readOnly=locked){
@@ -50,7 +52,8 @@ export function controlCatalog(ctx){
     if(!ctx.fixed){
       for(const [prefix,key,items] of [['proportion','proportions',proportions],['contour','localContours',contourControls]]){
         for(const c of items)add(prefix,c.group??'Proportions',c,s.detail[key]?.[c.id]??0,v=>{
-          (s.detail[key]??={})[c.id]=v
+          const values=key==='proportions'?editProportions(s.detail):(s.detail[key]??={})
+          values[c.id]=v
         })
       }
     }
@@ -98,11 +101,15 @@ export function controlCatalog(ctx){
         })
     }
     for(const side of sides){
+      const get=id=>s.digits[side][id]??s.digits[id]??0
+      // Validate one atomic batch against its final switch, independent of
+      // order. Keep the original values for stale-read checks and undo.
+      const enabled=id=>changes.find(c=>c.id==='digits.'+side+'.'+id)?.value??get(id)
+      const fingerPlates=enabled('fingerPlates'),toePlates=enabled('toePlates')
       for(const c of digitControls){
-        if(c.id==='toePlates')continue
-        const get=id=>s.digits[side][id]??s.digits[id]??0
+        const plateOff=(c.plate&&c.id!=='toePlates'&&!toePlates)||(c.fingerPlate&&c.id!=='fingerPlates'&&!fingerPlates)
         add('digits.'+side,c.area+' '+side+' · '+c.group,c,get(c.id),v=>s.digits[side][c.id]=v,
-          !!((locked&&c.kind!=='pose')||(c.plate&&!get('toePlates'))))
+          !!((locked&&c.kind!=='pose')||plateOff))
       }
       for(const [part,label,items,source] of surfaces){
         const key=part+'Detail'
@@ -118,6 +125,17 @@ export function controlCatalog(ctx){
   if(b.head){
     const h=s.head
     fields('head','Head parameters',headFields,h)
+    for(const c of neckFitControls)add('neckFit','Neck fit',c,h.neckFit?.[c.id]??0,v=>{
+      if(v)(h.neckFit??={})[c.id]=v
+      else if(h.neckFit){
+        delete h.neckFit[c.id]
+        if(!Object.keys(h.neckFit).length)delete h.neckFit
+      }
+    })
+    for(const id of smoothRegions){
+      const c={id,label:id[0].toUpperCase()+id.slice(1),min:0,max:100,unit:'%'}
+      add('smoothing','Regional smoothing',c,h.smoothing?.[id]??0,v=>(h.smoothing??={})[id]=v)
+    }
     for(const c of b.head.controls)add('face',c.group,c,h.values[c.id]??allPresets[h.preset]?.values?.[c.id]??0,v=>h.values[c.id]=v)
     for(const [group,items] of Object.entries(anatomy))for(const c of items){
       const read=side=>h.anatomy?.[side]?.[c.id]??0
@@ -160,8 +178,8 @@ function lookup(catalog,id){
   if(!entry)throw new CommandError('Unknown slider. List the current controls first.')
   return entry
 }
-export function setControls(ctx,catalog,changes){
-  const seen=new Set(),writers=[]
+export function setControls(ctx,changes){
+  const catalog=controlCatalog(ctx,changes),seen=new Set(),writers=[]
   for(const {id,value,expected} of changes){
     const {info,write}=lookup(catalog,id)
     if(seen.has(id))throw new CommandError('Duplicate slider ID in batch.')
@@ -171,6 +189,8 @@ export function setControls(ctx,catalog,changes){
     if(info.readOnly)throw new CommandError('Slider is currently locked: '+id)
     if(!Number.isFinite(value)||value<info.min||value>info.max)
       throw new CommandError('Value outside slider range: '+id)
+    if((id.endsWith('.fingerPlates')||id.endsWith('.toePlates'))&&value!==0&&value!==100)
+      throw new CommandError('Expected 0 or 100 for '+id)
     if(info.step===1&&!Number.isInteger(value))throw new CommandError('Expected a whole number: '+id)
     writers.push(()=>write(value))
   }

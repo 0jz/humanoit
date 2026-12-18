@@ -16,9 +16,9 @@ export const breastControls=[
 // These Params edits stay independent of the optional Sculpt stack.
 export function activeDetail(s){
   if(s.custom!==false)return s.detail
-  const {breasts,glutes,muscleDefinition,proportions,localContours}=s.detail||{}
+  const {breasts,glutes,muscleDefinition,proportions,proportionVersion,localContours}=s.detail||{}
   return {...(breasts&&{breasts}),...(glutes&&{glutes}),
-    ...(proportions&&{proportions}),...(localContours&&{localContours}),...(muscleDefinition&&{muscleDefinition})}
+    ...(proportions&&{proportions}),...(proportionVersion&&{proportionVersion}),...(localContours&&{localContours}),...(muscleDefinition&&{muscleDefinition})}
 }
 
 export const physicsControls=[

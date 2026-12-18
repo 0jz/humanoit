@@ -228,6 +228,9 @@ export async function createSurface(body,{studio=false}={}){
     meshTop:{value:false},meshShorts:{value:false},knitOpacity:{value:0},knitHeight:{value:.563},detailLevel:{value:1},clayMode:{value:0}
   }
   const material=new T.MeshStandardMaterial({color:0xffffff,roughness:.54})
+  // Digit cards also use the studio suit, but only a full viewport
+  // supplies the anime guide attribute and its lighting functions.
+  if(studio)material.defines.ANIME_GUIDE=1
   const library=librarySlot(message=>{
     material.userData.skinLibraryStatus=message
     material.dispatchEvent({type:'bodytexture'})
@@ -491,7 +494,7 @@ export async function createSurface(body,{studio=false}={}){
       .replace('#include <opaque_fragment>',`
       float grazing=pow(1.-facing,3.);
       outgoingLight+=grazing*(surface.cloth*.035+surface.stocking*.043)*vec3(.9,.93,1.);
-      #ifdef STUDIO_PREVIEW
+      #if defined(STUDIO_PREVIEW) && defined(ANIME_GUIDE)
         if(animePreview){
           vec3 eye=isOrthographic?vec3(0.,0.,1.):facingView;
           float cloth=max(surface.cloth,surface.stocking);

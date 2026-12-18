@@ -132,7 +132,7 @@ export function run(ctx,name,args,{signal,progress,guard=()=>signal.throwIfAbort
     case 'humanoit_list_controls':return listControls(controlCatalog(ctx),args)
     case 'humanoit_set_controls':
       progress('Updating character…')
-      return setControls(ctx,controlCatalog(ctx),args.changes)
+      return setControls(ctx,args.changes)
     case 'humanoit_measurements':return measurementReport(ctx)
     case 'humanoit_measure_extremity':return extremityReport(ctx,args)
     case 'humanoit_smooth_face':

@@ -13,10 +13,12 @@ Identify the marks that make this character recognizable before touching a slide
 - **Fitting** follows **References → Reference type → Drawings** on an editable MetaHuman body. For a photograph with an illustrated output, retain **Photos** and use the [body workflow](../humanoit-body/SKILL.md).
 - **Rendering** lives in **Full → Viewport settings → Advanced → Fill render pipeline → Anime**. **Anime face rig** switches in an authored illustrated head. Enable it before scoring if that head belongs in the outline. Hold the rig and fill constant across measurements. Auto Align cannot infer a new illustrated identity. For an editable native likeness use the [face workflow](../humanoit-face/SKILL.md) with the illustrated rig off.
 
+In **Eyes → Motion**, the illustrated rig follows gaze, blink and squint. Iris, optics, shape and preset edits affect the native eyes. **Show native face** keeps the Anime fill. Re-enable **Anime face rig** in Advanced to return.
+
 ## Fit once, challenge the result
 
 1. Start with a straight front or back drawing on a light background. Add the opposite view and a left-facing side if available. Leave margins and space between arms and waist. Hide clothing and hair for the anatomy check. Mark crown and floor with **Set height**. Compare front and mirrored back at the saved placement. A disagreement in fingertips alone suggests a gesture change.
-2. Record the original overlays. Choose **Body + pose → Auto Align**. Disable **Calibrate drawing views** for fixed framing. Where camera estimation is appropriate, compare the old body through the new cameras before attributing gains to shape. A second visible foot may come from pitch or stance. Check both soles before lengthening a leg.
+2. Record the original overlays. Choose **Body + pose → Auto Align** or **Body only** for an established stance. The separate wrist, ankle and pose fits require **Photos**. Disable **Calibrate drawing views** for fixed framing. Where camera estimation is appropriate, compare the old body through the new cameras before attributing gains to shape. A second visible foot may come from pitch or stance. Check both soles before lengthening a leg.
 3. Read **Fit details** by region. A dash means unknown. Check where the underarm gap opens, where the forearm crosses the torso, each fingertip and the far heel. Compare **Shared pose** with **Side arm pose** when available. Fitting a new side gesture needs a Side drawing, Body + pose and calibration on. Inspect it at Relaxed 100% without offsets, motion or visible clothing, outside the pose tools. The alternate gesture belongs to the Side reference alone. Resolve a front/back gesture conflict by choosing a shared pose before reshaping fingers. Reject finger crossings, folded thighs or a hand that regresses while the torso improves.
 4. Turn to about 115° and 150° from front. Inspect the nape, scapulae and lumbar curve. Use the [comparison and section tools](../humanoit-fitting/SKILL.md) on matched crops and ordered millimetre samples. Measure turns along the nape at a fixed physical span and relief across the spine at several heights. A high overlap can hide both a sharp shelf and a flat back. Correct depth under **Local contours → Back & shoulders**. Label unseen depth as inferred.
 5. Open the jaw and turn the head in **Full**. Check the underside of the chin and collar in motion. Clay shows the native head, so it cannot clear the illustrated neck join. If changing the join, check collapsed faces, winding and intersections under motion even when the neutral seam is closed.
@@ -42,11 +44,12 @@ export HUMANOIT_URL=http://127.0.0.1:5848/
 node scripts/qa/anime-angles.mjs
 node scripts/qa/anime-mouth.mjs
 node scripts/qa/anime-light.mjs
+node scripts/qa/anime-eyes.mjs
 node scripts/qa/wardrobe-pipeline.mjs
 node scripts/qa/anime-preset.mjs
 ```
 
-The first three isolate skull ink, lip visibility and light response. The wardrobe probe checks shaders. The preset flow checks partial application and saved fill overrides. Inspect the dressed project separately, including the weakest close-up. For solver changes rerun from the starting copy and the fitted result. Check that repeating a stable fit adds no undo step.
+The first three isolate skull ink, lip visibility and light response. The eye probe checks motion controls and rig switching. The wardrobe probe checks shaders. The preset flow checks partial application and saved fill overrides. Inspect the dressed project separately, including the weakest close-up. For solver changes rerun from the starting copy and the fitted result. Check that repeating a stable fit adds no undo step.
 
 For a whole look use **Presets → + Save as preset**, then reopen the full card under **Saved** on the same browser origin. Check the project separately. Saved looks can retain attached originals.
 

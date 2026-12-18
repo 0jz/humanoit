@@ -115,6 +115,18 @@ const {image} = await runEditorCommand(ctx, access, 'humanoit_capture',
 
 Run `node scripts/qa/mcp-refinement.mjs` with Chrome and a development server running on port 5848. Override the editor URL with `HUMANOIT_URL`. This check uses the local character pack and does not save the project or renders.
 
+### Compare a fit without auto-framing
+
+After leaving References and pausing playback and turntable, capture with `{"angle":"current","width":1200,"height":900}`. This uses the camera's present pose at the requested aspect. It ignores focus and side. The returned `cameraKey` contains image dimensions and rounded world and projection matrices. Compare it between takes. A matching key leaves lighting, expression and placement to check separately. See the [private comparison recipes](../skills/humanoit-fitting/references/measure.md) for paired images and measured slider proposals.
+
+`humanoit_measure_extremity` needs control. Supply `area` as `hands` or `feet` and `side` as `left` or `right`. The Measure panel's neutral dimensions are in millimetres. Each digit includes its chain lengths, mid-distal width and depth. Long fingers also report PIP and shaft widths and their unitless ratio. Null indicates an unavailable or inapplicable section. For detail controls search `hand.left.` or `foot.right.` with `humanoit_list_controls`. A surface edit enables detail on that side and keeps the current shading.
+
+For editable bodies search `proportion.` and `contour.`. New fits separate the hands from the hips. An older fit keeps its original behavior until the user chooses **Body → Params → Proportions → Separate hands and hips**. For face placement use `neckFit.length` (mm) and `neckFit.width` (%). The `smoothing.` controls affect regional smoothing independently of local strokes and paint.
+
+The `digits.left.fingerPlates` and `digits.left.toePlates` switches and their right-side equivalents take 0 or 100. An edit to a disabled plate is rejected unless the same batch enables it. Turning a plate off retains the settings.
+
+For `humanoit_fit_mesh`, see [scan registration](../skills/humanoit-tripo/SKILL.md) for optional inline landmarks, units and the sampled reverse distance. For an isolated portrait use [Fit sliders](../skills/humanoit-face/SKILL.md). Its report now tracks regional changes in mean and 90th percentile, plus counts within 0.5, 1 and 2 mm on reserved samples.
+
 ### Smooth a spot on the face
 
 Use `humanoit_capture` with `{"focus":"mouth"}` for a close view of the lips and surrounding skin. Choose exposed skin. Divide the horizontal distance from the left by the image width and the vertical distance from the top by the image height. For example, preview a point 25% across and 52% down with `humanoit_smooth_face`.
@@ -146,11 +158,3 @@ Payment reporting is optional and off by default. To enable it after hosting, co
 - Run `npm run licenses:check`, `node --test tests/platform/*.test.mjs` and `npm run build:web`. Run `npm run test:web` with Chrome and the local pack installed. The test starts its own static server, companion and MCP client, uses temporary browser-private directories in place of native pickers, exercises save conflicts and Undo, and checks the host received no private requests.
 - For the official site follow the [Railway release instructions](companion.md#railway-releases). For a self-hosted deployment rehearsal, run `docker build -f deploy/Dockerfile.web -t humanoit-web .` after building the web output. The image contains the static files and [Node file server](../deploy/web.mjs). It listens on PORT, defaulting to 8080 in the container. Place it behind HTTPS on a dedicated origin. Serve no untrusted content or third-party scripts there. Alternative static hosts must serve the root worker and WASM with correct MIME types, revalidate HTML and the worker, and reserve the same origin for this editor.
 - Before release, review the source and built asset inventory, test native folder grants, revocation, service worker updates, and HTTPS-to-loopback pairing on supported browsers. Complete the [companion release checks](companion.md#public-release-work) and confirm the permitted acquisition path for each licensed input. Keep native processing separate from the MCP command channel.
-
-### Compare a fit without auto-framing
-
-After leaving References and pausing playback and turntable, capture with `{"angle":"current","width":1200,"height":900}`. This uses the camera's present pose at the requested aspect. It ignores focus and side. The returned `cameraKey` contains image dimensions and rounded world and projection matrices. Compare it between takes. A matching key leaves lighting, expression and placement to check separately. See the [private comparison recipes](../skills/humanoit-fitting/references/measure.md) for paired images and measured slider proposals.
-
-`humanoit_measure_extremity` needs control. Supply `area` as `hands` or `feet` and `side` as `left` or `right`. The Measure panel's neutral dimensions are in millimetres. Each digit includes its chain lengths, mid-distal width and depth. Long fingers also report PIP and shaft widths and their unitless ratio. Null indicates an unavailable or inapplicable section. For detail controls search `hand.left.` or `foot.right.` with `humanoit_list_controls`. A surface edit enables detail on that side and keeps the current shading.
-
-For `humanoit_fit_mesh`, see [scan registration](../skills/humanoit-tripo/SKILL.md) for optional inline landmarks, units and the sampled reverse distance. For an isolated portrait use [Fit sliders](../skills/humanoit-face/SKILL.md). Its report now tracks regional changes in mean and 90th percentile, plus counts within 0.5, 1 and 2 mm on reserved samples.

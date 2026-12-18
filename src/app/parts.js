@@ -274,7 +274,7 @@ export function partsPanel(ctx){
         const color=nixiePicker(ctx,'Local plate color',current,(hex,phase)=>ctx.edit(s=>{
           paint(s,hex)
           if(!read(c.id))put(s,c.id,40)
-        },phase))
+        },phase),plateOff)
         const amount=slider(ctx,c,()=>read(c.id),(v,phase)=>ctx.edit(s=>{
           if(v&&!read(c.id)&&!channels.some(read))paint(s,current())
           put(s,c.id,v)
