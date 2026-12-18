@@ -39,7 +39,7 @@ const sources=[
   'scripts/hair-studio/build-safe-template.py','public/licenses/SAFE-Hair.txt',
   ...['macos-arm64','macos-x64','windows-x64','windows-cuda'].map(name=>'services/hair-python/'+name+'.txt'),
   'scripts/speech/metahuman.py','scripts/speech/requirements.txt',
-  ...['solve.py','body.py','body.cpp','fold.py','knit_motion.py','pullover.py','apple_optimizer.py','garment.py','garment_portable.py','setup.sh']
+  ...['solve.py','body.py','body.cpp','fold.py','knit_motion.py','pullover.py','apple_optimizer.py','garment.py','garment_portable.py','garment_cuda.py','setup.sh']
     .map(file=>'scripts/cloth-bake/'+file),
   ...['lime','magenta'].flatMap(key=>['front','back','wearerLeft','wearerRight'].map(view=>'public/hair-bust/'+key+'-'+view+'.png')),
   'mcp/SKILL.md','AUTHORS','LICENSE','LICENSES.md','public/body/NOTICE.txt','public/body/LICENSE.txt',
